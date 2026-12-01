@@ -334,6 +334,8 @@ export default function App() {
         startBundleChecker();
         startQueueProcessor();
         startPreCacheManager();
+        // Index Google profile photos for sender avatars (no-op until due).
+        void import("@/services/contacts/avatarService").then((m) => m.syncGooglePhotoIndex());
 
         // Initialize notifications
         await initNotifications();

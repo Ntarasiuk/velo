@@ -1,3 +1,4 @@
+import { useAvatar } from "@/hooks/useAvatar";
 import { memo, useState, useRef, useEffect, useMemo, forwardRef } from "react";
 import { formatFullDate } from "@/utils/date";
 import { EmailRenderer } from "./EmailRenderer";
@@ -74,6 +75,7 @@ export const MessageItem = memo(forwardRef<HTMLDivElement, MessageItemProps>(fun
   }, [message.body_html]);
 
   const fromDisplay = message.from_name ?? message.from_address ?? "Unknown";
+  const avatarUrl = useAvatar(message.from_address);
 
   return (
     <div ref={ref} className={`border-b border-border-secondary last:border-b-0 ${isSpam ? "bg-red-500/8 dark:bg-red-500/10" : ""} ${focused ? "ring-2 ring-inset ring-accent/50" : ""}`} onContextMenu={onContextMenu}>
@@ -85,7 +87,11 @@ export const MessageItem = memo(forwardRef<HTMLDivElement, MessageItemProps>(fun
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 min-w-0">
             <div className="w-7 h-7 rounded-full bg-accent/20 text-accent flex items-center justify-center shrink-0 text-xs font-medium">
-              {fromDisplay[0]?.toUpperCase()}
+              {avatarUrl ? (
+                <img src={avatarUrl} alt="" className="w-full h-full rounded-full object-cover bg-white" />
+              ) : (
+                fromDisplay[0]?.toUpperCase()
+              )}
             </div>
             <div className="min-w-0">
               <span className="text-sm font-medium text-text-primary truncate flex items-center gap-1">

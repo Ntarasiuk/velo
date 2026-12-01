@@ -775,6 +775,19 @@ const MIGRATIONS = [
     description: "Accept self-signed certificates for IMAP/SMTP",
     sql: `ALTER TABLE accounts ADD COLUMN accept_invalid_certs INTEGER DEFAULT 0;`,
   },
+  {
+    version: 24,
+    description: "Sender avatar cache",
+    sql: `
+      CREATE TABLE IF NOT EXISTS avatar_cache (
+        email TEXT PRIMARY KEY,
+        remote_url TEXT,
+        data_url TEXT,
+        source TEXT,
+        fetched_at INTEGER
+      );
+    `,
+  },
 ];
 
 /**

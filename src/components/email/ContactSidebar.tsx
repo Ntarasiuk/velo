@@ -10,7 +10,7 @@ import {
   type ContactStats, type DbContact, type ContactAttachment, type SameDomainContact,
 } from "@/services/db/contacts";
 import { isVipSender, addVipSender, removeVipSender } from "@/services/db/notificationVips";
-import { fetchAndCacheGravatarUrl } from "@/services/contacts/gravatar";
+import { getAvatar } from "@/services/contacts/avatarService";
 import { useThreadStore } from "@/stores/threadStore";
 import { useComposerStore } from "@/stores/composerStore";
 import { getThreadById, getThreadLabelIds } from "@/services/db/threads";
@@ -88,7 +88,7 @@ export function ContactSidebar({ email, name, accountId, onClose }: ContactSideb
       if (c?.avatar_url) {
         setAvatarUrl(c.avatar_url);
       } else {
-        fetchAndCacheGravatarUrl(email).then((url) => {
+        getAvatar(email).then((url) => {
           if (!cancelled) setAvatarUrl(url);
         });
       }

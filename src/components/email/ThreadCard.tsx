@@ -1,3 +1,4 @@
+import { useAvatar } from "@/hooks/useAvatar";
 import { memo, useMemo } from "react";
 import { useDraggable } from "@dnd-kit/core";
 import type { Thread } from "@/stores/threadStore";
@@ -64,6 +65,7 @@ export const ThreadCard = memo(function ThreadCard({ thread, isSelected, onClick
   const handleContextMenu = onContextMenu
     ? (e: React.MouseEvent) => onContextMenu(e, thread.id)
     : undefined;
+  const avatarUrl = useAvatar(thread.fromAddress);
   const initial = (
     thread.fromName?.[0] ??
     thread.fromAddress?.[0] ??
@@ -100,7 +102,13 @@ export const ThreadCard = memo(function ThreadCard({ thread, isSelected, onClick
             isMultiSelected ? "bg-accent" : thread.isRead ? "bg-text-tertiary" : "bg-accent"
           }`}
         >
-          {isMultiSelected ? <Check size={emailDensity === "compact" ? 14 : 16} /> : initial}
+          {isMultiSelected ? (
+            <Check size={emailDensity === "compact" ? 14 : 16} />
+          ) : avatarUrl ? (
+            <img src={avatarUrl} alt="" className="w-full h-full rounded-full object-cover bg-white" />
+          ) : (
+            initial
+          )}
         </div>
 
         {/* Content */}
