@@ -6,6 +6,7 @@ use tauri::{
 use tauri::{Emitter, Manager};
 use tauri_plugin_autostart::MacosLauncher;
 
+mod claude_cli;
 mod commands;
 mod imap;
 mod oauth;
@@ -90,6 +91,7 @@ pub fn run() {
             oauth::start_oauth_server,
             oauth::oauth_exchange_token,
             oauth::oauth_refresh_token,
+            claude_cli::claude_cli_complete,
             set_tray_tooltip,
             close_splashscreen,
             open_devtools,

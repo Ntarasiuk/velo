@@ -1,14 +1,15 @@
 import { getSetting, getSecureSetting } from "@/services/db/settings";
 import { AiError } from "./errors";
-import type { AiProvider, AiProviderClient } from "./types";
+import type { AiProvider, AiProviderClient, KeyedAiProvider } from "./types";
 import { DEFAULT_MODELS, MODEL_SETTINGS } from "./types";
 import { createClaudeProvider, clearClaudeProvider } from "./providers/claudeProvider";
 import { createOpenAIProvider, clearOpenAIProvider } from "./providers/openaiProvider";
 import { createGeminiProvider, clearGeminiProvider } from "./providers/geminiProvider";
 import { createOllamaProvider, clearOllamaProvider } from "./providers/ollamaProvider";
 import { createCopilotProvider, clearCopilotProvider } from "./providers/copilotProvider";
+import { createClaudeCodeProvider } from "./providers/claudeCodeProvider";
 
-const API_KEY_SETTINGS: Record<Exclude<AiProvider, "ollama">, string> = {
+const API_KEY_SETTINGS: Record<KeyedAiProvider, string> = {
   claude: "claude_api_key",
   openai: "openai_api_key",
   gemini: "gemini_api_key",
@@ -19,8 +20,9 @@ let cachedProvider: { name: AiProvider; key: string; client: AiProviderClient } 
 
 export async function getActiveProviderName(): Promise<AiProvider> {
   const setting = await getSetting("ai_provider");
-  if (setting === "openai" || setting === "gemini" || setting === "ollama" || setting === "copilot") return setting;
-  return "claude";
+  if (setting === "openai" || setting === "gemini" || setting === "ollama" || setting === "copilot" || setting === "claude") return setting;
+  // Personal fork: default to the Claude subscription via the Claude Code CLI.
+  return "claude_code";
 }
 
 export async function getActiveProvider(): Promise<AiProviderClient> {
@@ -37,6 +39,18 @@ export async function getActiveProvider(): Promise<AiProviderClient> {
 
     const client = createOllamaProvider(serverUrl, model);
     cachedProvider = { name: "ollama", key: cacheKey, client };
+    return client;
+  }
+
+  if (providerName === "claude_code") {
+    const model = (await getSetting("claude_code_model")) ?? DEFAULT_MODELS.claude_code;
+
+    if (cachedProvider && cachedProvider.name === "claude_code" && cachedProvider.key === model) {
+      return cachedProvider.client;
+    }
+
+    const client = createClaudeCodeProvider(model);
+    cachedProvider = { name: "claude_code", key: model, client };
     return client;
   }
 
@@ -84,6 +98,8 @@ export async function isAiAvailable(): Promise<boolean> {
       const serverUrl = await getSetting("ollama_server_url");
       return !!serverUrl;
     }
+
+    if (providerName === "claude_code") return true;
 
     const keySetting = API_KEY_SETTINGS[providerName];
     const key = await getSecureSetting(keySetting);

@@ -57,9 +57,9 @@ describe("providerManager", () => {
   });
 
   describe("getActiveProviderName", () => {
-    it("defaults to claude when ai_provider is not set", async () => {
+    it("defaults to claude_code when ai_provider is not set", async () => {
       mockGetSetting.mockResolvedValue(null);
-      expect(await getActiveProviderName()).toBe("claude");
+      expect(await getActiveProviderName()).toBe("claude_code");
     });
 
     it("returns openai when ai_provider is openai", async () => {
@@ -82,9 +82,9 @@ describe("providerManager", () => {
       expect(await getActiveProviderName()).toBe("copilot");
     });
 
-    it("defaults to claude for unknown provider value", async () => {
+    it("defaults to claude_code for unknown provider value", async () => {
       mockGetSetting.mockResolvedValue("unknown_provider");
-      expect(await getActiveProviderName()).toBe("claude");
+      expect(await getActiveProviderName()).toBe("claude_code");
     });
   });
 

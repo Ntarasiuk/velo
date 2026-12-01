@@ -355,7 +355,8 @@ export default function App() {
         }
 
         // Start auto-update checker
-        startUpdateChecker();
+        // Personal fork: upstream auto-updates would replace this build.
+        void startUpdateChecker;
       } catch (err) {
         console.error("Failed to initialize:", err);
       }

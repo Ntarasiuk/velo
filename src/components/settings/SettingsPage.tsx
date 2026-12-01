@@ -4,7 +4,7 @@ import { useUIStore } from "@/stores/uiStore";
 import { navigateToLabel, navigateToSettings } from "@/router/navigate";
 import { useAccountStore } from "@/stores/accountStore";
 import { getSetting, setSetting, getSecureSetting, setSecureSetting } from "@/services/db/settings";
-import { PROVIDER_MODELS } from "@/services/ai/types";
+import { PROVIDER_MODELS, CLAUDE_CODE_MODELS, type AiProvider } from "@/services/ai/types";
 import { deleteAccount } from "@/services/db/accounts";
 import { removeClient, reauthorizeAccount } from "@/services/gmail/tokenManager";
 import { triggerSync, forceFullSync, resyncAccount } from "@/services/gmail/syncManager";
@@ -112,7 +112,8 @@ export function SettingsPage() {
   const [phishingDetectionEnabled, setPhishingDetectionEnabled] = useState(true);
   const [phishingSensitivity, setPhishingSensitivity] = useState<"low" | "default" | "high">("default");
   const [autostartEnabled, setAutostartEnabled] = useState(false);
-  const [aiProvider, setAiProvider] = useState<"claude" | "openai" | "gemini" | "ollama" | "copilot">("claude");
+  const [aiProvider, setAiProvider] = useState<AiProvider>("claude_code");
+  const [claudeCodeModel, setClaudeCodeModel] = useState("haiku");
   const [claudeApiKey, setClaudeApiKey] = useState("");
   const [openaiApiKey, setOpenaiApiKey] = useState("");
   const [geminiApiKey, setGeminiApiKey] = useState("");
@@ -174,7 +175,9 @@ export function SettingsPage() {
 
       // Load AI settings
       const provider = await getSetting("ai_provider");
-      if (provider === "openai" || provider === "gemini" || provider === "ollama" || provider === "copilot") setAiProvider(provider);
+      if (provider === "openai" || provider === "gemini" || provider === "ollama" || provider === "copilot" || provider === "claude") setAiProvider(provider);
+      const claudeCodeModelVal = await getSetting("claude_code_model");
+      if (claudeCodeModelVal) setClaudeCodeModel(claudeCodeModelVal);
       const ollamaUrl = await getSetting("ollama_server_url");
       if (ollamaUrl) setOllamaServerUrl(ollamaUrl);
       const ollamaModelVal = await getSetting("ollama_model");
@@ -1047,7 +1050,7 @@ export function SettingsPage() {
                       <select
                         value={aiProvider}
                         onChange={async (e) => {
-                          const val = e.target.value as "claude" | "openai" | "gemini" | "ollama" | "copilot";
+                          const val = e.target.value as AiProvider;
                           setAiProvider(val);
                           setAiTestResult(null);
                           await setSetting("ai_provider", val);
@@ -1056,7 +1059,8 @@ export function SettingsPage() {
                         }}
                         className="w-48 bg-bg-tertiary text-text-primary text-sm px-3 py-1.5 rounded-md border border-border-primary focus:border-accent outline-none"
                       >
-                        <option value="claude">Claude (Anthropic)</option>
+                        <option value="claude_code">Claude subscription (Claude Code)</option>
+                        <option value="claude">Claude (Anthropic API key)</option>
                         <option value="openai">OpenAI</option>
                         <option value="gemini">Gemini (Google)</option>
                         <option value="ollama">Local AI (Ollama / LMStudio)</option>
@@ -1067,12 +1071,64 @@ export function SettingsPage() {
                       {aiProvider === "claude" && `Uses ${PROVIDER_MODELS.claude.find((m) => m.id === claudeModel)?.label ?? claudeModel}.`}
                       {aiProvider === "openai" && `Uses ${PROVIDER_MODELS.openai.find((m) => m.id === openaiModel)?.label ?? openaiModel}.`}
                       {aiProvider === "gemini" && `Uses ${PROVIDER_MODELS.gemini.find((m) => m.id === geminiModel)?.label ?? geminiModel}.`}
+                      {aiProvider === "claude_code" && "Uses your Claude subscription through the Claude Code CLI installed on this Mac. No API key required."}
                       {aiProvider === "ollama" && "Connect to a local Ollama or LMStudio server. No API key required."}
                       {aiProvider === "copilot" && `Uses ${PROVIDER_MODELS.copilot.find((m) => m.id === copilotModel)?.label ?? copilotModel}. Requires a GitHub PAT with models:read permission.`}
                     </p>
                   </Section>
 
-                  {aiProvider === "ollama" ? (
+                  {aiProvider === "claude_code" ? (
+                    <Section title="Claude Code">
+                      <div className="space-y-3">
+                        <SettingRow label="Model">
+                          <select
+                            value={claudeCodeModel}
+                            onChange={async (e) => {
+                              const val = e.target.value;
+                              setClaudeCodeModel(val);
+                              await setSetting("claude_code_model", val);
+                              const { clearProviderClients } = await import("@/services/ai/providerManager");
+                              clearProviderClients();
+                            }}
+                            className="w-48 bg-bg-tertiary text-text-primary text-sm px-3 py-1.5 rounded-md border border-border-primary focus:border-accent outline-none"
+                          >
+                            {CLAUDE_CODE_MODELS.map((m) => (
+                              <option key={m.id} value={m.id}>{m.label}</option>
+                            ))}
+                          </select>
+                        </SettingRow>
+                        <div className="flex items-center gap-2">
+                          <Button
+                            variant="secondary"
+                            size="md"
+                            onClick={async () => {
+                              setAiTesting(true);
+                              setAiTestResult(null);
+                              try {
+                                const { testConnection } = await import("@/services/ai/aiService");
+                                const ok = await testConnection();
+                                setAiTestResult(ok ? "success" : "fail");
+                              } catch {
+                                setAiTestResult("fail");
+                              } finally {
+                                setAiTesting(false);
+                              }
+                            }}
+                            disabled={aiTesting}
+                            className="bg-bg-tertiary text-text-primary border border-border-primary"
+                          >
+                            {aiTesting ? "Testing..." : "Test Connection"}
+                          </Button>
+                          {aiTestResult === "success" && (
+                            <span className="text-xs text-success">Connected!</span>
+                          )}
+                          {aiTestResult === "fail" && (
+                            <span className="text-xs text-danger">Connection failed. Run `claude` in a terminal and sign in.</span>
+                          )}
+                        </div>
+                      </div>
+                    </Section>
+                  ) : aiProvider === "ollama" ? (
                     <Section title="Local Server">
                       <div className="space-y-3">
                         <TextField
