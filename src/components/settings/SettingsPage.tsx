@@ -4,6 +4,7 @@ import { useUIStore } from "@/stores/uiStore";
 import { navigateToLabel, navigateToSettings } from "@/router/navigate";
 import { useAccountStore } from "@/stores/accountStore";
 import { getSetting, setSetting, getSecureSetting, setSecureSetting } from "@/services/db/settings";
+import { GoogleConnectionsSection } from "./GoogleConnectionsSection";
 import { PROVIDER_MODELS, CLAUDE_CODE_MODELS, type AiProvider } from "@/services/ai/types";
 import { deleteAccount } from "@/services/db/accounts";
 import { removeClient, reauthorizeAccount } from "@/services/gmail/tokenManager";
@@ -971,6 +972,10 @@ export function SettingsPage() {
                         {apiSettingsSaved ? "Saved!" : "Save"}
                       </Button>
                     </div>
+                  </Section>
+
+                  <Section title="Google Connections">
+                    <GoogleConnectionsSection />
                   </Section>
 
                   <Section title="Sync">

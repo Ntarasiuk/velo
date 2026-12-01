@@ -109,13 +109,21 @@ export async function insertAccount(account: {
   accessToken: string;
   refreshToken: string;
   tokenExpiresAt: number;
+  /** Optional per-account Google OAuth client (overrides the global one). */
+  oauthClientId?: string | null;
+  oauthClientSecret?: string | null;
+  /** "oauth" (default) or "service_account" (client id = SA email, secret = private key). */
+  authMethod?: "oauth" | "service_account";
 }): Promise<void> {
   const db = await getDb();
   const encAccessToken = await encryptValue(account.accessToken);
   const encRefreshToken = await encryptValue(account.refreshToken);
+  const encClientSecret = account.oauthClientSecret
+    ? await encryptValue(account.oauthClientSecret)
+    : null;
   await db.execute(
-    `INSERT INTO accounts (id, email, display_name, avatar_url, access_token, refresh_token, token_expires_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+    `INSERT INTO accounts (id, email, display_name, avatar_url, access_token, refresh_token, token_expires_at, oauth_client_id, oauth_client_secret, auth_method)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
     [
       account.id,
       account.email,
@@ -124,6 +132,9 @@ export async function insertAccount(account: {
       encAccessToken,
       encRefreshToken,
       account.tokenExpiresAt,
+      account.oauthClientId ?? null,
+      encClientSecret,
+      account.authMethod ?? "oauth",
     ],
   );
 }

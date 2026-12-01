@@ -23,11 +23,24 @@ export class GmailClient {
   private tokenInfo: TokenInfo;
   private refreshPromise: Promise<void> | null = null;
 
-  constructor(accountId: string, clientId: string, tokenInfo: TokenInfo, clientSecret?: string) {
+  private tokenFetcher?: () => Promise<{ access_token: string; expires_in: number }>;
+
+  /**
+   * @param tokenFetcher replaces the refresh-token exchange, e.g. for
+   * service accounts that mint a fresh token instead of refreshing one.
+   */
+  constructor(
+    accountId: string,
+    clientId: string,
+    tokenInfo: TokenInfo,
+    clientSecret?: string,
+    tokenFetcher?: () => Promise<{ access_token: string; expires_in: number }>,
+  ) {
     this.accountId = accountId;
     this.clientId = clientId;
     this.clientSecret = clientSecret;
     this.tokenInfo = tokenInfo;
+    this.tokenFetcher = tokenFetcher;
   }
 
   private async getValidToken(): Promise<string> {
@@ -46,11 +59,13 @@ export class GmailClient {
   }
 
   private async refreshToken(): Promise<void> {
-    const tokens: TokenResponse = await refreshAccessToken(
-      this.tokenInfo.refreshToken,
-      this.clientId,
-      this.clientSecret,
-    );
+    const tokens: Pick<TokenResponse, "access_token" | "expires_in"> = this.tokenFetcher
+      ? await this.tokenFetcher()
+      : await refreshAccessToken(
+          this.tokenInfo.refreshToken,
+          this.clientId,
+          this.clientSecret,
+        );
 
     const expiresAt = getCurrentUnixTimestamp() + tokens.expires_in;
 

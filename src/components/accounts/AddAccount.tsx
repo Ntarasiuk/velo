@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Mail, Calendar } from "lucide-react";
 import { startOAuthFlow } from "@/services/gmail/auth";
 import { insertAccount } from "@/services/db/accounts";
@@ -9,6 +9,8 @@ import { SetupClientId } from "./SetupClientId";
 import { AddImapAccount } from "./AddImapAccount";
 import { AddCalDavAccount } from "./AddCalDavAccount";
 import { getCurrentUnixTimestamp } from "@/utils/timestamp";
+import { getGoogleConnections, type GoogleConnection } from "@/services/google/connections";
+import { mintServiceAccountToken } from "@/services/google/serviceAccount";
 
 interface AddAccountProps {
   onClose: () => void;
@@ -24,6 +26,16 @@ export function AddAccount({ onClose, onSuccess }: AddAccountProps) {
   >("idle");
   const [error, setError] = useState<string | null>(null);
   const [needsSetup, setNeedsSetup] = useState(false);
+  const [connections, setConnections] = useState<GoogleConnection[]>([]);
+  const [connectionId, setConnectionId] = useState("");
+  const [mailbox, setMailbox] = useState("");
+  const connection = connections.find((c) => c.id === connectionId) ?? null;
+  const isServiceAccount = connection?.kind === "service_account";
+  const canSubmit = !isServiceAccount || mailbox.trim().includes("@");
+
+  useEffect(() => {
+    getGoogleConnections().then(setConnections).catch(() => setConnections([]));
+  }, []);
   const addAccount = useAccountStore((s) => s.addAccount);
 
   const handleAddGmailAccount = async () => {
@@ -31,8 +43,37 @@ export function AddAccount({ onClose, onSuccess }: AddAccountProps) {
     setError(null);
 
     try {
-      const clientId = await getClientId();
-      const clientSecret = await getClientSecret();
+      if (connection?.kind === "service_account") {
+        // Domain-wide delegation: no browser step, just mint a token for the mailbox.
+        const email = mailbox.trim().toLowerCase();
+        setStatus("authenticating");
+        const token = await mintServiceAccountToken(
+          { clientEmail: connection.clientEmail, privateKey: connection.privateKey, tokenUri: connection.tokenUri },
+          email,
+        );
+        const accountId = crypto.randomUUID();
+        await insertAccount({
+          id: accountId,
+          email,
+          displayName: email,
+          avatarUrl: null,
+          accessToken: token.access_token,
+          refreshToken: "",
+          tokenExpiresAt: getCurrentUnixTimestamp() + token.expires_in,
+          oauthClientId: connection.clientEmail,
+          oauthClientSecret: connection.privateKey,
+          authMethod: "service_account",
+        });
+        addAccount({ id: accountId, email, displayName: email, avatarUrl: null, isActive: true });
+        onSuccess();
+        return;
+      }
+
+      const override = connection
+        ? { id: connection.clientId, secret: connection.clientSecret }
+        : null;
+      const clientId = override ? override.id : await getClientId();
+      const clientSecret = override ? override.secret : await getClientSecret();
       setStatus("authenticating");
 
       const { tokens, userInfo } = await startOAuthFlow(clientId, clientSecret);
@@ -48,6 +89,8 @@ export function AddAccount({ onClose, onSuccess }: AddAccountProps) {
         accessToken: tokens.access_token,
         refreshToken: tokens.refresh_token ?? "",
         tokenExpiresAt: expiresAt,
+        oauthClientId: override?.id ?? null,
+        oauthClientSecret: override?.secret ?? null,
       });
 
       addAccount({
@@ -118,9 +161,38 @@ export function AddAccount({ onClose, onSuccess }: AddAccountProps) {
             </div>
           )}
 
+          {connections.length > 0 && (
+            <div className="space-y-2 mb-4">
+              <label className="block text-xs text-text-secondary">
+                Google connection
+                <select
+                  value={connectionId}
+                  onChange={(e) => setConnectionId(e.target.value)}
+                  className="mt-1 w-full bg-bg-tertiary text-text-primary text-sm px-3 py-1.5 rounded-md border border-border-primary focus:border-accent outline-none"
+                >
+                  <option value="">Default client</option>
+                  {connections.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} ({c.kind === "service_account" ? "service account" : "OAuth client"})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {isServiceAccount && (
+                <input
+                  type="email"
+                  value={mailbox}
+                  onChange={(e) => setMailbox(e.target.value)}
+                  placeholder="Mailbox to open, e.g. you@yourdomain.com"
+                  className="w-full bg-bg-tertiary text-text-primary text-sm px-3 py-1.5 rounded-md border border-border-primary focus:border-accent outline-none"
+                />
+              )}
+            </div>
+          )}
+
           {status === "authenticating" && (
             <div className="text-center py-4 text-text-secondary text-sm">
-              <div className="mb-2">Waiting for Google sign-in...</div>
+              <div className="mb-2">{isServiceAccount ? "Connecting with service account..." : "Waiting for Google sign-in..."}</div>
               <div className="text-xs text-text-tertiary">
                 Complete the sign-in in your browser, then return here.
               </div>
@@ -147,14 +219,16 @@ export function AddAccount({ onClose, onSuccess }: AddAccountProps) {
               </button>
               <button
                 onClick={handleAddGmailAccount}
-                disabled={status === "authenticating" || status === "checking"}
+                disabled={status === "authenticating" || status === "checking" || !canSubmit}
                 className="px-4 py-2 text-sm bg-accent text-white rounded-lg hover:bg-accent-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {status === "authenticating"
                   ? "Waiting..."
                   : status === "checking"
                     ? "Checking..."
-                    : "Sign in with Google"}
+                    : isServiceAccount
+                      ? "Connect mailbox"
+                      : "Sign in with Google"}
               </button>
             </div>
           </div>
