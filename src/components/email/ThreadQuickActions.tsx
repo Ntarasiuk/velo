@@ -1,4 +1,5 @@
-import { Archive, Mail, MailOpen, Pin, PinOff, Trash2 } from "lucide-react";
+import { Archive, Mail, MailOpen, Pin, PinOff, Trash2, UserSearch } from "lucide-react";
+import { openSenderMail } from "@/services/senderMail";
 import { IconButton } from "../ui/IconButton";
 import { useThreadStore, type Thread } from "@/stores/threadStore";
 import { archiveThread, markThreadRead, trashThread } from "@/services/emailActions";
@@ -46,6 +47,13 @@ export function ThreadQuickActions({ thread, selected }: { thread: Thread; selec
         icon={thread.isRead ? <Mail className="size-4" /> : <MailOpen className="size-4" />}
         onClick={() => void markThreadRead(thread.accountId, thread.id, [], !thread.isRead)}
       />
+      {thread.fromAddress && (
+        <IconButton
+          label="All mail from this sender"
+          icon={<UserSearch className="size-4" />}
+          onClick={() => openSenderMail(thread.fromAddress!, thread.fromName)}
+        />
+      )}
       <IconButton
         label={thread.isPinned ? "Unpin" : "Pin"}
         shortcut="p"

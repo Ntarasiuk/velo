@@ -1,3 +1,4 @@
+import { SenderMailDialog } from "./components/email/SenderMailDialog";
 import { useEffect, useState, useCallback, useRef } from "react";
 import { Outlet } from "@tanstack/react-router";
 import { Sidebar } from "./components/layout/Sidebar";
@@ -615,6 +616,7 @@ export default function App() {
         />
       </ErrorBoundary>
       <ContextMenuPortal />
+      <SenderMailDialog />
       <MoveToFolderDialog
         isOpen={moveToFolderState.open}
         threadIds={moveToFolderState.threadIds}

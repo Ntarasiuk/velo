@@ -38,7 +38,9 @@ import {
   Zap,
   Code,
   RefreshCw,
+  UserSearch,
 } from "lucide-react";
+import { openSenderMail } from "@/services/senderMail";
 import { triggerSync } from "@/services/gmail/syncManager";
 import { useUIStore } from "@/stores/uiStore";
 import { setThreadCategory, ALL_CATEGORIES } from "@/services/db/threadCategories";
@@ -494,6 +496,14 @@ function ThreadMenu({
       shortcut: "h",
       action: handleSnooze,
     },
+    ...(thread.fromAddress
+      ? [{
+          id: "sender-mail",
+          label: "All Mail from Sender",
+          icon: UserSearch,
+          action: () => openSenderMail(thread.fromAddress!, thread.fromName),
+        }]
+      : []),
     {
       id: "toggle-pin",
       label: isPinned ? "Unpin" : "Pin",

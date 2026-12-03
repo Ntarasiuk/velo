@@ -30,6 +30,7 @@ import { useLabelStore } from "@/stores/labelStore";
 import { useSmartFolderStore } from "@/stores/smartFolderStore";
 import { useUIStore } from "@/stores/uiStore";
 import { navigateToLabel } from "@/router/navigate";
+import { actOnSender, getLocalThreadsFromSender } from "../senderMail";
 
 type Args = Record<string, unknown>;
 type Schema = { type: "object"; properties: Record<string, unknown>; required?: string[] };
@@ -440,6 +441,27 @@ export const TOOLS: AgentTool[] = [
       const db = await getDb();
       const rows = await db.select<unknown[]>(`SELECT * FROM (${sql}) LIMIT 1000`, (a.params as unknown[]) ?? []);
       return rows;
+    },
+  },
+  {
+    name: "sender_mail",
+    description:
+      "Everything from one sender across all accounts. Without an action, lists the conversations synced to this device. With action markRead, archive or trash, applies it to all of that sender's mail, including older mail on Gmail's servers. Changes the real mailbox.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        email: str("Sender address"),
+        action: { type: "string", enum: ["markRead", "archive", "trash"] },
+      },
+      required: ["email"],
+    },
+    run: async (a) => {
+      const email = need(a, "email");
+      if (a.action === undefined) return getLocalThreadsFromSender(email);
+      if (a.action !== "markRead" && a.action !== "archive" && a.action !== "trash") {
+        throw new Error(`Unknown action: ${String(a.action)}`);
+      }
+      return actOnSender(email, a.action);
     },
   },
   {
