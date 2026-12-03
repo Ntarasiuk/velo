@@ -33,7 +33,9 @@ export function SearchBar() {
 
       debounceRef.current = setTimeout(async () => {
         try {
-          const hits = await searchMessages(value, activeAccountId ?? undefined, 100);
+          const { unifiedInbox, accounts } = useAccountStore.getState();
+          const allAccounts = unifiedInbox && accounts.length > 1;
+          const hits = await searchMessages(value, allAccounts ? undefined : activeAccountId ?? undefined, 100);
           const threadIds = new Set(hits.map((h) => h.thread_id));
           useThreadStore.getState().setSearch(value, threadIds);
         } catch {

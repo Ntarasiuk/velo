@@ -70,14 +70,14 @@ export async function cancelFollowUpForThread(
 }
 
 export async function getActiveFollowUpThreadIds(
-  accountId: string,
+  accountId: string | null,
   threadIds: string[],
 ): Promise<Set<string>> {
   if (threadIds.length === 0) return new Set();
   const db = await getDb();
   const placeholders = threadIds.map((_, i) => `$${i + 2}`).join(",");
   const rows = await db.select<{ thread_id: string }[]>(
-    `SELECT thread_id FROM follow_up_reminders WHERE account_id = $1 AND status = 'pending' AND thread_id IN (${placeholders})`,
+    `SELECT thread_id FROM follow_up_reminders WHERE ($1 IS NULL OR account_id = $1) AND status = 'pending' AND thread_id IN (${placeholders})`,
     [accountId, ...threadIds],
   );
   return new Set(rows.map((r) => r.thread_id));

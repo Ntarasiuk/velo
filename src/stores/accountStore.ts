@@ -13,6 +13,9 @@ export interface Account {
 interface AccountState {
   accounts: Account[];
   activeAccountId: string | null;
+  /** Show mail from every account in one list. */
+  unifiedInbox: boolean;
+  setUnifiedInbox: (unified: boolean) => void;
   setAccounts: (accounts: Account[], restoredId?: string | null) => void;
   setActiveAccount: (id: string) => void;
   addAccount: (account: Account) => void;
@@ -22,6 +25,12 @@ interface AccountState {
 export const useAccountStore = create<AccountState>((set) => ({
   accounts: [],
   activeAccountId: null,
+  unifiedInbox: false,
+
+  setUnifiedInbox: (unifiedInbox) => {
+    setSetting("unified_inbox", unifiedInbox ? "true" : "false").catch(() => {});
+    set({ unifiedInbox });
+  },
 
   setAccounts: (accounts, restoredId) => {
     const activeId = (restoredId && accounts.some((a) => a.id === restoredId))
@@ -31,6 +40,7 @@ export const useAccountStore = create<AccountState>((set) => ({
   },
 
   setActiveAccount: (activeAccountId) => {
+    if (useAccountStore.getState().activeAccountId === activeAccountId) return;
     setSetting("active_account_id", activeAccountId).catch(() => {});
     set({ activeAccountId });
   },

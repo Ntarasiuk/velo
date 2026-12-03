@@ -62,7 +62,7 @@ export async function getRecentRuleCategorizedThreadIds(
 }
 
 export async function getCategoriesForThreads(
-  accountId: string,
+  accountId: string | null,
   threadIds: string[],
 ): Promise<Map<string, string>> {
   if (threadIds.length === 0) return new Map();
@@ -74,7 +74,7 @@ export async function getCategoriesForThreads(
     const batch = threadIds.slice(i, i + batchSize);
     const placeholders = batch.map((_, idx) => `$${idx + 2}`).join(",");
     const rows = await db.select<DbThreadCategory[]>(
-      `SELECT thread_id, category FROM thread_categories WHERE account_id = $1 AND thread_id IN (${placeholders})`,
+      `SELECT thread_id, category FROM thread_categories WHERE ($1 IS NULL OR account_id = $1) AND thread_id IN (${placeholders})`,
       [accountId, ...batch],
     );
     for (const row of rows) {
@@ -119,7 +119,7 @@ export async function setThreadCategoriesBatch(
 }
 
 export async function getCategoryUnreadCounts(
-  accountId: string,
+  accountId: string | null,
 ): Promise<Map<string, number>> {
   const db = await getDb();
   const rows = await db.select<{ category: string | null; count: number }[]>(
@@ -127,7 +127,7 @@ export async function getCategoryUnreadCounts(
      FROM threads t
      INNER JOIN thread_labels tl ON tl.account_id = t.account_id AND tl.thread_id = t.id
      LEFT JOIN thread_categories tc ON tc.account_id = t.account_id AND tc.thread_id = t.id
-     WHERE t.account_id = $1 AND tl.label_id = 'INBOX' AND t.is_read = 0
+     WHERE ($1 IS NULL OR t.account_id = $1) AND tl.label_id = 'INBOX' AND t.is_read = 0
      GROUP BY tc.category`,
     [accountId],
   );

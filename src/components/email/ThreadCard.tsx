@@ -24,9 +24,11 @@ interface ThreadCardProps {
   category?: string;
   showCategoryBadge?: boolean;
   hasFollowUp?: boolean;
+  /** Receiving account, shown in the all-accounts view. */
+  accountLabel?: string;
 }
 
-export const ThreadCard = memo(function ThreadCard({ thread, isSelected, onClick, onContextMenu, category, showCategoryBadge, hasFollowUp }: ThreadCardProps) {
+export const ThreadCard = memo(function ThreadCard({ thread, isSelected, onClick, onContextMenu, category, showCategoryBadge, hasFollowUp, accountLabel }: ThreadCardProps) {
   const isMultiSelected = useThreadStore((s) => s.selectedThreadIds.has(thread.id));
   const hasMultiSelect = useThreadStore((s) => s.selectedThreadIds.size > 0);
   const toggleThreadSelection = useThreadStore((s) => s.toggleThreadSelection);
@@ -124,6 +126,14 @@ export const ThreadCard = memo(function ThreadCard({ thread, isSelected, onClick
             >
               {thread.fromName ?? thread.fromAddress ?? "Unknown"}
             </span>
+            {accountLabel && (
+              <span
+                title={accountLabel}
+                className="ml-auto max-w-[40%] truncate shrink-0 rounded-full bg-bg-tertiary px-1.5 text-[0.625rem] leading-4 text-text-tertiary"
+              >
+                {accountLabel}
+              </span>
+            )}
             <span className="text-xs text-text-tertiary whitespace-nowrap shrink-0">
               {formatRelativeDate(thread.lastMessageAt)}
             </span>

@@ -1,6 +1,6 @@
 import { useState, useRef, useCallback } from "react";
 import { useAccountStore, type Account } from "@/stores/accountStore";
-import { ChevronDown, Check, Plus, UserPlus, Calendar } from "lucide-react";
+import { ChevronDown, Check, Plus, UserPlus, Calendar, Inbox } from "lucide-react";
 import { useClickOutside } from "@/hooks/useClickOutside";
 
 interface AccountSwitcherProps {
@@ -12,7 +12,8 @@ export function AccountSwitcher({
   collapsed,
   onAddAccount,
 }: AccountSwitcherProps) {
-  const { accounts, activeAccountId, setActiveAccount } = useAccountStore();
+  const { accounts, activeAccountId, setActiveAccount, unifiedInbox, setUnifiedInbox } = useAccountStore();
+  const showAll = unifiedInbox && accounts.length > 1;
   const [open, setOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement | null>(null);
 
@@ -22,11 +23,17 @@ export function AccountSwitcher({
 
   const handleSwitch = useCallback(
     (id: string) => {
+      setUnifiedInbox(false);
       setActiveAccount(id);
       setOpen(false);
     },
-    [setActiveAccount],
+    [setActiveAccount, setUnifiedInbox],
   );
+
+  const handleShowAll = useCallback(() => {
+    setUnifiedInbox(true);
+    setOpen(false);
+  }, [setUnifiedInbox]);
 
   const handleAdd = useCallback(() => {
     onAddAccount();
@@ -61,15 +68,21 @@ export function AccountSwitcher({
           collapsed ? "justify-center" : "gap-2.5"
         } ${open ? "bg-sidebar-hover" : ""}`}
       >
-        <ActiveAvatar account={activeAccount} />
+        {showAll ? (
+          <div className="w-8 h-8 rounded-full bg-accent/15 text-accent flex items-center justify-center shrink-0">
+            <Inbox size={16} />
+          </div>
+        ) : (
+          <ActiveAvatar account={activeAccount} />
+        )}
         {!collapsed && activeAccount && (
           <>
             <div className="flex-1 min-w-0 text-left">
               <div className="text-sm font-medium text-sidebar-text truncate leading-tight">
-                {activeAccount.displayName || activeAccount.email.split("@")[0]}
+                {showAll ? "All accounts" : activeAccount.displayName || activeAccount.email.split("@")[0]}
               </div>
               <div className="text-xs text-sidebar-text/50 truncate leading-tight">
-                {activeAccount.email}
+                {showAll ? `${accounts.length} accounts` : activeAccount.email}
               </div>
             </div>
             <ChevronDown
@@ -94,8 +107,31 @@ export function AccountSwitcher({
               Accounts
             </div>
           )}
+          {accounts.length > 1 && (
+            <button
+              onClick={handleShowAll}
+              className={`flex items-center gap-2.5 w-full px-3 py-2 text-left transition-colors ${
+                showAll ? "bg-accent/8 text-accent" : "text-text-primary hover:bg-bg-hover"
+              }`}
+            >
+              <div
+                className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${
+                  showAll ? "bg-accent text-white" : "bg-accent/12 text-accent"
+                }`}
+              >
+                <Inbox size={14} />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="text-sm font-medium truncate leading-tight">All accounts</div>
+                <div className="text-xs text-text-secondary truncate leading-tight">
+                  Mail from every account in one list
+                </div>
+              </div>
+              {showAll && <Check size={14} className="shrink-0 text-accent" />}
+            </button>
+          )}
           {accounts.map((account) => {
-            const isActive = account.id === activeAccountId;
+            const isActive = !showAll && account.id === activeAccountId;
             return (
               <button
                 key={account.id}

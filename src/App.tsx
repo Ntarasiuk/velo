@@ -306,6 +306,9 @@ export default function App() {
         }));
         const savedAccountId = await getSetting("active_account_id");
         useAccountStore.getState().setAccounts(mapped, savedAccountId);
+        if ((await getSetting("unified_inbox")) === "true") {
+          useAccountStore.setState({ unifiedInbox: true });
+        }
 
         // Initialize Gmail clients for existing accounts
         await initializeClients();

@@ -4,7 +4,7 @@ import { ThreadCard } from "../email/ThreadCard";
 import { CategoryTabs } from "../email/CategoryTabs";
 import { SearchBar } from "../search/SearchBar";
 import { EmailListSkeleton } from "../ui/Skeleton";
-import { useThreadStore, type Thread } from "@/stores/threadStore";
+import { useThreadStore, focusThreadAccount, type Thread } from "@/stores/threadStore";
 import { useAccountStore } from "@/stores/accountStore";
 import { useUIStore } from "@/stores/uiStore";
 import { useActiveLabel, useSelectedThreadId, useActiveCategory } from "@/hooks/useRouteNavigation";
@@ -55,7 +55,18 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
   const clearMultiSelect = useThreadStore((s) => s.clearMultiSelect);
   const selectAll = useThreadStore((s) => s.selectAll);
   const activeAccountId = useAccountStore((s) => s.activeAccountId);
+  const accounts = useAccountStore((s) => s.accounts);
+  const unifiedInbox = useAccountStore((s) => s.unifiedInbox);
   const activeLabel = useActiveLabel();
+  // System folders can span accounts; custom labels and smart folders belong to one.
+  const isUnified = unifiedInbox && accounts.length > 1 && LABEL_MAP[activeLabel] !== undefined;
+  // null = every account. Stays null while the active account follows the selected thread.
+  const listAccountId = isUnified ? null : activeAccountId;
+  const hasAccount = activeAccountId !== null;
+  const accountEmails = useMemo(
+    () => new Map(accounts.map((a) => [a.id, a.email])),
+    [accounts],
+  );
   const readFilter = useUIStore((s) => s.readFilter);
   const setReadFilter = useUIStore((s) => s.setReadFilter);
   const readingPanePosition = useUIStore((s) => s.readingPanePosition);
@@ -95,13 +106,15 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
 
   const handleThreadContextMenu = useCallback((e: React.MouseEvent, threadId: string) => {
     e.preventDefault();
+    focusThreadAccount(threadId);
     openMenu("thread", { x: e.clientX, y: e.clientY }, { threadId });
   }, [openMenu]);
 
   const handleDraftClick = useCallback(async (thread: Thread) => {
-    if (!activeAccountId) return;
+    focusThreadAccount(thread.id);
+    const draftAccountId = thread.accountId;
     try {
-      const messages = await getMessagesForThread(activeAccountId, thread.id);
+      const messages = await getMessagesForThread(draftAccountId, thread.id);
       // Get the last message (the draft)
       const draftMsg = messages[messages.length - 1];
       if (!draftMsg) return;
@@ -109,7 +122,7 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
       // Look up the Gmail draft ID so auto-save can update the existing draft
       let draftId: string | null = null;
       try {
-        const client = await getGmailClient(activeAccountId);
+        const client = await getGmailClient(draftAccountId);
         const drafts = await client.listDrafts();
         const match = drafts.find((d) => d.message.id === draftMsg.id);
         if (match) draftId = match.id;
@@ -140,7 +153,7 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
     } catch (err) {
       console.error("Failed to open draft:", err);
     }
-  }, [activeAccountId, openComposer]);
+  }, [openComposer]);
 
   const handleThreadClick = useCallback((thread: Thread) => {
     if (activeLabel === "drafts") {
@@ -150,17 +163,23 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
     }
   }, [activeLabel, handleDraftClick]);
 
+  // A multi-selection never spans accounts (threadStore), so the first thread names it.
+  const bulkAccountId = (ids: string[]) =>
+    useThreadStore.getState().threadMap.get(ids[0] ?? "")?.accountId ?? activeAccountId;
+
   const handleBulkDelete = async () => {
     if (!activeAccountId || multiSelectCount === 0) return;
     const isTrashView = activeLabel === "trash";
     const ids = [...selectedThreadIds];
+    const accountId = bulkAccountId(ids);
+    if (!accountId) return;
     removeThreads(ids);
     try {
-      const client = await getGmailClient(activeAccountId);
+      const client = await getGmailClient(accountId);
       await Promise.all(ids.map(async (id) => {
         if (isTrashView) {
           await client.deleteThread(id);
-          await deleteThreadFromDb(activeAccountId, id);
+          await deleteThreadFromDb(accountId, id);
         } else {
           await client.modifyThread(id, ["TRASH"], ["INBOX"]);
         }
@@ -173,9 +192,11 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
   const handleBulkArchive = async () => {
     if (!activeAccountId || multiSelectCount === 0) return;
     const ids = [...selectedThreadIds];
+    const accountId = bulkAccountId(ids);
+    if (!accountId) return;
     removeThreads(ids);
     try {
-      const client = await getGmailClient(activeAccountId);
+      const client = await getGmailClient(accountId);
       await Promise.all(ids.map((id) => client.modifyThread(id, undefined, ["INBOX"])));
     } catch (err) {
       console.error("Bulk archive failed:", err);
@@ -186,9 +207,11 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
     if (!activeAccountId || multiSelectCount === 0) return;
     const ids = [...selectedThreadIds];
     const isSpamView = activeLabel === "spam";
+    const accountId = bulkAccountId(ids);
+    if (!accountId) return;
     removeThreads(ids);
     try {
-      const client = await getGmailClient(activeAccountId);
+      const client = await getGmailClient(accountId);
       await Promise.all(ids.map((id) =>
         isSpamView
           ? client.modifyThread(id, ["INBOX"], ["SPAM"])
@@ -259,7 +282,7 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
   const clearSearch = useThreadStore((s) => s.clearSearch);
 
   const loadThreads = useCallback(async () => {
-    if (!activeAccountId) {
+    if (!hasAccount) {
       setThreads([]);
       return;
     }
@@ -272,7 +295,7 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
       if (isSmartFolder && activeSmartFolder) {
         const { sql, params } = getSmartFolderSearchQuery(
           activeSmartFolder.query,
-          activeAccountId,
+          listAccountId!,
           PAGE_SIZE,
         );
         const db = await getDb();
@@ -284,11 +307,11 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
         let dbThreads;
         // Server-side category filtering for inbox
         if (activeLabel === "inbox" && activeCategory !== "All") {
-          dbThreads = await getThreadsForCategory(activeAccountId, activeCategory, PAGE_SIZE, 0);
+          dbThreads = await getThreadsForCategory(listAccountId, activeCategory, PAGE_SIZE, 0);
         } else {
           const gmailLabelId = LABEL_MAP[activeLabel] ?? activeLabel;
           dbThreads = await getThreadsForAccount(
-            activeAccountId,
+            listAccountId,
             gmailLabelId || undefined,
             PAGE_SIZE,
             0,
@@ -304,21 +327,21 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
     } finally {
       setLoading(false);
     }
-  }, [activeAccountId, activeLabel, activeCategory, isSmartFolder, activeSmartFolder, setThreads, setLoading, mapDbThreads, clearSearch]);
+  }, [hasAccount, listAccountId, activeLabel, activeCategory, isSmartFolder, activeSmartFolder, setThreads, setLoading, mapDbThreads, clearSearch]);
 
   const loadMore = useCallback(async () => {
-    if (!activeAccountId || loadingMore || !hasMore) return;
+    if (!hasAccount || loadingMore || !hasMore) return;
 
     setLoadingMore(true);
     try {
       const offset = threads.length;
       let dbThreads;
       if (activeLabel === "inbox" && activeCategory !== "All") {
-        dbThreads = await getThreadsForCategory(activeAccountId, activeCategory, PAGE_SIZE, offset);
+        dbThreads = await getThreadsForCategory(listAccountId, activeCategory, PAGE_SIZE, offset);
       } else {
         const gmailLabelId = LABEL_MAP[activeLabel] ?? activeLabel;
         dbThreads = await getThreadsForAccount(
-          activeAccountId,
+          listAccountId,
           gmailLabelId || undefined,
           PAGE_SIZE,
           offset,
@@ -335,7 +358,7 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
     } finally {
       setLoadingMore(false);
     }
-  }, [activeAccountId, activeLabel, activeCategory, threads, loadingMore, hasMore, setThreads, mapDbThreads]);
+  }, [hasAccount, listAccountId, activeLabel, activeCategory, threads, loadingMore, hasMore, setThreads, mapDbThreads]);
 
   useEffect(() => {
     loadThreads();
@@ -348,7 +371,7 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
   useEffect(() => {
     let cancelled = false;
 
-    if (!activeAccountId) {
+    if (!hasAccount) {
       setCategoryMap(new Map());
       setCategoryUnreadCounts(new Map());
       setFollowUpThreadIds(new Set());
@@ -370,7 +393,7 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
         // Categories (only for inbox "All" tab with threads)
         if (isInbox && isAllCategory && threadIds.length > 0) {
           promises.push(
-            getCategoriesForThreads(activeAccountId, threadIds).then((result) => {
+            getCategoriesForThreads(listAccountId, threadIds).then((result) => {
               if (!cancelled) setCategoryMap(result);
             }),
           );
@@ -381,7 +404,7 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
         // Unread counts (only for inbox)
         if (isInbox) {
           promises.push(
-            getCategoryUnreadCounts(activeAccountId).then((result) => {
+            getCategoryUnreadCounts(listAccountId).then((result) => {
               if (!cancelled) setCategoryUnreadCounts(result);
             }),
           );
@@ -392,7 +415,7 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
         // Follow-up indicators
         if (threadIds.length > 0) {
           promises.push(
-            getActiveFollowUpThreadIds(activeAccountId, threadIds).then((result) => {
+            getActiveFollowUpThreadIds(listAccountId, threadIds).then((result) => {
               if (!cancelled) setFollowUpThreadIds(result);
             }).catch(() => {
               if (!cancelled) setFollowUpThreadIds(new Set());
@@ -402,16 +425,16 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
           setFollowUpThreadIds(new Set());
         }
 
-        // Bundle rules + held threads (only for inbox)
-        if (isInbox) {
+        // Bundle rules + held threads (only for a single account's inbox)
+        if (isInbox && listAccountId) {
           promises.push(
-            getBundleRules(activeAccountId).then(async (rules) => {
+            getBundleRules(listAccountId).then(async (rules) => {
               if (cancelled) return;
               const bundled = rules.filter((r) => r.is_bundled);
               setBundleRules(bundled);
               // Batch-fetch all summaries in 2 queries instead of 2N
               if (bundled.length > 0) {
-                const summaries = await getBundleSummaries(activeAccountId, bundled.map((r) => r.category)).catch(() => new Map());
+                const summaries = await getBundleSummaries(listAccountId, bundled.map((r) => r.category)).catch(() => new Map());
                 if (!cancelled) setBundleSummaries(summaries);
               } else {
                 if (!cancelled) setBundleSummaries(new Map());
@@ -421,7 +444,7 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
             }),
           );
           promises.push(
-            getHeldThreadIds(activeAccountId).then((result) => {
+            getHeldThreadIds(listAccountId).then((result) => {
               if (!cancelled) setHeldThreadIds(result);
             }).catch(() => {
               if (!cancelled) setHeldThreadIds(new Set());
@@ -441,7 +464,7 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
 
     loadMetadata();
     return () => { cancelled = true; };
-  }, [threadIdKey, activeLabel, activeCategory, activeAccountId]);
+  }, [threadIdKey, activeLabel, activeCategory, hasAccount, listAccountId]);
 
   // Auto-scroll selected thread into view (triggered by keyboard navigation)
   useEffect(() => {
@@ -464,7 +487,7 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
       window.removeEventListener("velo-sync-done", handler);
       if (timer) clearTimeout(timer);
     };
-  }, [loadThreads, activeAccountId, activeLabel]);
+  }, [loadThreads]);
 
   // Infinite scroll: load more when near bottom
   useEffect(() => {
@@ -513,7 +536,7 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
                   : userLabels.find((l) => l.id === activeLabel)?.name ?? activeLabel}
           </h2>
           <span className="text-xs text-text-tertiary">
-            {filteredThreads.length} conversation{filteredThreads.length !== 1 ? "s" : ""}
+            {isUnified ? "All accounts · " : ""}{filteredThreads.length} conversation{filteredThreads.length !== 1 ? "s" : ""}
           </span>
         </div>
         <select
@@ -678,6 +701,7 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
                     onContextMenu={handleThreadContextMenu}
                     category={categoryMap.get(thread.id)}
                     showCategoryBadge={activeLabel === "inbox" && activeCategory === "All"}
+                    accountLabel={isUnified ? accountEmails.get(thread.accountId) : undefined}
                     hasFollowUp={followUpThreadIds.has(thread.id)}
                   />
                 </div>

@@ -1,3 +1,4 @@
+import { focusThreadAccount } from "@/stores/threadStore";
 import { router } from "./index";
 
 /** Known system labels that map to /mail/$label */
@@ -92,6 +93,7 @@ export function navigateToLabel(
  * Appends /thread/$threadId to the current route.
  */
 export function navigateToThread(threadId: string): void {
+  focusThreadAccount(threadId);
   const { location } = router.state;
   const pathname = location.pathname;
 
