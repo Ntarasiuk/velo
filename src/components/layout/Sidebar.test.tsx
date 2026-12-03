@@ -78,7 +78,6 @@ describe("Sidebar", () => {
     renderSidebar(true);
     await act(async () => {});
     expect(screen.getByRole("button", { name: "Inbox" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Compose" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Expand sidebar" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Split inbox" })).not.toBeInTheDocument();
   });

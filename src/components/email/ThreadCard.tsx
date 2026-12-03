@@ -74,6 +74,9 @@ export const ThreadCard = memo(function ThreadCard({ thread, isSelected, onClick
     "?"
   ).toUpperCase();
 
+  const sender = thread.fromName ?? thread.fromAddress ?? "Unknown";
+  const date = formatRelativeDate(thread.lastMessageAt);
+
   return (
     <button
       ref={setNodeRef}
@@ -81,117 +84,107 @@ export const ThreadCard = memo(function ThreadCard({ thread, isSelected, onClick
       {...listeners}
       onClick={handleClick}
       onContextMenu={handleContextMenu}
-      aria-label={`${thread.isRead ? "" : "Unread "}email from ${thread.fromName ?? thread.fromAddress ?? "Unknown"}: ${thread.subject ?? "(No subject)"}`}
+      aria-label={`${thread.isRead ? "" : "Unread "}email from ${sender}: ${thread.subject ?? "(No subject)"}`}
       aria-selected={isSelected}
-      className={`w-full text-left border-b border-border-secondary group hover-lift press-scale ${
-        emailDensity === "compact" ? "px-3 py-1.5" : emailDensity === "spacious" ? "px-4 py-4" : "px-4 py-3"
+      className={`w-full text-left group ${
+        emailDensity === "compact" ? "px-3 py-1.5" : emailDensity === "spacious" ? "px-4 py-3" : "px-4 py-2"
       } ${
         isDragging
           ? "opacity-50"
           : isMultiSelected
-            ? "bg-accent/10"
+            ? "bg-accent/15"
             : isSelected
               ? "bg-bg-selected"
               : "hover:bg-bg-hover"
       } ${isSpam ? "bg-red-500/8 dark:bg-red-500/10" : ""}`}
     >
-      <div className="flex items-start gap-3">
-        {/* Avatar */}
+      {/* One line when the list is wide, two when it shares the window with the reading pane. */}
+      <div className="flex items-center gap-3">
         <div
-          className={`rounded-full flex items-center justify-center shrink-0 font-medium text-white ${
-            emailDensity === "compact" ? "w-7 h-7 text-xs" : emailDensity === "spacious" ? "w-10 h-10 text-sm" : "w-9 h-9 text-sm"
-          } ${
-            isMultiSelected ? "bg-accent" : thread.isRead ? "bg-text-tertiary" : "bg-accent"
-          }`}
+          className={`rounded-full flex items-center justify-center shrink-0 font-medium text-white overflow-hidden ${
+            emailDensity === "compact" ? "w-6 h-6 text-[0.625rem]" : "w-8 h-8 text-xs"
+          } ${isMultiSelected ? "bg-accent" : "bg-bg-tertiary text-text-secondary"}`}
         >
           {isMultiSelected ? (
-            <Check size={emailDensity === "compact" ? 14 : 16} />
+            <Check size={14} />
           ) : avatarUrl ? (
-            <img src={avatarUrl} alt="" className="w-full h-full rounded-full object-cover bg-white" />
+            <img src={avatarUrl} alt="" className="w-full h-full object-cover bg-white" />
           ) : (
             initial
           )}
         </div>
 
-        {/* Content */}
-        <div className="flex-1 min-w-0">
-          {/* First row: sender + date */}
-          <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0 flex-1 @2xl:flex @2xl:items-center @2xl:gap-4">
+          <div className="flex items-center gap-2 min-w-0 @2xl:w-52 @2xl:shrink-0">
             <span
               className={`text-sm truncate ${
-                thread.isRead
-                  ? "text-text-secondary"
-                  : "font-semibold text-text-primary"
+                thread.isRead ? "text-text-secondary" : "font-semibold text-text-primary"
               }`}
             >
-              {thread.fromName ?? thread.fromAddress ?? "Unknown"}
+              {sender}
             </span>
-            {accountLabel && (
-              <span
-                title={accountLabel}
-                className="ml-auto max-w-[40%] truncate shrink-0 rounded-full bg-bg-tertiary px-1.5 text-[0.625rem] leading-4 text-text-tertiary"
-              >
-                {accountLabel}
-              </span>
-            )}
-            <span className="text-xs text-text-tertiary whitespace-nowrap shrink-0">
-              {formatRelativeDate(thread.lastMessageAt)}
-            </span>
-          </div>
-
-          {/* Subject */}
-          <div
-            className={`text-sm truncate mt-0.5 ${
-              thread.isRead ? "text-text-secondary" : "text-text-primary"
-            }`}
-          >
-            {thread.subject ?? "(No subject)"}
-          </div>
-
-          {/* Snippet + indicators */}
-          <div className={`flex items-center gap-1.5 mt-0.5 ${emailDensity === "compact" ? "hidden" : ""}`}>
-            <span className="text-xs text-text-tertiary truncate flex-1">
-              {thread.snippet}
-            </span>
-            {showCategoryBadge && category && category !== "Primary" && CATEGORY_COLORS[category] && (
-              <span className={`shrink-0 text-[0.625rem] px-1.5 rounded-full leading-normal ${CATEGORY_COLORS[category]}`}>
-                {category}
-              </span>
-            )}
-            {hasFollowUp && (
-              <span className="shrink-0 text-accent" title="Follow-up reminder set">
-                <BellRing size={12} />
-              </span>
-            )}
-            {thread.isMuted && (
-              <span className="shrink-0 text-warning" title="Muted">
-                <VolumeX size={12} />
-              </span>
-            )}
-            {thread.isPinned && (
-              <span className="shrink-0 text-accent" title="Pinned">
-                <Pin size={12} className="fill-current" />
-              </span>
-            )}
-            {thread.hasAttachments && (
-              <span className="shrink-0 text-text-tertiary" title="Has attachments">
-                <Paperclip size={12} />
-              </span>
-            )}
-            {thread.isStarred && (
-              <span className="shrink-0 text-warning star-animate" title="Starred">
-                <Star size={12} className="fill-current" />
-              </span>
-            )}
             {thread.messageCount > 1 && (
-              <span className="text-xs text-text-tertiary shrink-0 bg-bg-tertiary rounded-full px-1.5">
-                {thread.messageCount}
-              </span>
+              <span className="text-xs text-text-tertiary shrink-0">({thread.messageCount})</span>
+            )}
+            <span className="ml-auto text-xs text-text-tertiary whitespace-nowrap shrink-0 @2xl:hidden">
+              {date}
+            </span>
+          </div>
+
+          <div className="min-w-0 flex-1 truncate text-sm">
+            <span className={thread.isRead ? "text-text-secondary" : "font-medium text-text-primary"}>
+              {thread.subject ?? "(No subject)"}
+            </span>
+            {emailDensity !== "compact" && thread.snippet && (
+              <span className="text-text-tertiary"> — {thread.snippet}</span>
             )}
           </div>
         </div>
-      </div>
 
+        <div className="flex items-center gap-1.5 shrink-0">
+          {showCategoryBadge && category && category !== "Primary" && CATEGORY_COLORS[category] && (
+            <span className={`text-[0.625rem] px-1.5 rounded-full leading-normal ${CATEGORY_COLORS[category]}`}>
+              {category}
+            </span>
+          )}
+          {accountLabel && (
+            <span
+              title={accountLabel}
+              className="hidden @md:block max-w-32 truncate rounded-full bg-bg-tertiary px-1.5 text-[0.625rem] leading-4 text-text-tertiary"
+            >
+              {accountLabel}
+            </span>
+          )}
+          {hasFollowUp && (
+            <span className="text-accent" title="Follow-up reminder set">
+              <BellRing size={12} />
+            </span>
+          )}
+          {thread.isMuted && (
+            <span className="text-text-tertiary" title="Muted">
+              <VolumeX size={12} />
+            </span>
+          )}
+          {thread.isPinned && (
+            <span className="text-accent" title="Pinned">
+              <Pin size={12} className="fill-current" />
+            </span>
+          )}
+          {thread.hasAttachments && (
+            <span className="text-text-tertiary" title="Has attachments">
+              <Paperclip size={12} />
+            </span>
+          )}
+          {thread.isStarred && (
+            <span className="text-warning" title="Starred">
+              <Star size={12} className="fill-current" />
+            </span>
+          )}
+          <span className="hidden @2xl:block w-16 text-right text-xs text-text-tertiary whitespace-nowrap">
+            {date}
+          </span>
+        </div>
+      </div>
     </button>
   );
 });

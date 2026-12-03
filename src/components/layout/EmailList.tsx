@@ -2,6 +2,7 @@ import { useEffect, useCallback, useMemo, useRef, useState } from "react";
 import { CSSTransition } from "react-transition-group";
 import { ThreadCard } from "../email/ThreadCard";
 import { GroupedThreadList } from "../email/GroupedThreadList";
+import { InboxStream } from "../email/InboxStream";
 import { CategoryTabs } from "../email/CategoryTabs";
 import { SearchBar } from "../search/SearchBar";
 import { EmailListSkeleton } from "../ui/Skeleton";
@@ -22,7 +23,8 @@ import { useComposerStore } from "@/stores/composerStore";
 import { getMessagesForThread } from "@/services/db/messages";
 import { getSmartFolderSearchQuery, mapSmartFolderRows, type SmartFolderRow } from "@/services/search/smartFolderQuery";
 import { getDb } from "@/services/db/connection";
-import { Archive, Trash2, X, Ban, Filter, ChevronRight, Package, FolderSearch } from "lucide-react";
+import { Archive, Trash2, X, Ban, Filter, ChevronRight, Package, FolderSearch, Pencil } from "lucide-react";
+import { Tooltip } from "../ui/Tooltip";
 import { EmptyState } from "../ui/EmptyState";
 import { Button as UiButton } from "@ui-sdk/react/button";
 import { IconButton } from "../ui/IconButton";
@@ -318,6 +320,7 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
   }, []);
 
   const clearSearch = useThreadStore((s) => s.clearSearch);
+  const bundleInStream = activeLabel === "inbox" && activeCategory === "All" && searchThreadIds === null;
   const isGrouped = groupBy !== "none";
   const pageSize = isGrouped ? GROUP_LIMIT : PAGE_SIZE;
 
@@ -548,7 +551,7 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
   return (
     <div
       ref={listRef}
-      className={`flex flex-col bg-bg-secondary/50 glass-panel ${
+      className={`relative @container flex flex-col bg-bg-app ${
         readingPanePosition === "right"
           ? "min-w-[240px] shrink-0"
           : readingPanePosition === "bottom"
@@ -557,15 +560,10 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
       }`}
       style={readingPanePosition === "right" && width ? { width } : undefined}
     >
-      {/* Search */}
-      <div className="px-3 py-2 border-b border-border-secondary">
-        <SearchBar />
-      </div>
-
-      {/* Header */}
-      <div className="px-4 py-2 border-b border-border-primary flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <h2 className="text-sm font-semibold text-text-primary capitalize flex items-center gap-1.5 truncate">
+      {/* Header: title, search, filters */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 shrink-0 border-b border-border-primary bg-bg-primary">
+        <div className="min-w-0 flex-1 @3xl:flex-none @3xl:w-44">
+          <h2 className="text-base font-semibold text-text-primary capitalize flex items-center gap-1.5 truncate">
             {isSmartFolder && <FolderSearch size={14} className="text-accent shrink-0" />}
             {isSmartFolder
               ? activeSmartFolder?.name ?? "Smart Folder"
@@ -575,9 +573,12 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
                   ? activeLabel
                   : userLabels.find((l) => l.id === activeLabel)?.name ?? activeLabel}
           </h2>
-          <span className="text-xs text-text-tertiary">
+          <span className="block text-xs text-text-tertiary truncate">
             {isUnified ? "All accounts · " : ""}{filteredThreads.length} conversation{filteredThreads.length !== 1 ? "s" : ""}
           </span>
+        </div>
+        <div className="order-last basis-full min-w-0 @3xl:order-none @3xl:basis-0 @3xl:flex-1 @3xl:mx-auto @3xl:max-w-xl">
+          <SearchBar />
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
         <Select
@@ -716,34 +717,16 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
                 </div>
               );
             })}
-            {visibleThreads.map((thread, idx) => {
-              const prevThread = idx > 0 ? filteredThreads[idx - 1] : undefined;
-              const showDivider = prevThread?.isPinned && !thread.isPinned;
-              return (
-                <div
-                  key={thread.id}
-                  data-thread-id={thread.id}
-                  className={idx < 15 ? "stagger-in" : undefined}
-                  style={idx < 15 ? { animationDelay: `${idx * 30}ms` } : undefined}
-                >
-                  {showDivider && (
-                    <div className="px-4 py-1.5 text-xs font-medium text-text-tertiary uppercase tracking-wider bg-bg-tertiary/50 border-b border-border-secondary">
-                      Other emails
-                    </div>
-                  )}
-                  <ThreadCard
-                    thread={thread}
-                    isSelected={thread.id === selectedThreadId}
-                    onClick={handleThreadClick}
-                    onContextMenu={handleThreadContextMenu}
-                    category={categoryMap.get(thread.id)}
-                    showCategoryBadge={activeLabel === "inbox" && activeCategory === "All"}
-                    accountLabel={isUnified ? accountEmails.get(thread.accountId) : undefined}
-                    hasFollowUp={followUpThreadIds.has(thread.id)}
-                  />
-                </div>
-              );
-            })}
+            <InboxStream
+              threads={visibleThreads}
+              categoryMap={bundleInStream ? categoryMap : null}
+              canSweep={activeLabel === "inbox"}
+              selectedThreadId={selectedThreadId}
+              onThreadClick={handleThreadClick}
+              onThreadContextMenu={handleThreadContextMenu}
+              followUpThreadIds={followUpThreadIds}
+              accountEmails={isUnified ? accountEmails : undefined}
+            />
             {loadingMore && (
               <div className="px-4 py-3 text-center text-xs text-text-tertiary">
                 Loading more...
@@ -757,6 +740,14 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
           </>
         )}
       </div>
+      <Tooltip content="Compose" shortcut="c" side="left" type="label">
+        <UiButton
+          onClick={() => openComposer()}
+          className="absolute bottom-5 right-5 size-12! rounded-full! border-0! bg-accent! text-white! shadow-lg hover:bg-accent-hover!"
+        >
+          <Pencil className="size-5" aria-hidden="true" />
+        </UiButton>
+      </Tooltip>
     </div>
   );
 }

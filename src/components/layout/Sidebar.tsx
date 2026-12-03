@@ -2,14 +2,12 @@ import { useEffect, useState, useCallback, useMemo, type ReactElement, type Reac
 import { useDroppable } from "@dnd-kit/core";
 import { Button as UiButton } from "@ui-sdk/react/button";
 import { Toggle } from "@ui-sdk/react/toggle";
-import { Button } from "../ui/Button";
 import { IconButton } from "../ui/IconButton";
 import { Tooltip } from "../ui/Tooltip";
 import { AccountSwitcher } from "../accounts/AccountSwitcher";
 import { LabelForm } from "../labels/LabelForm";
 import { InputDialog } from "../ui/InputDialog";
 import { useUIStore } from "@/stores/uiStore";
-import { useComposerStore } from "@/stores/composerStore";
 import { useAccountStore } from "@/stores/accountStore";
 import { useLabelStore, type Label } from "@/stores/labelStore";
 import { useContextMenuStore } from "@/stores/contextMenuStore";
@@ -241,7 +239,6 @@ export function Sidebar({ collapsed, onAddAccount }: SidebarProps) {
   const inboxViewMode = useUIStore((s) => s.inboxViewMode);
   const setInboxViewMode = useUIStore((s) => s.setInboxViewMode);
   const activeCategory = useActiveCategory();
-  const openComposer = useComposerStore((s) => s.openComposer);
   const activeAccountId = useAccountStore((s) => s.activeAccountId);
   const labels = useLabelStore((s) => s.labels);
   const loadLabels = useLabelStore((s) => s.loadLabels);
@@ -377,20 +374,6 @@ export function Sidebar({ collapsed, onAddAccount }: SidebarProps) {
     >
       <AccountSwitcher collapsed={collapsed} onAddAccount={onAddAccount} />
 
-      {/* Compose button */}
-      <div className="px-3 py-2">
-        {collapsed ? (
-          <Tooltip content="Compose" shortcut="c" side="right" type="label">
-            <Button variant="primary" size="md" onClick={() => openComposer()} className="w-full interactive-btn">
-              <Plus className="size-4" aria-hidden="true" />
-            </Button>
-          </Tooltip>
-        ) : (
-          <Button variant="primary" size="md" onClick={() => openComposer()} className="w-full interactive-btn">
-            Compose
-          </Button>
-        )}
-      </div>
 
       <nav className="flex-1 overflow-y-auto py-2">
         {visibleNavItems.map((item) => {
