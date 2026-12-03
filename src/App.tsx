@@ -216,6 +216,11 @@ export default function App() {
           ui.setReadingPanePosition(savedPanePos);
         }
 
+        const savedGroupBy = await getSetting("group_by");
+        if (savedGroupBy === "sender" || savedGroupBy === "subject" || savedGroupBy === "time") {
+          useUIStore.setState({ groupBy: savedGroupBy });
+        }
+
         // Restore read filter
         const savedReadFilter = await getSetting("read_filter");
         if (savedReadFilter === "all" || savedReadFilter === "read" || savedReadFilter === "unread") {

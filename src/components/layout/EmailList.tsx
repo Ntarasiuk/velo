@@ -1,6 +1,7 @@
 import { useEffect, useCallback, useMemo, useRef, useState } from "react";
 import { CSSTransition } from "react-transition-group";
 import { ThreadCard } from "../email/ThreadCard";
+import { GroupedThreadList } from "../email/GroupedThreadList";
 import { CategoryTabs } from "../email/CategoryTabs";
 import { SearchBar } from "../search/SearchBar";
 import { EmailListSkeleton } from "../ui/Skeleton";
@@ -31,6 +32,8 @@ import {
 } from "../ui/illustrations";
 
 const PAGE_SIZE = 50;
+// Grouping needs the whole folder, not a page, to count each group.
+const GROUP_LIMIT = 2000;
 
 // Map sidebar labels to Gmail label IDs
 const LABEL_MAP: Record<string, string> = {
@@ -69,6 +72,8 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
   );
   const readFilter = useUIStore((s) => s.readFilter);
   const setReadFilter = useUIStore((s) => s.setReadFilter);
+  const groupBy = useUIStore((s) => s.groupBy);
+  const setGroupBy = useUIStore((s) => s.setGroupBy);
   const readingPanePosition = useUIStore((s) => s.readingPanePosition);
   const userLabels = useLabelStore((s) => s.labels);
   const smartFolders = useSmartFolderStore((s) => s.folders);
@@ -256,9 +261,26 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
   }, [filteredThreads, activeLabel, activeCategory, categoryMap, bundledCategorySet, heldThreadIds]);
 
   const mapDbThreads = useCallback(async (dbThreads: Awaited<ReturnType<typeof getThreadsForAccount>>): Promise<Thread[]> => {
+    // Large loads (grouped view) read every label in one query instead of one per thread.
+    let labelsByThread: Map<string, string[]> | null = null;
+    if (dbThreads.length > 100) {
+      const db = await getDb();
+      const rows = await db.select<{ account_id: string; thread_id: string; label_id: string }[]>(
+        "SELECT account_id, thread_id, label_id FROM thread_labels",
+      );
+      labelsByThread = new Map();
+      for (const r of rows) {
+        const key = `${r.account_id}\u0000${r.thread_id}`;
+        const list = labelsByThread.get(key);
+        if (list) list.push(r.label_id);
+        else labelsByThread.set(key, [r.label_id]);
+      }
+    }
     return Promise.all(
       dbThreads.map(async (t) => {
-        const labelIds = await getThreadLabelIds(t.account_id, t.id);
+        const labelIds = labelsByThread
+          ? labelsByThread.get(`${t.account_id}\u0000${t.id}`) ?? []
+          : await getThreadLabelIds(t.account_id, t.id);
         return {
           id: t.id,
           accountId: t.account_id,
@@ -280,6 +302,8 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
   }, []);
 
   const clearSearch = useThreadStore((s) => s.clearSearch);
+  const isGrouped = groupBy !== "none";
+  const pageSize = isGrouped ? GROUP_LIMIT : PAGE_SIZE;
 
   const loadThreads = useCallback(async () => {
     if (!hasAccount) {
@@ -307,27 +331,27 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
         let dbThreads;
         // Server-side category filtering for inbox
         if (activeLabel === "inbox" && activeCategory !== "All") {
-          dbThreads = await getThreadsForCategory(listAccountId, activeCategory, PAGE_SIZE, 0);
+          dbThreads = await getThreadsForCategory(listAccountId, activeCategory, pageSize, 0);
         } else {
           const gmailLabelId = LABEL_MAP[activeLabel] ?? activeLabel;
           dbThreads = await getThreadsForAccount(
             listAccountId,
             gmailLabelId || undefined,
-            PAGE_SIZE,
+            pageSize,
             0,
           );
         }
 
         const mapped = await mapDbThreads(dbThreads);
         setThreads(mapped);
-        setHasMore(dbThreads.length === PAGE_SIZE);
+        setHasMore(!isGrouped && dbThreads.length === PAGE_SIZE);
       }
     } catch (err) {
       console.error("Failed to load threads:", err);
     } finally {
       setLoading(false);
     }
-  }, [hasAccount, listAccountId, activeLabel, activeCategory, isSmartFolder, activeSmartFolder, setThreads, setLoading, mapDbThreads, clearSearch]);
+  }, [hasAccount, listAccountId, activeLabel, activeCategory, isSmartFolder, activeSmartFolder, isGrouped, pageSize, setThreads, setLoading, mapDbThreads, clearSearch]);
 
   const loadMore = useCallback(async () => {
     if (!hasAccount || loadingMore || !hasMore) return;
@@ -523,9 +547,9 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
       </div>
 
       {/* Header */}
-      <div className="px-4 py-2 border-b border-border-primary flex items-center justify-between">
-        <div>
-          <h2 className="text-sm font-semibold text-text-primary capitalize flex items-center gap-1.5">
+      <div className="px-4 py-2 border-b border-border-primary flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h2 className="text-sm font-semibold text-text-primary capitalize flex items-center gap-1.5 truncate">
             {isSmartFolder && <FolderSearch size={14} className="text-accent shrink-0" />}
             {isSmartFolder
               ? activeSmartFolder?.name ?? "Smart Folder"
@@ -539,6 +563,7 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
             {isUnified ? "All accounts · " : ""}{filteredThreads.length} conversation{filteredThreads.length !== 1 ? "s" : ""}
           </span>
         </div>
+        <div className="flex items-center gap-1.5 shrink-0">
         <select
           value={readFilter}
           onChange={(e) => setReadFilter(e.target.value as "all" | "read" | "unread")}
@@ -548,6 +573,18 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
           <option value="unread">Unread</option>
           <option value="read">Read</option>
         </select>
+        <select
+          value={groupBy}
+          onChange={(e) => setGroupBy(e.target.value as typeof groupBy)}
+          aria-label="Group conversations"
+          className="text-xs bg-bg-tertiary text-text-secondary px-2 py-1 rounded border border-border-primary"
+        >
+          <option value="none">No grouping</option>
+          <option value="sender">By sender</option>
+          <option value="subject">By subject</option>
+          <option value="time">By time</option>
+        </select>
+        </div>
       </div>
 
       {/* Category tabs (inbox + split mode only) */}
@@ -612,13 +649,25 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
       <div ref={scrollContainerRef} className="flex-1 overflow-y-auto">
         {isLoading && threads.length === 0 ? (
           <EmailListSkeleton />
-        ) : filteredThreads.length === 0 && bundleRules.length === 0 ? (
+        ) : filteredThreads.length === 0 && (isGrouped || bundleRules.length === 0) ? (
           <EmptyStateForContext
             searchQuery={searchQuery}
             activeAccountId={activeAccountId}
             activeLabel={activeLabel}
             readFilter={readFilter}
             activeCategory={activeCategory}
+          />
+        ) : isGrouped ? (
+          <GroupedThreadList
+            threads={filteredThreads}
+            groupBy={groupBy}
+            selectedThreadId={selectedThreadId}
+            archiveRemoves={activeLabel === "inbox"}
+            canTrash={activeLabel !== "trash"}
+            onThreadClick={handleThreadClick}
+            onThreadContextMenu={handleThreadContextMenu}
+            followUpThreadIds={followUpThreadIds}
+            accountEmails={isUnified ? accountEmails : undefined}
           />
         ) : (
           <>

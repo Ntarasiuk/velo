@@ -5,6 +5,7 @@ import type { ColorThemeId } from "@/constants/themes";
 type Theme = "light" | "dark" | "system";
 type ReadingPanePosition = "right" | "bottom" | "hidden";
 type ReadFilter = "all" | "read" | "unread";
+type GroupBy = "none" | "sender" | "subject" | "time";
 export type EmailDensity = "compact" | "default" | "spacious";
 export type DefaultReplyMode = "reply" | "replyAll";
 export type MarkAsReadBehavior = "instant" | "2s" | "manual";
@@ -22,6 +23,9 @@ interface UIState {
   contactSidebarVisible: boolean;
   readingPanePosition: ReadingPanePosition;
   readFilter: ReadFilter;
+  /** Group the thread list for bulk cleanup. */
+  groupBy: GroupBy;
+  setGroupBy: (groupBy: GroupBy) => void;
   emailListWidth: number;
   emailDensity: EmailDensity;
   defaultReplyMode: DefaultReplyMode;
@@ -67,6 +71,7 @@ export const useUIStore = create<UIState>((set) => ({
   contactSidebarVisible: true,
   readingPanePosition: "right",
   readFilter: "all",
+  groupBy: "none",
   emailListWidth: 320,
   emailDensity: "default",
   defaultReplyMode: "reply",
@@ -100,6 +105,10 @@ export const useUIStore = create<UIState>((set) => ({
   setReadingPanePosition: (readingPanePosition) => {
     setSetting("reading_pane_position", readingPanePosition).catch(() => {});
     set({ readingPanePosition });
+  },
+  setGroupBy: (groupBy) => {
+    setSetting("group_by", groupBy).catch(() => {});
+    set({ groupBy });
   },
   setReadFilter: (readFilter) => {
     setSetting("read_filter", readFilter).catch(() => {});
