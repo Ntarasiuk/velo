@@ -23,8 +23,8 @@ npm run test:watch
 # Run a single test file
 npx vitest run src/stores/uiStore.test.ts
 
-# Type-check only (no emit)
-npx tsc --noEmit
+# Type-check only (no emit) — tsrs, the Rust TypeScript 7 compiler; `typescript` stays installed as a fallback
+npm run typecheck
 
 # Rust backend only (from src-tauri/)
 cargo build
