@@ -1,5 +1,6 @@
 import { useAvatar } from "@/hooks/useAvatar";
-import { memo, useMemo } from "react";
+import { memo, useMemo, useState } from "react";
+import { ThreadQuickActions } from "./ThreadQuickActions";
 import { useDraggable } from "@dnd-kit/core";
 import type { Thread } from "@/stores/threadStore";
 import { useThreadStore } from "@/stores/threadStore";
@@ -68,6 +69,7 @@ export const ThreadCard = memo(function ThreadCard({ thread, isSelected, onClick
     ? (e: React.MouseEvent) => onContextMenu(e, thread.id)
     : undefined;
   const avatarUrl = useAvatar(thread.fromAddress);
+  const [actionsShown, setActionsShown] = useState(false);
   const initial = (
     thread.fromName?.[0] ??
     thread.fromAddress?.[0] ??
@@ -78,6 +80,15 @@ export const ThreadCard = memo(function ThreadCard({ thread, isSelected, onClick
   const date = formatRelativeDate(thread.lastMessageAt);
 
   return (
+    <div
+      className="relative"
+      onMouseEnter={() => setActionsShown(true)}
+      onMouseLeave={() => setActionsShown(false)}
+      onFocus={() => setActionsShown(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setActionsShown(false);
+      }}
+    >
     <button
       ref={setNodeRef}
       {...attributes}
@@ -95,7 +106,9 @@ export const ThreadCard = memo(function ThreadCard({ thread, isSelected, onClick
             ? "bg-accent/15"
             : isSelected
               ? "bg-bg-selected"
-              : "hover:bg-bg-hover"
+              : actionsShown
+                ? "bg-bg-hover"
+                : "hover:bg-bg-hover"
       } ${isSpam ? "bg-red-500/8 dark:bg-red-500/10" : ""}`}
     >
       {/* One line when the list is wide, two when it shares the window with the reading pane. */}
@@ -186,5 +199,7 @@ export const ThreadCard = memo(function ThreadCard({ thread, isSelected, onClick
         </div>
       </div>
     </button>
+    {actionsShown && !hasMultiSelect && !isDragging && <ThreadQuickActions thread={thread} selected={isSelected} />}
+    </div>
   );
 });
