@@ -108,6 +108,27 @@ export async function getThreadsForCategory(
   );
 }
 
+/** Threads by id, newest first. Ids are not unique across accounts, so pass the account when there is one. */
+export async function getThreadsByIds(ids: string[], accountId: string | null): Promise<DbThread[]> {
+  if (ids.length === 0) return [];
+  const db = await getDb();
+  const out: DbThread[] = [];
+  for (let i = 0; i < ids.length; i += 200) {
+    const batch = ids.slice(i, i + 200);
+    const placeholders = batch.map((_, n) => `$${n + 2}`).join(",");
+    out.push(
+      ...(await db.select<DbThread[]>(
+        `SELECT t.*, m.from_name, m.from_address FROM threads t
+         LEFT JOIN messages m ON m.account_id = t.account_id AND m.thread_id = t.id
+           AND m.id = ${DISPLAY_MESSAGE}
+         WHERE ($1 IS NULL OR t.account_id = $1) AND t.id IN (${placeholders})`,
+        [accountId, ...batch],
+      )),
+    );
+  }
+  return out.sort((a, b) => (b.last_message_at ?? 0) - (a.last_message_at ?? 0));
+}
+
 export async function upsertThread(thread: {
   id: string;
   accountId: string;

@@ -12,7 +12,7 @@ import { useAccountStore } from "@/stores/accountStore";
 import { useUIStore } from "@/stores/uiStore";
 import { useActiveLabel, useSelectedThreadId, useActiveCategory } from "@/hooks/useRouteNavigation";
 import { navigateToThread, navigateToLabel } from "@/router/navigate";
-import { getThreadsForAccount, getThreadsForCategory, getThreadLabelIds, deleteThread as deleteThreadFromDb } from "@/services/db/threads";
+import { getThreadsForAccount, getThreadsForCategory, getThreadsByIds, getThreadLabelIds, deleteThread as deleteThreadFromDb } from "@/services/db/threads";
 import { getCategoriesForThreads, getCategoryUnreadCounts } from "@/services/db/threadCategories";
 import { getActiveFollowUpThreadIds } from "@/services/db/followUpReminders";
 import { getBundleRules, getHeldThreadIds, getBundleSummaries, type DbBundleRule } from "@/services/db/bundleRules";
@@ -332,7 +332,8 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
       return;
     }
 
-    clearSearch();
+    // A search owns the list until it is cleared; a background sync must not replace its results.
+    if (useThreadStore.getState().searchThreadIds !== null) return;
     setLoading(true);
     setHasMore(true);
     try {
@@ -373,7 +374,7 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
     } finally {
       setLoading(false);
     }
-  }, [hasAccount, listAccountId, activeLabel, activeCategory, readFilter, isSmartFolder, activeSmartFolder, isGrouped, pageSize, setThreads, setLoading, mapDbThreads, clearSearch]);
+  }, [hasAccount, listAccountId, activeLabel, activeCategory, readFilter, isSmartFolder, activeSmartFolder, isGrouped, pageSize, setThreads, setLoading, mapDbThreads]);
 
   const loadMore = useCallback(async () => {
     if (!hasAccount || loadingMore || !hasMore) return;
@@ -407,9 +408,39 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
     }
   }, [hasAccount, listAccountId, activeLabel, activeCategory, readFilter, threads, loadingMore, hasMore, setThreads, mapDbThreads]);
 
+  // Leaving the folder, account or category ends the search. Declared before the load effect so it runs first.
+  useEffect(() => {
+    clearSearch();
+  }, [activeLabel, activeCategory, listAccountId, clearSearch]);
+
   useEffect(() => {
     loadThreads();
   }, [loadThreads]);
+
+  // Search results come from the whole mail store, not from the page that happens to be loaded.
+  const wasSearching = useRef(false);
+  useEffect(() => {
+    if (searchThreadIds === null) {
+      if (wasSearching.current) {
+        wasSearching.current = false;
+        loadThreads();
+      }
+      return;
+    }
+    wasSearching.current = true;
+    let cancelled = false;
+    (async () => {
+      const rows = await getThreadsByIds([...searchThreadIds], listAccountId);
+      if (cancelled) return;
+      setThreads(await mapDbThreads(rows));
+      setHasMore(false);
+    })().catch((err) => console.error("Failed to load search results:", err));
+    return () => {
+      cancelled = true;
+    };
+    // loadThreads changes identity with the view; only the search itself should re-run this.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchThreadIds]);
 
   // Stable thread ID key — only changes when the actual set of thread IDs changes, not on every array reference
   const threadIdKey = useMemo(() => threads.map((t) => t.id).join(","), [threads]);
