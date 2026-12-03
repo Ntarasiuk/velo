@@ -207,7 +207,7 @@ export function SettingsPage() {
   const [apiSettingsSaved, setApiSettingsSaved] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncPeriodDays, setSyncPeriodDays] = useState("365");
-  const [blockRemoteImages, setBlockRemoteImages] = useState(true);
+  const [blockRemoteImages, setBlockRemoteImages] = useState(false);
   const [phishingDetectionEnabled, setPhishingDetectionEnabled] = useState(true);
   const [phishingSensitivity, setPhishingSensitivity] = useState<"low" | "default" | "high">("default");
   const [autostartEnabled, setAutostartEnabled] = useState(false);
@@ -257,7 +257,7 @@ export function SettingsPage() {
       const secret = await getSecureSetting("google_client_secret");
       setClientSecret(secret ?? "");
       const blockImg = await getSetting("block_remote_images");
-      setBlockRemoteImages(blockImg !== "false");
+      setBlockRemoteImages(blockImg === "true");
       const phishingEnabled = await getSetting("phishing_detection_enabled");
       setPhishingDetectionEnabled(phishingEnabled !== "false");
       const phishingSens = await getSetting("phishing_sensitivity");

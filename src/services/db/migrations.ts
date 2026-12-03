@@ -788,6 +788,14 @@ const MIGRATIONS = [
       );
     `,
   },
+  {
+    version: 25,
+    description: "Show remote images by default",
+    sql: `
+      INSERT INTO settings (key, value) VALUES ('block_remote_images', 'false')
+        ON CONFLICT(key) DO UPDATE SET value = 'false';
+    `,
+  },
 ];
 
 /**

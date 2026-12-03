@@ -2,6 +2,7 @@ import { memo, useEffect, useRef, useState } from "react";
 import { FileText, Film, Image as ImageIcon, Music, Paperclip, type LucideIcon } from "lucide-react";
 import {
   getAttachmentThumb,
+  NOT_A_PHOTO,
   isImage,
   type PreviewAttachment,
   type ThreadPreviews,
@@ -29,6 +30,7 @@ function ImageThumb({ att }: { att: PreviewAttachment }) {
   const ref = useRef<HTMLSpanElement | null>(null);
   const [url, setUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const [hidden, setHidden] = useState(false);
 
   // Fetch only once the row is near the viewport; a long list never loads them all.
   useEffect(() => {
@@ -41,7 +43,8 @@ function ImageThumb({ att }: { att: PreviewAttachment }) {
         observer.disconnect();
         void getAttachmentThumb(att).then((result) => {
           if (cancelled) return;
-          if (result) setUrl(result);
+          if (result === NOT_A_PHOTO) setHidden(true);
+          else if (result) setUrl(result);
           else setFailed(true);
         });
       },
@@ -54,6 +57,7 @@ function ImageThumb({ att }: { att: PreviewAttachment }) {
     };
   }, [att]);
 
+  if (hidden) return null;
   if (failed) return <FileChip att={att} />;
   return (
     <span

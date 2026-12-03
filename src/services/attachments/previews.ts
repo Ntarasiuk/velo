@@ -21,7 +21,17 @@ export interface ThreadPreviews {
 
 const PER_THREAD = 4;
 /** Images this small are almost always signature logos or icons, not content. */
-const MIN_IMAGE_BYTES = 8 * 1024;
+const MIN_IMAGE_BYTES = 20 * 1024;
+// Names mail clients and signature tools give to logos, icons and social badges.
+const DECORATION_NAME =
+  /^(image|outlook|att)[-_ ]?\d+\.|logo|signature|\bsig\b|icon|banner|badge|footer|header|spacer|pixel|facebook|twitter|linkedin|instagram|youtube|tiktok|whatsapp/i;
+/** Below this a picture is an icon; wider than 4:1 or taller than 1:4 it is a banner or rule. */
+const MIN_PHOTO_WIDTH = 200;
+const MIN_PHOTO_HEIGHT = 120;
+const MAX_ASPECT = 4;
+
+/** What a thumbnail load can come back with besides a URL. */
+export const NOT_A_PHOTO = "not-a-photo";
 const MAX_THUMB_SOURCE_BYTES = 8 * 1024 * 1024;
 const THUMB_WIDTH = 320;
 const CONCURRENCY = 3;
@@ -37,9 +47,9 @@ export async function getAttachmentPreviews(threadIds: string[]): Promise<Map<st
     const batch = threadIds.slice(i, i + 200);
     const placeholders = batch.map((_, n) => `$${n + 1}`).join(",");
     const rows = await db.select<
-      { id: string; message_id: string; account_id: string; filename: string | null; mime_type: string | null; size: number | null; gmail_attachment_id: string | null; local_path: string | null; thread_id: string }[]
+      { id: string; message_id: string; account_id: string; filename: string | null; mime_type: string | null; size: number | null; gmail_attachment_id: string | null; local_path: string | null; content_id: string | null; thread_id: string }[]
     >(
-      `SELECT a.id, a.message_id, a.account_id, a.filename, a.mime_type, a.size, a.gmail_attachment_id, a.local_path, m.thread_id
+      `SELECT a.id, a.message_id, a.account_id, a.filename, a.mime_type, a.size, a.gmail_attachment_id, a.local_path, a.content_id, m.thread_id
        FROM attachments a
        JOIN messages m ON m.account_id = a.account_id AND m.id = a.message_id
        WHERE a.is_inline = 0 AND m.thread_id IN (${placeholders})
@@ -49,7 +59,12 @@ export async function getAttachmentPreviews(threadIds: string[]): Promise<Map<st
     for (const r of rows) {
       const mimeType = r.mime_type ?? "application/octet-stream";
       const size = r.size ?? 0;
-      if (mimeType.startsWith("image/") && size > 0 && size < MIN_IMAGE_BYTES) continue;
+      if (mimeType.startsWith("image/")) {
+        // Logos and signature art: tiny, referenced from the body, or named like one.
+        const decoration =
+          (size > 0 && size < MIN_IMAGE_BYTES) || !!r.content_id || DECORATION_NAME.test(r.filename ?? "");
+        if (decoration) continue;
+      }
       let entry = out.get(r.thread_id);
       if (!entry) {
         entry = { items: [], more: 0 };
@@ -104,6 +119,8 @@ async function downscale(bytes: Uint8Array, mimeType: string): Promise<string> {
     img.decoding = "async";
     img.src = fullUrl;
     await img.decode();
+    const { naturalWidth: w, naturalHeight: h } = img;
+    if (w < MIN_PHOTO_WIDTH || h < MIN_PHOTO_HEIGHT || w / h > MAX_ASPECT || h / w > MAX_ASPECT) return NOT_A_PHOTO;
     if (img.naturalWidth <= THUMB_WIDTH * 1.5) {
       // Small already; keep the original bytes.
       return URL.createObjectURL(new Blob([bytes.buffer as ArrayBuffer], { type: mimeType }));
@@ -137,7 +154,10 @@ async function loadThumb(att: PreviewAttachment): Promise<string | null> {
   }
 }
 
-/** Object URL of a small preview of an image attachment, or null when it cannot be shown. Cached for the session. */
+/**
+ * Object URL of a small preview of an image attachment; null when it cannot be
+ * loaded, NOT_A_PHOTO when its size or shape says logo or banner. Cached for the session.
+ */
 export function getAttachmentThumb(att: PreviewAttachment): Promise<string | null> {
   if (!isImage(att) || att.size > MAX_THUMB_SOURCE_BYTES) return Promise.resolve(null);
   let pending = thumbs.get(att.id);

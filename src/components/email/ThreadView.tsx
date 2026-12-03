@@ -75,7 +75,7 @@ export function ThreadView({ thread }: ThreadViewProps) {
 
   // Preload settings eagerly on mount (parallel with message loading)
   useEffect(() => {
-    getSetting("block_remote_images").then((val) => setBlockImages(val !== "false"));
+    getSetting("block_remote_images").then((val) => setBlockImages(val === "true"));
     getSetting("ai_smart_replies_enabled").then((val) => setSmartReplies(val === "true"));
   }, []);
 
