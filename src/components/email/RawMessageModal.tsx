@@ -1,7 +1,9 @@
 import { useState, useEffect, useCallback } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { getEmailProvider } from "@/services/email/providerFactory";
-import { Copy, Check } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
+import { Copy, Check, X } from "lucide-react";
 
 interface RawMessageModalProps {
   isOpen: boolean;
@@ -78,21 +80,16 @@ export function RawMessageModal({
           </h3>
           <div className="flex items-center gap-2">
             {raw && (
-              <button
+              <Button
+                variant="secondary"
+                size="xs"
                 onClick={handleCopy}
-                className="flex items-center gap-1 text-xs text-text-secondary hover:text-text-primary px-2 py-1 rounded hover:bg-bg-hover transition-colors"
-                title="Copy to clipboard"
+                icon={copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
               >
-                {copied ? <Check size={14} /> : <Copy size={14} />}
                 {copied ? "Copied" : "Copy"}
-              </button>
+              </Button>
             )}
-            <button
-              onClick={onClose}
-              className="text-text-tertiary hover:text-text-primary text-lg leading-none"
-            >
-              &times;
-            </button>
+            <IconButton label="Close" icon={<X className="size-3.5" />} size="xs" onClick={onClose} />
           </div>
         </div>
       }

@@ -15,6 +15,11 @@ import { handleRecurringTaskCompletion } from "@/services/tasks/taskManager";
 import { TaskItem } from "./TaskItem";
 import { TaskQuickAdd } from "./TaskQuickAdd";
 import { navigateToLabel } from "@/router/navigate";
+import { IconButton } from "@/components/ui/IconButton";
+
+function openTasksPage() {
+  navigateToLabel("tasks");
+}
 
 interface TaskSidebarProps {
   accountId: string;
@@ -101,19 +106,18 @@ export function TaskSidebar({ accountId, threadId }: TaskSidebarProps) {
       <div className="flex items-center justify-between px-4 py-3 border-b border-border-secondary">
         <h3 className="text-sm font-semibold text-text-primary">Tasks</h3>
         <div className="flex items-center gap-1">
-          <button
-            onClick={() => navigateToLabel("tasks")}
-            title="Open tasks page"
-            className="p-1 text-text-tertiary hover:text-text-primary transition-colors"
-          >
-            <ExternalLink size={13} />
-          </button>
-          <button
+          <IconButton
+            label="Open tasks page"
+            size="xs"
+            icon={<ExternalLink className="size-3.5" />}
+            onClick={openTasksPage}
+          />
+          <IconButton
+            label="Close tasks panel"
+            size="xs"
+            icon={<X className="size-3.5" />}
             onClick={toggleTaskSidebar}
-            className="p-1 text-text-tertiary hover:text-text-primary transition-colors"
-          >
-            <X size={14} />
-          </button>
+          />
         </div>
       </div>
 

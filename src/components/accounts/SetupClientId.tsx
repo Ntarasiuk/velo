@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { setSetting, setSecureSetting } from "@/services/db/settings";
 import { Modal } from "@/components/ui/Modal";
+import { TextField } from "@/components/ui/TextField";
+import { Button } from "@/components/ui/Button";
 
 interface SetupClientIdProps {
   onComplete: () => void;
@@ -51,39 +53,38 @@ export function SetupClientId({ onComplete, onCancel }: SetupClientIdProps) {
           <li>Copy the Client ID and Client Secret below</li>
         </ol>
 
-        <input
+        <TextField
           type="text"
+          aria-label="Client ID"
           value={clientId}
           onChange={(e) => setClientId(e.target.value)}
           placeholder="Paste your Client ID here..."
-          className="w-full px-3 py-2 bg-bg-secondary border border-border-primary rounded-lg text-sm mb-3 outline-none focus:border-accent"
+          className="mb-3"
         />
 
-        <input
+        <TextField
           type="password"
+          aria-label="Client Secret"
           value={clientSecret}
           onChange={(e) => setClientSecret(e.target.value)}
           placeholder="Paste your Client Secret here..."
-          className="w-full px-3 py-2 bg-bg-secondary border border-border-primary rounded-lg text-sm mb-1 outline-none focus:border-accent"
+          className="mb-1"
         />
         <p className="text-text-tertiary text-xs mb-4">
           Required for Web application credentials
         </p>
 
         <div className="flex gap-3 justify-end">
-          <button
-            onClick={onCancel}
-            className="px-4 py-2 text-sm text-text-secondary hover:text-text-primary transition-colors"
-          >
+          <Button variant="secondary" onClick={onCancel}>
             Cancel
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="primary"
             onClick={handleSave}
             disabled={!clientId.trim() || !clientSecret.trim() || saving}
-            className="px-4 py-2 text-sm bg-accent text-white rounded-lg hover:bg-accent-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {saving ? "Saving..." : "Save & Continue"}
-          </button>
+          </Button>
         </div>
       </div>
     </Modal>

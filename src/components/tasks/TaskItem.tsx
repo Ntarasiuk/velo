@@ -1,4 +1,5 @@
-import { useState, useCallback } from "react";
+import { memo, useState, useCallback, useMemo, type MouseEvent } from "react";
+import { Checkbox } from "@ui-sdk/react/checkbox";
 import {
   Circle,
   CheckCircle2,
@@ -10,6 +11,7 @@ import {
   Link2,
 } from "lucide-react";
 import type { DbTask, TaskPriority } from "@/services/db/tasks";
+import { IconButton } from "@/components/ui/IconButton";
 
 const PRIORITY_COLORS: Record<TaskPriority, string> = {
   none: "text-text-tertiary",
@@ -59,7 +61,11 @@ interface TaskItemProps {
   compact?: boolean;
 }
 
-export function TaskItem({
+function stopPropagation(e: MouseEvent) {
+  e.stopPropagation();
+}
+
+export const TaskItem = memo(function TaskItem({
   task,
   subtasks,
   onToggleComplete,
@@ -69,24 +75,28 @@ export function TaskItem({
   compact,
 }: TaskItemProps) {
   const [expanded, setExpanded] = useState(false);
-  const tags: string[] = (() => {
+  const tags = useMemo<string[]>(() => {
     try {
       return JSON.parse(task.tags_json) as string[];
     } catch {
       return [];
     }
-  })();
+  }, [task.tags_json]);
 
   const hasSubtasks = subtasks && subtasks.length > 0;
   const completedSubtasks = subtasks?.filter((s) => s.is_completed).length ?? 0;
   const hasRecurrence = !!task.recurrence_rule;
 
-  const handleToggle = useCallback((e: React.MouseEvent) => {
-    e.stopPropagation();
-    onToggleComplete(task.id, !task.is_completed);
-  }, [task.id, task.is_completed, onToggleComplete]);
+  const handleToggle = useCallback((checked: boolean | "indeterminate") => {
+    onToggleComplete(task.id, checked === true);
+  }, [task.id, onToggleComplete]);
 
-  const handleDelete = useCallback((e: React.MouseEvent) => {
+  const handleToggleExpanded = useCallback((e: MouseEvent) => {
+    e.stopPropagation();
+    setExpanded((v) => !v);
+  }, []);
+
+  const handleDelete = useCallback((e: MouseEvent) => {
     e.stopPropagation();
     onDelete?.(task.id);
   }, [task.id, onDelete]);
@@ -99,16 +109,20 @@ export function TaskItem({
           isSelected ? "bg-accent/10 border border-accent/20" : "hover:bg-bg-hover border border-transparent"
         } ${task.is_completed ? "opacity-60" : ""}`}
       >
-        {/* Checkbox */}
-        <button onClick={handleToggle} className="mt-0.5 shrink-0">
+        <Checkbox
+          checked={!!task.is_completed}
+          onCheckedChange={handleToggle}
+          onClick={stopPropagation}
+          aria-label={task.is_completed ? "Mark incomplete" : "Mark complete"}
+          className="mt-0.5 size-4 shrink-0 rounded-full border-0 bg-transparent p-0"
+        >
           {task.is_completed ? (
-            <CheckCircle2 size={16} className="text-success" />
+            <CheckCircle2 className="size-4 text-success" aria-hidden="true" />
           ) : (
-            <Circle size={16} className={PRIORITY_COLORS[task.priority]} />
+            <Circle className={`size-4 ${PRIORITY_COLORS[task.priority]}`} aria-hidden="true" />
           )}
-        </button>
+        </Checkbox>
 
-        {/* Content */}
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-1.5">
             {task.priority !== "none" && (
@@ -158,23 +172,25 @@ export function TaskItem({
           )}
         </div>
 
-        {/* Actions */}
-        <div className="flex items-center gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+        <div className="flex items-center gap-1 shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
           {hasSubtasks && (
-            <button
-              onClick={(e) => { e.stopPropagation(); setExpanded(!expanded); }}
-              className="p-0.5 text-text-tertiary hover:text-text-primary"
-            >
-              {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-            </button>
+            <IconButton
+              label={expanded ? "Collapse subtasks" : "Expand subtasks"}
+              tooltip={false}
+              size="xs"
+              aria-expanded={expanded}
+              icon={expanded ? <ChevronDown /> : <ChevronRight />}
+              onClick={handleToggleExpanded}
+            />
           )}
           {onDelete && (
-            <button
+            <IconButton
+              label="Delete task"
+              tooltip={false}
+              size="xs"
+              icon={<Trash2 className="size-3.5" />}
               onClick={handleDelete}
-              className="p-0.5 text-text-tertiary hover:text-danger transition-colors"
-            >
-              <Trash2 size={13} />
-            </button>
+            />
           )}
         </div>
       </div>
@@ -195,4 +211,4 @@ export function TaskItem({
       )}
     </div>
   );
-}
+});

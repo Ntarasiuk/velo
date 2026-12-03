@@ -1,6 +1,7 @@
 import { Download, Eye, ExternalLink } from "lucide-react";
 import { formatFileSize, getFileIcon, canPreview } from "@/utils/fileTypeHelpers";
 import type { AttachmentWithContext } from "@/services/db/attachments";
+import { IconButton } from "@/components/ui/IconButton";
 
 interface AttachmentGridItemProps {
   attachment: AttachmentWithContext;
@@ -32,6 +33,7 @@ export function AttachmentGridItem({ attachment, onPreview, onDownload, onJumpTo
       {/* Icon area */}
       <button
         onClick={previewable ? onPreview : onDownload}
+        aria-label={`${previewable ? "Preview" : "Download"} ${attachment.filename ?? "attachment"}`}
         className="flex items-center justify-center h-24 bg-bg-secondary text-3xl"
       >
         {getFileIcon(attachment.mime_type)}
@@ -52,30 +54,12 @@ export function AttachmentGridItem({ attachment, onPreview, onDownload, onJumpTo
       </div>
 
       {/* Hover actions */}
-      <div className="absolute top-1.5 right-1.5 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+      <div className="absolute top-1.5 right-1.5 flex gap-0.5 p-0.5 rounded-md bg-bg-primary/90 border border-border-primary opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
         {previewable && (
-          <button
-            onClick={onPreview}
-            className="p-1.5 rounded-md bg-bg-primary/90 border border-border-primary text-text-secondary hover:text-text-primary transition-colors"
-            title="Preview"
-          >
-            <Eye size={13} />
-          </button>
+          <IconButton label="Preview" icon={<Eye />} size="xs" onClick={onPreview} />
         )}
-        <button
-          onClick={onDownload}
-          className="p-1.5 rounded-md bg-bg-primary/90 border border-border-primary text-text-secondary hover:text-text-primary transition-colors"
-          title="Download"
-        >
-          <Download size={13} />
-        </button>
-        <button
-          onClick={onJumpToEmail}
-          className="p-1.5 rounded-md bg-bg-primary/90 border border-border-primary text-text-secondary hover:text-text-primary transition-colors"
-          title="Jump to email"
-        >
-          <ExternalLink size={13} />
-        </button>
+        <IconButton label="Download" icon={<Download />} size="xs" onClick={onDownload} />
+        <IconButton label="Jump to email" icon={<ExternalLink />} size="xs" onClick={onJumpToEmail} />
       </div>
     </div>
   );

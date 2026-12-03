@@ -1,11 +1,15 @@
 import { useRef, useCallback, useLayoutEffect, useMemo, useState, useEffect } from "react";
 import { ImageOff } from "lucide-react";
+import { Button as UiButton } from "@ui-sdk/react/button";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { stripRemoteImages, hasBlockedImages } from "@/utils/imageBlocker";
 import { addToAllowlist } from "@/services/db/imageAllowlist";
 import { escapeHtml, sanitizeHtml } from "@/utils/sanitize";
 import { useUIStore } from "@/stores/uiStore";
 import type { DbAttachment } from "@/services/db/attachments";
+
+// Text-link actions inside the banner; ui-sdk's default button height, padding, border and fill are reset.
+const INLINE_ACTION = "h-auto p-0 border-0 bg-transparent text-xs font-medium text-accent hover:text-accent-hover";
 
 interface EmailRendererProps {
   html: string | null;
@@ -219,19 +223,13 @@ export function EmailRenderer({
           <span className="text-text-secondary">
             Images hidden to protect your privacy.
           </span>
-          <button
-            onClick={handleLoadImages}
-            className="text-accent hover:text-accent-hover font-medium"
-          >
+          <UiButton onClick={handleLoadImages} className={INLINE_ACTION}>
             Load images
-          </button>
+          </UiButton>
           {senderAddress && accountId && (
-            <button
-              onClick={handleAlwaysLoad}
-              className="text-accent hover:text-accent-hover font-medium"
-            >
+            <UiButton onClick={handleAlwaysLoad} className={INLINE_ACTION}>
               Always load from sender
-            </button>
+            </UiButton>
           )}
         </div>
       )}

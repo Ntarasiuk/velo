@@ -24,6 +24,9 @@ import { getSmartFolderSearchQuery, mapSmartFolderRows, type SmartFolderRow } fr
 import { getDb } from "@/services/db/connection";
 import { Archive, Trash2, X, Ban, Filter, ChevronRight, Package, FolderSearch } from "lucide-react";
 import { EmptyState } from "../ui/EmptyState";
+import { Button as UiButton } from "@ui-sdk/react/button";
+import { IconButton } from "../ui/IconButton";
+import { Select, type SelectOption } from "../ui/Select";
 import {
   InboxClearIllustration,
   NoSearchResultsIllustration,
@@ -32,6 +35,19 @@ import {
 } from "../ui/illustrations";
 
 const PAGE_SIZE = 50;
+
+const READ_FILTER_OPTIONS: SelectOption<"all" | "unread" | "read">[] = [
+  { value: "all", label: "All" },
+  { value: "unread", label: "Unread" },
+  { value: "read", label: "Read" },
+];
+
+const GROUP_BY_OPTIONS: SelectOption<"none" | "sender" | "subject" | "time">[] = [
+  { value: "none", label: "No grouping" },
+  { value: "sender", label: "By sender" },
+  { value: "subject", label: "By subject" },
+  { value: "time", label: "By time" },
+];
 // Grouping needs the whole folder, not a page, to count each group.
 const GROUP_LIMIT = 2000;
 
@@ -564,26 +580,18 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
           </span>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
-        <select
+        <Select
+          aria-label="Filter by read status"
+          options={READ_FILTER_OPTIONS}
           value={readFilter}
-          onChange={(e) => setReadFilter(e.target.value as "all" | "read" | "unread")}
-          className="text-xs bg-bg-tertiary text-text-secondary px-2 py-1 rounded border border-border-primary"
-        >
-          <option value="all">All</option>
-          <option value="unread">Unread</option>
-          <option value="read">Read</option>
-        </select>
-        <select
-          value={groupBy}
-          onChange={(e) => setGroupBy(e.target.value as typeof groupBy)}
+          onValueChange={setReadFilter}
+        />
+        <Select
           aria-label="Group conversations"
-          className="text-xs bg-bg-tertiary text-text-secondary px-2 py-1 rounded border border-border-primary"
-        >
-          <option value="none">No grouping</option>
-          <option value="sender">By sender</option>
-          <option value="subject">By subject</option>
-          <option value="time">By time</option>
-        </select>
+          options={GROUP_BY_OPTIONS}
+          value={groupBy}
+          onValueChange={setGroupBy}
+        />
         </div>
       </div>
 
@@ -604,43 +612,23 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
               {multiSelectCount} selected
             </span>
             {multiSelectCount < filteredThreads.length && (
-              <button
+              <UiButton
                 onClick={selectAll}
-                className="text-xs text-accent hover:text-accent-hover transition-colors"
+                className="h-auto p-0 border-0 bg-transparent text-xs font-normal text-accent hover:text-accent-hover transition-colors"
               >
                 Select all
-              </button>
+              </UiButton>
             )}
           </div>
           <div className="flex items-center gap-1">
-            <button
-              onClick={handleBulkArchive}
-              title="Archive selected"
-              className="p-1.5 text-text-secondary hover:text-text-primary hover:bg-bg-hover rounded transition-colors"
-            >
-              <Archive size={14} />
-            </button>
-            <button
-              onClick={handleBulkDelete}
-              title="Delete selected"
-              className="p-1.5 text-text-secondary hover:text-error hover:bg-bg-hover rounded transition-colors"
-            >
-              <Trash2 size={14} />
-            </button>
-            <button
+            <IconButton label="Archive selected" icon={<Archive />} onClick={handleBulkArchive} />
+            <IconButton label="Delete selected" icon={<Trash2 />} onClick={handleBulkDelete} />
+            <IconButton
+              label={activeLabel === "spam" ? "Not spam" : "Report spam"}
+              icon={<Ban />}
               onClick={handleBulkSpam}
-              title={activeLabel === "spam" ? "Not spam" : "Report spam"}
-              className="p-1.5 text-text-secondary hover:text-text-primary hover:bg-bg-hover rounded transition-colors"
-            >
-              <Ban size={14} />
-            </button>
-            <button
-              onClick={clearMultiSelect}
-              title="Clear selection"
-              className="p-1.5 text-text-secondary hover:text-text-primary hover:bg-bg-hover rounded transition-colors"
-            >
-              <X size={14} />
-            </button>
+            />
+            <IconButton label="Clear selection" icon={<X />} onClick={clearMultiSelect} />
           </div>
         </div>
       </CSSTransition>

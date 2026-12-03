@@ -1,9 +1,12 @@
 import { useState, useRef, useCallback } from "react";
-import { createPortal } from "react-dom";
 import { Sparkles, X, Send, ExternalLink } from "lucide-react";
+import { Input } from "@ui-sdk/react/input";
 import { askMyInbox, type AskInboxResult } from "@/services/ai/askInbox";
 import { useAccountStore } from "@/stores/accountStore";
 import { navigateToLabel } from "@/router/navigate";
+import { Modal } from "@/components/ui/Modal";
+import { IconButton } from "@/components/ui/IconButton";
+import { Button } from "@/components/ui/Button";
 
 interface AskInboxProps {
   isOpen: boolean;
@@ -40,11 +43,9 @@ export function AskInbox({ isOpen, onClose }: AskInboxProps) {
       if (e.key === "Enter") {
         e.preventDefault();
         handleAsk();
-      } else if (e.key === "Escape") {
-        onClose();
       }
     },
-    [handleAsk, onClose],
+    [handleAsk],
   );
 
   const handleNavigateToThread = useCallback((threadId: string) => {
@@ -58,43 +59,39 @@ export function AskInbox({ isOpen, onClose }: AskInboxProps) {
     inputRef.current?.focus();
   }, []);
 
-  if (!isOpen) return null;
-
-  return createPortal(
-    <div className="fixed inset-0 z-[60] flex items-start justify-center pt-[10vh]">
-      <div className="absolute inset-0 bg-black/30 glass-backdrop" onClick={onClose} />
-      <div className="relative bg-bg-primary border border-border-primary rounded-lg glass-modal w-full max-w-lg overflow-hidden flex flex-col max-h-[70vh]">
-        {/* Header */}
-        <div className="flex items-center gap-2 px-4 py-3 border-b border-border-primary bg-bg-secondary">
+  return (
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Ask My Inbox"
+      width="w-full max-w-lg"
+      panelClassName="mt-[10vh] max-h-[70vh] overflow-hidden"
+      renderHeader={
+        <div className="flex items-center gap-2 px-4 py-2 border-b border-border-primary bg-bg-secondary shrink-0">
           <Sparkles size={16} className="text-accent" />
           <span className="text-sm font-medium text-text-primary flex-1">Ask My Inbox</span>
-          <button
-            onClick={onClose}
-            className="text-text-tertiary hover:text-text-primary transition-colors"
-          >
-            <X size={16} />
-          </button>
+          <IconButton label="Close" icon={<X />} size="xs" onClick={onClose} tooltip={false} />
         </div>
-
+      }
+    >
         {/* Input */}
-        <div className="px-4 py-3 border-b border-border-secondary flex items-center gap-2">
-          <input
+        <div className="px-4 py-2 border-b border-border-secondary flex items-center gap-2 shrink-0">
+          <Input
             ref={inputRef}
-            autoFocus
             type="text"
+            aria-label="Question"
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder="Ask a question about your emails..."
-            className="flex-1 bg-transparent text-sm text-text-primary outline-none placeholder:text-text-tertiary"
+            className="flex-1 h-8 p-0 border-0 bg-transparent text-sm text-text-primary outline-none placeholder:text-text-tertiary"
           />
-          <button
+          <IconButton
+            label="Ask"
+            icon={<Send className="text-accent" />}
             onClick={handleAsk}
             disabled={!question.trim() || loading}
-            className="p-1.5 text-accent hover:text-accent-hover disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-          >
-            <Send size={16} />
-          </button>
+          />
         </div>
 
         {/* Results */}
@@ -145,12 +142,9 @@ export function AskInbox({ isOpen, onClose }: AskInboxProps) {
               )}
 
               {/* Ask again */}
-              <button
-                onClick={handleClear}
-                className="text-xs text-accent hover:text-accent-hover transition-colors"
-              >
+              <Button variant="ghost" size="xs" onClick={handleClear}>
                 Ask another question
-              </button>
+              </Button>
             </div>
           )}
 
@@ -160,8 +154,6 @@ export function AskInbox({ isOpen, onClose }: AskInboxProps) {
             </div>
           )}
         </div>
-      </div>
-    </div>,
-    document.body,
+    </Modal>
   );
 }

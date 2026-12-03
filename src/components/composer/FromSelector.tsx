@@ -1,4 +1,6 @@
+import { useCallback, useMemo } from "react";
 import type { SendAsAlias } from "@/services/db/sendAsAliases";
+import { Select } from "@/components/ui/Select";
 
 interface FromSelectorProps {
   aliases: SendAsAlias[];
@@ -11,6 +13,23 @@ interface FromSelectorProps {
  * Only visible when more than one alias is available.
  */
 export function FromSelector({ aliases, selectedEmail, onChange }: FromSelectorProps) {
+  const options = useMemo(
+    () =>
+      aliases.map((alias) => ({
+        value: alias.email,
+        label: alias.displayName ? `${alias.displayName} <${alias.email}>` : alias.email,
+      })),
+    [aliases],
+  );
+
+  const handleValueChange = useCallback(
+    (email: string) => {
+      const alias = aliases.find((a) => a.email === email);
+      if (alias) onChange(alias);
+    },
+    [aliases, onChange],
+  );
+
   if (aliases.length <= 1) return null;
 
   return (
@@ -18,22 +37,13 @@ export function FromSelector({ aliases, selectedEmail, onChange }: FromSelectorP
       <span className="text-xs text-text-tertiary w-8 shrink-0">
         From
       </span>
-      <select
+      <Select
+        aria-label="From"
+        options={options}
         value={selectedEmail}
-        onChange={(e) => {
-          const alias = aliases.find((a) => a.email === e.target.value);
-          if (alias) onChange(alias);
-        }}
-        className="flex-1 bg-transparent text-sm text-text-primary outline-none cursor-pointer hover:bg-bg-hover rounded px-1 py-0.5 -ml-1 border-none"
-      >
-        {aliases.map((alias) => (
-          <option key={alias.id} value={alias.email}>
-            {alias.displayName
-              ? `${alias.displayName} <${alias.email}>`
-              : alias.email}
-          </option>
-        ))}
-      </select>
+        onValueChange={handleValueChange}
+        className="flex-1"
+      />
     </div>
   );
 }

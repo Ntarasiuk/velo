@@ -1,6 +1,15 @@
 import { ChevronLeft, ChevronRight, Plus, CalendarDays } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
+import { SegmentedControl, type SegmentedOption } from "@/components/ui/SegmentedControl";
 
 export type CalendarView = "day" | "week" | "month";
+
+const VIEW_OPTIONS: readonly SegmentedOption<CalendarView>[] = [
+  { value: "day", label: "Day" },
+  { value: "week", label: "Week" },
+  { value: "month", label: "Month" },
+];
 
 interface CalendarToolbarProps {
   currentDate: Date;
@@ -32,59 +41,27 @@ export function CalendarToolbar({
       <div className="flex items-center gap-3">
         <h2 className="text-lg font-semibold text-text-primary">{title}</h2>
         <div className="flex items-center gap-1">
-          <button
-            onClick={onPrev}
-            className="p-1.5 text-text-secondary hover:text-text-primary hover:bg-bg-hover rounded transition-colors"
-          >
-            <ChevronLeft size={16} />
-          </button>
-          <button
-            onClick={onToday}
-            className="px-2.5 py-1 text-xs font-medium text-text-secondary hover:text-text-primary hover:bg-bg-hover rounded transition-colors"
-          >
+          <IconButton label="Previous" icon={<ChevronLeft className="size-4" />} variant="secondary" onClick={onPrev} />
+          <Button variant="secondary" size="xs" onClick={onToday}>
             Today
-          </button>
-          <button
-            onClick={onNext}
-            className="p-1.5 text-text-secondary hover:text-text-primary hover:bg-bg-hover rounded transition-colors"
-          >
-            <ChevronRight size={16} />
-          </button>
+          </Button>
+          <IconButton label="Next" icon={<ChevronRight className="size-4" />} variant="secondary" onClick={onNext} />
         </div>
       </div>
 
       <div className="flex items-center gap-2">
         {showCalendarListButton && onToggleCalendarList && (
-          <button
+          <IconButton
+            label="Toggle calendar list"
+            icon={<CalendarDays className="size-4" />}
+            variant="secondary"
             onClick={onToggleCalendarList}
-            className="p-1.5 text-text-secondary hover:text-text-primary hover:bg-bg-hover rounded transition-colors"
-            title="Toggle calendar list"
-          >
-            <CalendarDays size={16} />
-          </button>
+          />
         )}
-        <div className="flex bg-bg-tertiary rounded-md p-0.5">
-          {(["day", "week", "month"] as CalendarView[]).map((v) => (
-            <button
-              key={v}
-              onClick={() => onViewChange(v)}
-              className={`px-3 py-1 text-xs font-medium rounded transition-colors capitalize ${
-                view === v
-                  ? "bg-bg-primary text-text-primary shadow-sm"
-                  : "text-text-tertiary hover:text-text-secondary"
-              }`}
-            >
-              {v}
-            </button>
-          ))}
-        </div>
-        <button
-          onClick={onCreateEvent}
-          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-accent hover:bg-accent-hover rounded-md transition-colors"
-        >
-          <Plus size={14} />
+        <SegmentedControl aria-label="Calendar view" options={VIEW_OPTIONS} value={view} onValueChange={onViewChange} />
+        <Button variant="primary" icon={<Plus className="size-3.5" />} onClick={onCreateEvent}>
           Create
-        </button>
+        </Button>
       </div>
     </div>
   );

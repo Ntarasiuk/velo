@@ -4,6 +4,10 @@ import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
 import Image from "@tiptap/extension-image";
 import { Trash2, Pencil, Code } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { Checkbox } from "@/components/ui/Checkbox";
+import { IconButton } from "@/components/ui/IconButton";
+import { Textarea } from "@/components/ui/Textarea";
 import { TextField } from "@/components/ui/TextField";
 import { EditorToolbar } from "@/components/composer/EditorToolbar";
 import { useAccountStore } from "@/stores/accountStore";
@@ -124,18 +128,18 @@ export function SignatureEditor() {
             </div>
           </div>
           <div className="flex items-center gap-1">
-            <button
+            <IconButton
+              label="Edit signature"
+              size="xs"
+              icon={<Pencil className="size-3.5" />}
               onClick={() => handleEdit(sig)}
-              className="p-1 text-text-tertiary hover:text-text-primary"
-            >
-              <Pencil size={13} />
-            </button>
-            <button
+            />
+            <IconButton
+              label="Delete signature"
+              size="xs"
+              icon={<Trash2 className="size-3.5" />}
               onClick={() => handleDelete(sig.id)}
-              className="p-1 text-text-tertiary hover:text-danger"
-            >
-              <Trash2 size={13} />
-            </button>
+            />
           </div>
         </div>
       ))}
@@ -147,6 +151,7 @@ export function SignatureEditor() {
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Signature name"
+            aria-label="Signature name"
           />
           <div className="border border-border-primary rounded overflow-hidden bg-bg-tertiary">
             <div className="flex items-center justify-between">
@@ -155,60 +160,43 @@ export function SignatureEditor() {
               ) : (
                 <EditorToolbar editor={editor} />
               )}
-              <button
-                type="button"
+              <IconButton
+                label={isHtmlMode ? "Switch to visual editor" : "Edit HTML source"}
+                variant={isHtmlMode ? "secondary" : "ghost"}
+                icon={<Code className={isHtmlMode ? "text-accent" : undefined} />}
                 onClick={toggleHtmlMode}
-                className={`p-1.5 mr-1 rounded transition-colors ${isHtmlMode ? "text-accent bg-accent/10" : "text-text-tertiary hover:text-text-primary"}`}
-                title={isHtmlMode ? "Switch to visual editor" : "Edit HTML source"}
-              >
-                <Code size={14} />
-              </button>
+                className="mr-1"
+              />
             </div>
             {isHtmlMode ? (
-              <textarea
+              <Textarea
                 value={rawHtml}
                 onChange={(e) => setRawHtml(e.target.value)}
-                className="w-full px-3 py-2 min-h-[80px] bg-bg-tertiary text-text-primary text-xs font-mono focus:outline-none resize-y"
+                aria-label="Signature HTML source"
+                mono
                 spellCheck={false}
+                textareaClassName="min-h-[80px] border-0! rounded-none!"
               />
             ) : (
               <EditorContent editor={editor} />
             )}
           </div>
           <div className="flex items-center gap-2">
-            <label className="flex items-center gap-1.5 text-xs text-text-secondary">
-              <input
-                type="checkbox"
-                checked={isDefault}
-                onChange={(e) => setIsDefault(e.target.checked)}
-                className="rounded"
-              />
-              Set as default
-            </label>
+            <Checkbox checked={isDefault} onCheckedChange={setIsDefault} label="Set as default" />
           </div>
           <div className="flex items-center gap-2">
-            <button
-              onClick={handleSave}
-              disabled={!name.trim()}
-              className="px-3 py-1.5 text-xs font-medium text-white bg-accent hover:bg-accent-hover rounded-md transition-colors disabled:opacity-50"
-            >
+            <Button variant="primary" onClick={handleSave} disabled={!name.trim()}>
               {editingId ? "Update" : "Save"}
-            </button>
-            <button
-              onClick={resetForm}
-              className="px-3 py-1.5 text-xs text-text-secondary hover:text-text-primary rounded-md transition-colors"
-            >
+            </Button>
+            <Button variant="secondary" onClick={resetForm}>
               Cancel
-            </button>
+            </Button>
           </div>
         </div>
       ) : (
-        <button
-          onClick={() => setShowForm(true)}
-          className="text-xs text-accent hover:text-accent-hover"
-        >
+        <Button variant="ghost" size="xs" onClick={() => setShowForm(true)} className="-ml-2">
           + Add signature
-        </button>
+        </Button>
       )}
     </div>
   );

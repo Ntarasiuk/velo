@@ -1,6 +1,12 @@
 import { useState, useCallback, useRef, useEffect } from "react";
 import { X } from "lucide-react";
+import { Input } from "@ui-sdk/react/input";
+import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { useLabelStore, type Label } from "@/stores/labelStore";
+import { Button } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
+import { TextField } from "@/components/ui/TextField";
+import { cx } from "@/components/ui/utils";
 
 // Gmail's predefined label colors (background, text)
 export const GMAIL_LABEL_COLORS: { bg: string; fg: string }[] = [
@@ -84,7 +90,15 @@ export function LabelForm({ accountId, label, onDone, variant = "settings" }: La
     }
   }, [handleSave, onDone, name, isSaving]);
 
+  const handleColorChange = useCallback((value: string | null) => {
+    setSelectedColor(GMAIL_LABEL_COLORS.find((c) => c.bg === value) ?? null);
+  }, []);
+
+  const dismissError = useCallback(() => setError(null), []);
+
   const isSidebar = variant === "sidebar";
+  const swatchSize = isSidebar ? "size-4" : "size-5";
+  const swatchBase = `${swatchSize} m-0 rounded-full border-2 transition-colors data-checked:border-accent data-checked:ring-1 data-checked:ring-accent`;
 
   return (
     <div
@@ -98,73 +112,74 @@ export function LabelForm({ accountId, label, onDone, variant = "settings" }: La
       {error && (
         <div className="flex items-center gap-2 px-2 py-1 bg-danger/10 text-danger text-xs rounded">
           <span className="flex-1 truncate">{error}</span>
-          <button onClick={() => setError(null)} className="shrink-0">
-            <X size={10} />
-          </button>
+          <IconButton
+            label="Dismiss error"
+            tooltip={false}
+            size="xs"
+            icon={<X className="size-2.5" />}
+            onClick={dismissError}
+            className="size-4 p-0"
+          />
         </div>
       )}
 
-      <input
-        ref={inputRef}
-        type="text"
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        placeholder="Label name"
-        className={
-          isSidebar
-            ? "w-full px-2 py-1 bg-sidebar-hover border border-sidebar-text/20 rounded text-xs text-sidebar-text outline-none focus:border-accent"
-            : "w-full px-3 py-1.5 bg-bg-tertiary border border-border-primary rounded text-sm text-text-primary outline-none focus:border-accent"
-        }
-      />
+      {isSidebar ? (
+        <Input
+          ref={inputRef}
+          type="text"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Label name"
+          aria-label="Label name"
+          className="w-full h-6 px-2 py-1 bg-sidebar-hover border border-sidebar-text/20 rounded text-xs text-sidebar-text outline-none focus:border-accent"
+        />
+      ) : (
+        <TextField
+          ref={inputRef}
+          type="text"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Label name"
+          aria-label="Label name"
+        />
+      )}
 
-      {/* Color picker */}
-      <div>
-        <div className={`flex flex-wrap gap-1 ${isSidebar ? "gap-1" : "gap-1.5"}`}>
-          <button
-            onClick={() => setSelectedColor(null)}
-            className={`${isSidebar ? "w-4 h-4" : "w-5 h-5"} rounded-full border-2 transition-colors ${
-              selectedColor === null
-                ? "border-accent ring-1 ring-accent"
-                : "border-border-primary hover:border-text-tertiary"
-            }`}
-            title="No color"
-          >
-            <X size={isSidebar ? 8 : 10} className="mx-auto text-text-tertiary" />
-          </button>
-          {GMAIL_LABEL_COLORS.map((color) => (
-            <button
-              key={color.bg}
-              onClick={() => setSelectedColor(color)}
-              className={`${isSidebar ? "w-4 h-4" : "w-5 h-5"} rounded-full border-2 transition-colors ${
-                selectedColor?.bg === color.bg
-                  ? "border-accent ring-1 ring-accent"
-                  : "border-transparent hover:border-text-tertiary"
-              }`}
-              style={{ backgroundColor: color.bg }}
-              title={color.bg}
-            />
-          ))}
-        </div>
-      </div>
+      <RadioGroup
+        aria-label="Label color"
+        value={selectedColor?.bg ?? "none"}
+        onValueChange={handleColorChange}
+        className={cx("flex-row flex-wrap", isSidebar ? "gap-1" : "gap-1.5")}
+      >
+        <Radio
+          value="none"
+          aria-label="No color"
+          className={cx(swatchBase, "bg-transparent border-border-primary hover:border-text-tertiary")}
+        >
+          <X className={cx(isSidebar ? "size-2" : "size-2.5", "text-text-tertiary")} aria-hidden="true" />
+        </Radio>
+        {GMAIL_LABEL_COLORS.map((color) => (
+          <Radio
+            key={color.bg}
+            value={color.bg}
+            aria-label={color.bg}
+            className={cx(swatchBase, "border-transparent hover:border-text-tertiary")}
+            style={{ backgroundColor: color.bg }}
+          />
+        ))}
+      </RadioGroup>
 
       <div className="flex items-center gap-2">
-        <button
+        <Button
+          variant="primary"
+          size={isSidebar ? "xs" : "sm"}
           onClick={handleSave}
           disabled={!name.trim() || isSaving}
-          className={`${
-            isSidebar ? "px-2 py-1 text-[0.625rem]" : "px-3 py-1.5 text-xs"
-          } font-medium text-white bg-accent hover:bg-accent-hover rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed`}
         >
           {isSaving ? "Saving..." : label ? "Update" : "Save"}
-        </button>
-        <button
-          onClick={onDone}
-          className={`${
-            isSidebar ? "px-2 py-1 text-[0.625rem]" : "px-3 py-1.5 text-xs"
-          } text-text-secondary hover:text-text-primary rounded-md transition-colors`}
-        >
+        </Button>
+        <Button variant="secondary" size={isSidebar ? "xs" : "sm"} onClick={onDone}>
           Cancel
-        </button>
+        </Button>
       </div>
     </div>
   );

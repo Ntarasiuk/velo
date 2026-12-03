@@ -1,9 +1,11 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { FileText, ChevronDown } from "lucide-react";
 import { useAccountStore } from "@/stores/accountStore";
 import { useComposerStore } from "@/stores/composerStore";
 import { getTemplatesForAccount, type DbTemplate } from "@/services/db/templates";
 import type { Editor } from "@tiptap/react";
+import { Button } from "@/components/ui/Button";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/Menu";
 
 interface TemplatePickerProps {
   editor: Editor | null;
@@ -11,30 +13,19 @@ interface TemplatePickerProps {
 
 export function TemplatePicker({ editor }: TemplatePickerProps) {
   const activeAccountId = useAccountStore((s) => s.activeAccountId);
-  const { mode, subject, setSubject } = useComposerStore();
+  const mode = useComposerStore((s) => s.mode);
+  const subject = useComposerStore((s) => s.subject);
+  const setSubject = useComposerStore((s) => s.setSubject);
   const [templates, setTemplates] = useState<DbTemplate[]>([]);
-  const [isOpen, setIsOpen] = useState(false);
-  const dropdownRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!activeAccountId) return;
     getTemplatesForAccount(activeAccountId).then(setTemplates);
   }, [activeAccountId]);
 
-  // Close dropdown on outside click
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleClick = (e: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-        setIsOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
-  }, [isOpen]);
-
-  const handleSelect = useCallback((tmpl: DbTemplate) => {
-    if (!editor) return;
+  const handleSelect = useCallback((id: unknown) => {
+    const tmpl = templates.find((t) => t.id === id);
+    if (!editor || !tmpl) return;
 
     // If new message and subject is empty, use template subject
     if (mode === "new" && !subject && tmpl.subject) {
@@ -43,38 +34,32 @@ export function TemplatePicker({ editor }: TemplatePickerProps) {
 
     // Insert template body at cursor
     editor.commands.insertContent(tmpl.body_html);
-    setIsOpen(false);
-  }, [editor, mode, subject, setSubject]);
+  }, [editor, templates, mode, subject, setSubject]);
 
   if (templates.length === 0) return null;
 
   return (
-    <div className="relative" ref={dropdownRef}>
-      <button
-        onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-1 text-xs text-text-tertiary hover:text-text-secondary transition-colors"
-      >
-        <FileText size={12} />
-        Templates
-        <ChevronDown size={10} />
-      </button>
-
-      {isOpen && (
-        <div className="absolute bottom-full mb-1 left-0 bg-bg-primary border border-border-primary rounded-md shadow-lg glass-modal w-56 max-h-48 overflow-y-auto z-10">
-          {templates.map((tmpl) => (
-            <button
-              key={tmpl.id}
-              onClick={() => handleSelect(tmpl)}
-              className="w-full text-left px-3 py-2 hover:bg-bg-hover text-sm transition-colors"
-            >
-              <div className="text-text-primary text-xs font-medium">{tmpl.name}</div>
+    <Menu onAction={handleSelect}>
+      <MenuTrigger
+        render={
+          <Button variant="ghost" size="xs" icon={<FileText className="size-3" />}>
+            Templates
+            <ChevronDown className="size-2.5" aria-hidden="true" />
+          </Button>
+        }
+      />
+      <MenuContent side="top" className="w-56 max-h-48">
+        {templates.map((tmpl) => (
+          <MenuItem key={tmpl.id} value={tmpl.id} label={tmpl.name} className="py-2">
+            <span className="flex flex-col min-w-0">
+              <span className="text-text-primary text-xs font-medium truncate">{tmpl.name}</span>
               {tmpl.subject && (
-                <div className="text-text-tertiary text-[0.625rem] truncate">{tmpl.subject}</div>
+                <span className="text-text-tertiary text-[0.625rem] truncate">{tmpl.subject}</span>
               )}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
+            </span>
+          </MenuItem>
+        ))}
+      </MenuContent>
+    </Menu>
   );
 }

@@ -1,5 +1,6 @@
 import { ShieldX, X } from "lucide-react";
 import type { AuthResult } from "@/services/gmail/authParser";
+import { IconButton } from "@/components/ui/IconButton";
 
 interface AuthWarningBannerProps {
   authResults: string | null;
@@ -33,13 +34,13 @@ export function AuthWarningBanner({ authResults, senderAddress, onDismiss }: Aut
           Be cautious with any links or attachments.
         </p>
       </div>
-      <button
+      <IconButton
+        label="Dismiss warning"
+        size="xs"
+        icon={<X />}
         onClick={onDismiss}
-        className="shrink-0 p-0.5 rounded hover:bg-danger/10 text-text-tertiary hover:text-text-secondary transition-colors"
-        aria-label="Dismiss warning"
-      >
-        <X size={14} />
-      </button>
+        className="-m-1 hover:bg-danger/10!"
+      />
     </div>
   );
 }

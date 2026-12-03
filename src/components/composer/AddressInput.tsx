@@ -1,4 +1,17 @@
-import { useState, useRef, useCallback, useEffect } from "react";
+import { useState, useRef, useCallback, useEffect, useMemo } from "react";
+import {
+  Combobox,
+  ComboboxChip,
+  ComboboxChipRemove,
+  ComboboxChips,
+  ComboboxContent,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxLabel,
+  ComboboxList,
+  ComboboxValue,
+} from "@ui-sdk/react/combobox";
+import { X } from "lucide-react";
 import { searchContacts, type DbContact } from "@/services/db/contacts";
 
 interface AddressInputProps {
@@ -7,6 +20,8 @@ interface AddressInputProps {
   onChange: (addresses: string[]) => void;
   placeholder?: string;
 }
+
+const identity = (value: unknown) => String(value);
 
 export function AddressInput({
   label,
@@ -17,36 +32,29 @@ export function AddressInput({
   const [inputValue, setInputValue] = useState("");
   const [suggestions, setSuggestions] = useState<DbContact[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
-  const [selectedIdx, setSelectedIdx] = useState(-1);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const blurTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const highlightedRef = useRef<string | null>(null);
   const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     return () => {
-      if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
       if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
     };
   }, []);
 
-  const handleInputChange = useCallback(
-    (value: string) => {
-      setInputValue(value);
-      if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
-      if (value.length >= 2) {
-        searchTimerRef.current = setTimeout(async () => {
-          const results = await searchContacts(value, 5);
-          setSuggestions(results);
-          setShowSuggestions(results.length > 0);
-          setSelectedIdx(-1);
-        }, 200);
-      } else {
-        setSuggestions([]);
-        setShowSuggestions(false);
-      }
-    },
-    [],
-  );
+  const handleInputChange = useCallback((value: string) => {
+    setInputValue(value);
+    if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+    if (value.length >= 2) {
+      searchTimerRef.current = setTimeout(async () => {
+        const results = await searchContacts(value, 5);
+        setSuggestions(results);
+        setShowSuggestions(results.length > 0);
+      }, 200);
+    } else {
+      setSuggestions([]);
+      setShowSuggestions(false);
+    }
+  }, []);
 
   const addAddress = useCallback(
     (address: string) => {
@@ -54,104 +62,113 @@ export function AddressInput({
       if (trimmed && !addresses.includes(trimmed)) {
         onChange([...addresses, trimmed]);
       }
+      if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
       setInputValue("");
       setSuggestions([]);
       setShowSuggestions(false);
-      inputRef.current?.focus();
     },
     [addresses, onChange],
   );
 
-  const removeAddress = useCallback(
-    (index: number) => {
-      onChange(addresses.filter((_, i) => i !== index));
-    },
-    [addresses, onChange],
-  );
-
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter" || e.key === "Tab" || e.key === ",") {
-      e.preventDefault();
-      if (showSuggestions && selectedIdx >= 0) {
-        addAddress(suggestions[selectedIdx]!.email);
-      } else if (inputValue.trim()) {
-        addAddress(inputValue);
-      }
-    } else if (e.key === "Backspace" && !inputValue && addresses.length > 0) {
-      removeAddress(addresses.length - 1);
-    } else if (e.key === "ArrowDown" && showSuggestions) {
-      e.preventDefault();
-      setSelectedIdx((prev) => Math.min(prev + 1, suggestions.length - 1));
-    } else if (e.key === "ArrowUp" && showSuggestions) {
-      e.preventDefault();
-      setSelectedIdx((prev) => Math.max(prev - 1, 0));
-    } else if (e.key === "Escape") {
+  const handleValueChange = useCallback(
+    (next: unknown) => {
+      onChange(next as string[]);
+      setSuggestions([]);
       setShowSuggestions(false);
-    }
+    },
+    [onChange],
+  );
+
+  const handleOpenChange = useCallback((open: boolean) => {
+    if (!open) setShowSuggestions(false);
+  }, []);
+
+  const handleHighlight = useCallback((value: unknown) => {
+    highlightedRef.current = value == null ? null : String(value);
+  }, []);
+
+  // Chosen suggestions are left to the combobox's own Enter; everything else commits the typed text.
+  const visibleSuggestions = useMemo(
+    () => suggestions.filter((contact) => !addresses.includes(contact.email)),
+    [suggestions, addresses],
+  );
+  const open = showSuggestions && visibleSuggestions.length > 0;
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key !== "Enter" && e.key !== "Tab" && e.key !== ",") return;
+    if (e.ctrlKey || e.metaKey) return;
+    const highlighted = open ? highlightedRef.current : null;
+    if (e.key === "Enter" && highlighted) return;
+    e.preventDefault();
+    if (highlighted) addAddress(highlighted);
+    else if (inputValue.trim()) addAddress(inputValue);
   };
 
   return (
-    <div className="flex items-start gap-2">
-      <span className="text-xs text-text-tertiary pt-1.5 w-8 shrink-0">
-        {label}
-      </span>
-      <div className="flex-1 flex flex-wrap items-center gap-1 min-h-[32px] relative">
-        {addresses.map((addr) => (
-          <span
-            key={addr}
-            className="inline-flex items-center gap-1 bg-accent-light text-accent text-xs px-2 py-0.5 rounded-full"
-          >
-            {addr}
-            <button
-              onClick={() => onChange(addresses.filter((a) => a !== addr))}
-              className="hover:text-danger text-[0.625rem] leading-none"
-            >
-              ×
-            </button>
-          </span>
-        ))}
-        <input
-          ref={inputRef}
-          type="text"
-          value={inputValue}
-          onChange={(e) => handleInputChange(e.target.value)}
-          onKeyDown={handleKeyDown}
-          onBlur={() => {
-            // Delay to allow click on suggestion
-            if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
-            blurTimerRef.current = setTimeout(() => setShowSuggestions(false), 150);
-            if (inputValue.trim()) addAddress(inputValue);
-          }}
-          placeholder={addresses.length === 0 ? placeholder : ""}
-          aria-label={label}
-          className="flex-1 min-w-[120px] bg-transparent text-sm text-text-primary outline-none placeholder:text-text-tertiary"
-        />
-
-        {/* Autocomplete dropdown */}
-        {showSuggestions && (
-          <div className="absolute top-full left-0 mt-1 w-full bg-bg-primary border border-border-primary rounded-md shadow-lg z-50 py-1">
-            {suggestions.map((contact, i) => (
-              <button
-                key={contact.id}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => addAddress(contact.email)}
-                className={`w-full text-left px-3 py-1.5 text-sm hover:bg-bg-hover ${
-                  i === selectedIdx ? "bg-bg-hover" : ""
-                }`}
-              >
-                <div className="text-text-primary">
-                  {contact.display_name ?? contact.email}
-                </div>
-                {contact.display_name && (
-                  <div className="text-xs text-text-tertiary">
-                    {contact.email}
-                  </div>
-                )}
-              </button>
-            ))}
-          </div>
-        )}
+    <Combobox
+      multiple
+      value={addresses}
+      onValueChange={handleValueChange}
+      query={inputValue}
+      onQueryChange={handleInputChange}
+      open={open}
+      onOpenChange={handleOpenChange}
+      onHighlight={handleHighlight}
+      filter={false}
+      itemToLabel={identity}
+    >
+      <div className="flex items-start gap-2">
+        <ComboboxLabel className="text-xs font-normal text-text-tertiary pt-1.5 w-8 shrink-0">
+          {label}
+        </ComboboxLabel>
+        <ComboboxChips className="flex-1 flex flex-wrap items-center gap-1 min-h-[32px] min-w-0 p-0 border-0 bg-transparent shadow-none">
+          <ComboboxValue>
+            {(state) =>
+              (state.value as string[]).map((addr) => (
+                <ComboboxChip
+                  key={addr}
+                  value={addr}
+                  className="inline-flex items-center gap-1 h-auto bg-accent-light text-accent text-xs px-2 py-0.5 rounded-full border-0"
+                >
+                  {addr}
+                  <ComboboxChipRemove
+                    aria-label={`Remove ${addr}`}
+                    className="size-auto p-0 border-0 bg-transparent text-current hover:text-danger"
+                  >
+                    <X className="size-2.5" aria-hidden="true" />
+                  </ComboboxChipRemove>
+                </ComboboxChip>
+              ))
+            }
+          </ComboboxValue>
+          <ComboboxInput
+            onKeyDown={handleKeyDown}
+            onBlur={() => {
+              if (inputValue.trim()) addAddress(inputValue);
+            }}
+            placeholder={addresses.length === 0 ? placeholder : ""}
+            className="flex-1 min-w-[120px] h-auto p-0 border-0 bg-transparent text-sm text-text-primary outline-none shadow-none placeholder:text-text-tertiary"
+          />
+        </ComboboxChips>
       </div>
-    </div>
+      <ComboboxContent sideOffset={4} align="start" className="py-1 min-w-64">
+        <ComboboxList>
+          {visibleSuggestions.map((contact) => (
+              <ComboboxItem
+                key={contact.id}
+                value={contact.email}
+                label={contact.display_name ?? contact.email}
+                className="flex-col items-start gap-0 px-3 py-1.5 text-sm"
+              >
+                <span className="text-text-primary">
+                  {contact.display_name ?? contact.email}
+                </span>
+                {contact.display_name && (
+                  <span className="text-xs text-text-tertiary">{contact.email}</span>
+                )}
+              </ComboboxItem>
+            ))}
+        </ComboboxList>
+      </ComboboxContent>
+    </Combobox>
   );
 }

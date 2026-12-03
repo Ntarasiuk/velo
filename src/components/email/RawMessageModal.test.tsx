@@ -148,7 +148,7 @@ describe("RawMessageModal", () => {
       expect(screen.getByText("content")).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByText("\u00d7"));
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
 
     expect(onClose).toHaveBeenCalled();
   });

@@ -1,5 +1,10 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { Trash2, Pencil } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { Checkbox } from "@/components/ui/Checkbox";
+import { IconButton } from "@/components/ui/IconButton";
+import { Select } from "@/components/ui/Select";
+import { Switch } from "@/components/ui/Switch";
 import { TextField } from "@/components/ui/TextField";
 import { useAccountStore } from "@/stores/accountStore";
 import { getLabelsForAccount, type DbLabel } from "@/services/db/labels";
@@ -12,6 +17,8 @@ import {
   type FilterCriteria,
   type FilterActions,
 } from "@/services/db/filters";
+
+const NO_LABEL = "__none__";
 
 export function FilterEditor() {
   const activeAccountId = useAccountStore((s) => s.activeAccountId);
@@ -156,6 +163,15 @@ export function FilterEditor() {
     return map;
   }, [filters]);
 
+  const labelOptions = useMemo(
+    () => [{ value: NO_LABEL, label: "None" }, ...labels.map((l) => ({ value: l.id, label: l.name }))],
+    [labels],
+  );
+
+  const handleActionLabelChange = useCallback((value: string) => {
+    setActionLabel(value === NO_LABEL ? "" : value);
+  }, []);
+
   return (
     <div className="space-y-3">
       {filters.map((filter) => (
@@ -177,31 +193,23 @@ export function FilterEditor() {
             </div>
           </div>
           <div className="flex items-center gap-1">
-            <button
-              onClick={() => handleToggleEnabled(filter)}
-              className={`w-8 h-4 rounded-full transition-colors relative ${
-                filter.is_enabled === 1 ? "bg-accent" : "bg-bg-tertiary"
-              }`}
-              title={filter.is_enabled === 1 ? "Disable" : "Enable"}
-            >
-              <span
-                className={`absolute top-0.5 left-0.5 w-3 h-3 bg-white rounded-full transition-transform shadow ${
-                  filter.is_enabled === 1 ? "translate-x-4" : ""
-                }`}
-              />
-            </button>
-            <button
+            <Switch
+              checked={filter.is_enabled === 1}
+              onCheckedChange={() => handleToggleEnabled(filter)}
+              aria-label={`Enable ${filter.name}`}
+            />
+            <IconButton
+              label="Edit filter"
+              size="xs"
+              icon={<Pencil className="size-3.5" />}
               onClick={() => handleEdit(filter)}
-              className="p-1 text-text-tertiary hover:text-text-primary"
-            >
-              <Pencil size={13} />
-            </button>
-            <button
+            />
+            <IconButton
+              label="Delete filter"
+              size="xs"
+              icon={<Trash2 className="size-3.5" />}
               onClick={() => handleDelete(filter.id)}
-              className="p-1 text-text-tertiary hover:text-danger"
-            >
-              <Trash2 size={13} />
-            </button>
+            />
           </div>
         </div>
       ))}
@@ -213,6 +221,7 @@ export function FilterEditor() {
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Filter name"
+            aria-label="Filter name"
           />
 
           <div>
@@ -223,34 +232,34 @@ export function FilterEditor() {
                 value={criteriaFrom}
                 onChange={(e) => setCriteriaFrom(e.target.value)}
                 placeholder="From contains..."
+                aria-label="From contains"
               />
               <TextField
                 type="text"
                 value={criteriaTo}
                 onChange={(e) => setCriteriaTo(e.target.value)}
                 placeholder="To contains..."
+                aria-label="To contains"
               />
               <TextField
                 type="text"
                 value={criteriaSubject}
                 onChange={(e) => setCriteriaSubject(e.target.value)}
                 placeholder="Subject contains..."
+                aria-label="Subject contains"
               />
               <TextField
                 type="text"
                 value={criteriaBody}
                 onChange={(e) => setCriteriaBody(e.target.value)}
                 placeholder="Body contains..."
+                aria-label="Body contains"
               />
-              <label className="flex items-center gap-1.5 text-xs text-text-secondary">
-                <input
-                  type="checkbox"
-                  checked={criteriaHasAttachment}
-                  onChange={(e) => setCriteriaHasAttachment(e.target.checked)}
-                  className="rounded"
-                />
-                Has attachment
-              </label>
+              <Checkbox
+                checked={criteriaHasAttachment}
+                onCheckedChange={setCriteriaHasAttachment}
+                label="Has attachment"
+              />
             </div>
           </div>
 
@@ -260,62 +269,37 @@ export function FilterEditor() {
               {labels.length > 0 && (
                 <div className="flex items-center gap-2">
                   <span className="text-xs text-text-secondary w-20">Apply label</span>
-                  <select
-                    value={actionLabel}
-                    onChange={(e) => setActionLabel(e.target.value)}
-                    className="flex-1 bg-bg-tertiary text-text-primary text-xs px-2 py-1 rounded border border-border-primary"
-                  >
-                    <option value="">None</option>
-                    {labels.map((l) => (
-                      <option key={l.id} value={l.id}>{l.name}</option>
-                    ))}
-                  </select>
+                  <Select
+                    aria-label="Apply label"
+                    options={labelOptions}
+                    value={actionLabel || NO_LABEL}
+                    onValueChange={handleActionLabelChange}
+                    className="flex-1"
+                  />
                 </div>
               )}
               <div className="flex flex-wrap gap-3">
-                <label className="flex items-center gap-1.5 text-xs text-text-secondary">
-                  <input type="checkbox" checked={actionArchive} onChange={(e) => setActionArchive(e.target.checked)} className="rounded" />
-                  Archive
-                </label>
-                <label className="flex items-center gap-1.5 text-xs text-text-secondary">
-                  <input type="checkbox" checked={actionStar} onChange={(e) => setActionStar(e.target.checked)} className="rounded" />
-                  Star
-                </label>
-                <label className="flex items-center gap-1.5 text-xs text-text-secondary">
-                  <input type="checkbox" checked={actionMarkRead} onChange={(e) => setActionMarkRead(e.target.checked)} className="rounded" />
-                  Mark as read
-                </label>
-                <label className="flex items-center gap-1.5 text-xs text-text-secondary">
-                  <input type="checkbox" checked={actionTrash} onChange={(e) => setActionTrash(e.target.checked)} className="rounded" />
-                  Trash
-                </label>
+                <Checkbox checked={actionArchive} onCheckedChange={setActionArchive} label="Archive" />
+                <Checkbox checked={actionStar} onCheckedChange={setActionStar} label="Star" />
+                <Checkbox checked={actionMarkRead} onCheckedChange={setActionMarkRead} label="Mark as read" />
+                <Checkbox checked={actionTrash} onCheckedChange={setActionTrash} label="Trash" />
               </div>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              onClick={handleSave}
-              disabled={!name.trim()}
-              className="px-3 py-1.5 text-xs font-medium text-white bg-accent hover:bg-accent-hover rounded-md transition-colors disabled:opacity-50"
-            >
+            <Button variant="primary" onClick={handleSave} disabled={!name.trim()}>
               {editingId ? "Update" : "Save"}
-            </button>
-            <button
-              onClick={resetForm}
-              className="px-3 py-1.5 text-xs text-text-secondary hover:text-text-primary rounded-md transition-colors"
-            >
+            </Button>
+            <Button variant="secondary" onClick={resetForm}>
               Cancel
-            </button>
+            </Button>
           </div>
         </div>
       ) : (
-        <button
-          onClick={() => setShowForm(true)}
-          className="text-xs text-accent hover:text-accent-hover"
-        >
+        <Button variant="ghost" size="xs" onClick={() => setShowForm(true)} className="-ml-2">
           + Add filter
-        </button>
+        </Button>
       )}
     </div>
   );

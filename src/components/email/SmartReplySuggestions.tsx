@@ -5,6 +5,9 @@ import { generateSmartReplies } from "@/services/ai/aiService";
 import { deleteAiCache } from "@/services/db/aiCache";
 import { useComposerStore } from "@/stores/composerStore";
 import type { DbMessage } from "@/services/db/messages";
+import { Button } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
+import { Tooltip } from "@/components/ui/Tooltip";
 
 interface SmartReplySuggestionsProps {
   threadId: string;
@@ -84,13 +87,13 @@ export function SmartReplySuggestions({ threadId, accountId, messages, noReply }
       <div className="flex items-center gap-2 mb-2">
         <Sparkles size={14} className="text-accent shrink-0" />
         <span className="text-xs font-medium text-accent flex-1">Quick Replies</span>
-        <button
+        <IconButton
+          label="Refresh suggestions"
+          size="xs"
+          icon={<RefreshCw className={`size-3 ${loading ? "animate-spin" : ""}`} />}
           onClick={handleRefresh}
-          className="p-0.5 text-text-tertiary hover:text-accent transition-colors"
-          title="Refresh suggestions"
-        >
-          <RefreshCw size={12} className={loading ? "animate-spin" : ""} />
-        </button>
+          className="-my-1 hover:text-accent!"
+        />
       </div>
       {loading && !replies && (
         <div className="flex items-center gap-2 text-text-tertiary">
@@ -100,15 +103,15 @@ export function SmartReplySuggestions({ threadId, accountId, messages, noReply }
       )}
       {replies && (
         <div className="flex flex-wrap gap-2">
-          {replies.map((reply, i) => (
-            <button
-              key={i}
-              onClick={() => handleReplyClick(reply)}
-              className="px-3 py-1.5 text-xs text-text-primary bg-bg-primary border border-border-primary rounded-full hover:bg-bg-hover hover:border-accent/40 transition-colors max-w-[280px] truncate"
-              title={reply}
-            >
-              {reply}
-            </button>
+          {replies.map((reply) => (
+            <Tooltip key={reply} content={reply} type="description">
+              <Button
+                onClick={() => handleReplyClick(reply)}
+                className="max-w-[280px] rounded-full! border border-border-primary bg-bg-primary! text-text-primary! font-normal! hover:bg-bg-hover! hover:border-accent/40"
+              >
+                <span className="truncate">{reply}</span>
+              </Button>
+            </Tooltip>
           ))}
         </div>
       )}

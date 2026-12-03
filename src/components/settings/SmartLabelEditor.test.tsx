@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import { SmartLabelEditor } from "./SmartLabelEditor";
 import { useAccountStore } from "@/stores/accountStore";
 
@@ -120,9 +120,10 @@ describe("SmartLabelEditor", () => {
 
     fireEvent.click(screen.getByText("+ Add smart label"));
 
-    // Select label
-    const select = screen.getByRole("combobox");
-    fireEvent.change(select, { target: { value: "label-work" } });
+    fireEvent.click(screen.getByRole("combobox", { name: "Label" }));
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("option", { name: "Work" }));
+    await act(async () => {});
 
     // Enter description
     const textarea = screen.getByPlaceholderText("e.g., Job applications and career opportunities");
@@ -192,6 +193,8 @@ describe("SmartLabelEditor", () => {
     await waitFor(() => screen.getByText("+ Add smart label"));
 
     fireEvent.click(screen.getByText("+ Add smart label"));
+    fireEvent.click(screen.getByRole("combobox", { name: "Label" }));
+    await act(async () => {});
 
     const options = screen.getAllByRole("option");
     const optionTexts = options.map((o) => o.textContent);
@@ -229,10 +232,7 @@ describe("SmartLabelEditor", () => {
 
     await waitFor(() => screen.getByText("Work"));
 
-    // Click the delete button (last button in the row, with hover:text-danger class)
-    const dangerButtons = document.querySelectorAll("button.p-1.text-text-tertiary");
-    const deleteBtn = dangerButtons[dangerButtons.length - 1];
-    if (deleteBtn) fireEvent.click(deleteBtn);
+    fireEvent.click(screen.getByRole("button", { name: "Delete smart label" }));
 
     await waitFor(() => {
       expect(mockDeleteRule).toHaveBeenCalledWith("r1");

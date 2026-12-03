@@ -111,10 +111,8 @@ describe("CalendarList", () => {
       <CalendarList calendars={calendars} onVisibilityChange={vi.fn()} />,
     );
 
-    // The color indicator span is the sibling after the sr-only checkbox
-    const checkbox = screen.getByRole("checkbox");
-    const indicator = checkbox.nextElementSibling as HTMLElement;
-    expect(indicator.style.backgroundColor).toBe("rgb(230, 57, 70)");
+    const checkbox = screen.getByRole("checkbox", { name: "Work" });
+    expect(checkbox.style.getPropertyValue("--cal-color")).toBe("#e63946");
   });
 
   it('handles null display_name by showing "Calendar" fallback', () => {

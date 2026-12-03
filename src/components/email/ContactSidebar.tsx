@@ -18,6 +18,11 @@ import { navigateToThread } from "@/router/navigate";
 import { formatRelativeDate } from "@/utils/date";
 import { formatFileSize, getFileIcon } from "@/utils/fileTypeHelpers";
 import { AuthBadge } from "./AuthBadge";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
+import { Button } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
+import { TextField } from "@/components/ui/TextField";
+import { Textarea } from "@/components/ui/Textarea";
 
 interface ContactSidebarProps {
   email: string;
@@ -194,13 +199,7 @@ export function ContactSidebar({ email, name, accountId, onClose }: ContactSideb
       <div className="p-4">
         {/* Close button */}
         <div className="flex justify-end -mt-1 -mr-1 mb-1">
-          <button
-            onClick={onClose}
-            title="Close contact sidebar"
-            className="p-1 text-text-tertiary hover:text-text-primary hover:bg-bg-hover rounded transition-colors"
-          >
-            <X size={14} />
-          </button>
+          <IconButton label="Close contact sidebar" size="xs" icon={<X />} onClick={onClose} />
         </div>
 
         {/* Avatar */}
@@ -220,8 +219,8 @@ export function ContactSidebar({ email, name, accountId, onClose }: ContactSideb
           {/* Name + Auth Badge */}
           {editingName ? (
             <div className="flex items-center gap-1 mb-0.5">
-              <input
-                type="text"
+              <TextField
+                aria-label="Contact name"
                 value={editNameValue}
                 onChange={(e) => setEditNameValue(e.target.value)}
                 onKeyDown={(e) => {
@@ -229,15 +228,16 @@ export function ContactSidebar({ email, name, accountId, onClose }: ContactSideb
                   if (e.key === "Escape") setEditingName(false);
                 }}
                 autoFocus
-                className="w-36 text-sm text-center bg-bg-primary border border-border-primary rounded px-1.5 py-0.5 text-text-primary focus:outline-none focus:ring-1 focus:ring-accent"
+                className="w-36"
+                inputClassName="h-6! px-1.5! py-0.5! text-center bg-bg-primary!"
               />
-              <button
+              <IconButton
+                label="Save name"
+                size="xs"
+                icon={<Check />}
                 onClick={handleSaveEditName}
-                title="Save name"
-                className="p-0.5 text-success hover:text-success/80 transition-colors"
-              >
-                <Check size={14} />
-              </button>
+                className="text-success! hover:text-success/80!"
+              />
             </div>
           ) : (
             <div className="flex items-center gap-1 text-sm font-medium text-text-primary">
@@ -253,59 +253,60 @@ export function ContactSidebar({ email, name, accountId, onClose }: ContactSideb
 
         {/* Quick Actions Row */}
         <div className="flex items-center justify-center gap-3 mb-4">
-          <button
+          <IconButton
+            label="Send email"
+            variant="secondary"
+            size="md"
+            icon={<Send className="size-4" />}
             onClick={handleCompose}
-            title="Send email"
-            className="p-2 text-text-secondary hover:text-accent hover:bg-bg-hover rounded-lg transition-colors"
-          >
-            <Send size={16} />
-          </button>
-          <button
+            className="rounded-lg! hover:text-accent!"
+          />
+          <IconButton
+            label={copyFeedback ? "Copied!" : "Copy email"}
+            variant="secondary"
+            size="md"
+            icon={copyFeedback ? <Check className="size-4 text-success" /> : <Copy className="size-4" />}
             onClick={handleCopyEmail}
-            title={copyFeedback ? "Copied!" : "Copy email"}
-            className="p-2 text-text-secondary hover:text-accent hover:bg-bg-hover rounded-lg transition-colors"
-          >
-            {copyFeedback ? <Check size={16} className="text-success" /> : <Copy size={16} />}
-          </button>
-          <button
+            className="rounded-lg! hover:text-accent!"
+          />
+          <IconButton
+            label={isVip ? "Remove VIP" : "Mark as VIP"}
+            variant="secondary"
+            size="md"
+            icon={<Star className="size-4" fill={isVip ? "currentColor" : "none"} />}
             onClick={handleToggleVip}
-            title={isVip ? "Remove VIP" : "Mark as VIP"}
-            className={`p-2 rounded-lg transition-colors ${
-              isVip
-                ? "text-warning hover:text-warning/80 hover:bg-bg-hover"
-                : "text-text-secondary hover:text-warning hover:bg-bg-hover"
-            }`}
-          >
-            <Star size={16} fill={isVip ? "currentColor" : "none"} />
-          </button>
+            className={`rounded-lg! ${isVip ? "text-warning! hover:text-warning/80!" : "hover:text-warning!"}`}
+          />
         </div>
 
         {/* Add / Edit Contact */}
         {!contact ? (
-          <button
+          <Button
             onClick={handleAddContact}
-            className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-accent border border-accent/30 rounded-md hover:bg-accent/10 transition-colors mb-4"
+            className="w-full mb-4 text-accent! border border-accent/30 hover:bg-accent/10! hover:text-accent!"
           >
             {addedFeedback ? (
               <>
-                <Check size={12} className="text-success" />
+                <Check className="size-3 text-success" />
                 <span className="text-success">Added!</span>
               </>
             ) : (
               <>
-                <UserPlus size={12} />
+                <UserPlus className="size-3" />
                 <span>Add to Contacts</span>
               </>
             )}
-          </button>
+          </Button>
         ) : !editingName ? (
-          <button
+          <Button
+            variant="ghost"
+            size="xs"
+            icon={<PenLine className="size-[11px]" />}
             onClick={handleStartEditName}
-            className="w-full flex items-center justify-center gap-1.5 px-3 py-1 text-xs text-text-tertiary hover:text-text-secondary transition-colors mb-4"
+            className="w-full mb-4 font-normal! hover:bg-transparent! hover:text-text-secondary!"
           >
-            <PenLine size={11} />
-            <span>Edit name</span>
-          </button>
+            Edit name
+          </Button>
         ) : null}
 
         {/* Stats */}
@@ -332,25 +333,23 @@ export function ContactSidebar({ email, name, accountId, onClose }: ContactSideb
 
         {/* Contact Notes */}
         {contact && (
-          <div className="mb-4">
-            <button
-              onClick={() => setNotesExpanded(!notesExpanded)}
-              className="flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-text-tertiary mb-2 hover:text-text-secondary transition-colors"
-            >
-              {notesExpanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+          <Collapsible open={notesExpanded} onOpenChange={setNotesExpanded} className="mb-4">
+            <CollapsibleTrigger className="min-h-0 gap-1 text-xs font-semibold uppercase tracking-wider text-text-tertiary mb-2 hover:text-text-secondary transition-colors">
+              {notesExpanded ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
               Notes
-            </button>
-            {notesExpanded && (
-              <textarea
+            </CollapsibleTrigger>
+            <CollapsiblePanel>
+              <Textarea
+                aria-label="Contact notes"
                 value={notes}
                 onChange={(e) => handleNotesChange(e.target.value)}
                 onBlur={handleNotesBlur}
                 placeholder="Add a note..."
                 rows={3}
-                className="w-full text-xs bg-bg-primary border border-border-primary rounded-md px-2 py-1.5 text-text-secondary placeholder:text-text-tertiary focus:outline-none focus:ring-1 focus:ring-accent resize-y"
+                textareaClassName="min-h-0! px-2! py-1.5! text-xs! bg-bg-primary! text-text-secondary!"
               />
-            )}
-          </div>
+            </CollapsiblePanel>
+          </Collapsible>
         )}
 
         {/* Shared Files */}

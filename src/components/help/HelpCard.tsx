@@ -1,4 +1,6 @@
 import { ChevronRight } from "lucide-react";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
+import { Button } from "@/components/ui/Button";
 import { navigateToSettings } from "@/router/navigate";
 import type { HelpCard as HelpCardData } from "@/constants/helpContent";
 
@@ -12,12 +14,13 @@ export function HelpCard({ card, isExpanded, onToggle }: HelpCardProps) {
   const Icon = card.icon;
 
   return (
-    <div className="rounded-lg border border-border-secondary bg-bg-primary/60 overflow-hidden transition-colors hover:border-border-primary">
+    <Collapsible
+      open={isExpanded}
+      onOpenChange={onToggle}
+      className="rounded-lg border border-border-secondary bg-bg-primary/60 overflow-hidden transition-colors hover:border-border-primary"
+    >
       {/* Collapsed header: icon + title + summary + chevron */}
-      <button
-        onClick={onToggle}
-        className="flex items-center gap-3 w-full px-4 py-3 text-left cursor-pointer"
-      >
+      <CollapsibleTrigger className="group flex items-center justify-start gap-3 w-full px-4 py-3 text-left cursor-pointer border-0 bg-transparent">
         <div className="w-8 h-8 rounded-md bg-accent/10 text-accent flex items-center justify-center shrink-0">
           <Icon size={16} />
         </div>
@@ -27,19 +30,13 @@ export function HelpCard({ card, isExpanded, onToggle }: HelpCardProps) {
         </div>
         <ChevronRight
           size={14}
-          className={`shrink-0 text-text-tertiary transition-transform duration-200 ${
-            isExpanded ? "rotate-90" : ""
-          }`}
+          className="shrink-0 text-text-tertiary transition-transform duration-200 group-data-open:rotate-90"
         />
-      </button>
+      </CollapsibleTrigger>
 
       {/* Expanded body: description + tips + settings link */}
-      <div
-        className={`grid transition-[grid-template-rows] duration-200 ease-out ${
-          isExpanded ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
-        }`}
-      >
-        <div className="overflow-hidden">
+      <CollapsiblePanel className="h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-200 ease-out data-starting-style:h-0 data-ending-style:h-0">
+        <div>
           <div className="px-4 pb-4 ml-11 border-t border-border-secondary/50 pt-3 space-y-3">
             <p className="text-xs text-text-secondary leading-relaxed">
               {card.description}
@@ -62,19 +59,21 @@ export function HelpCard({ card, isExpanded, onToggle }: HelpCardProps) {
             )}
 
             {card.relatedSettingsTab && (
-              <button
+              <Button
+                variant="ghost"
+                size="xs"
+                className="-ml-2"
                 onClick={(e) => {
                   e.stopPropagation();
                   navigateToSettings(card.relatedSettingsTab!);
                 }}
-                className="text-xs text-accent hover:text-accent-hover transition-colors"
               >
                 Open in Settings &rarr;
-              </button>
+              </Button>
             )}
           </div>
         </div>
-      </div>
-    </div>
+      </CollapsiblePanel>
+    </Collapsible>
   );
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, act } from "@testing-library/react";
 import { AttachmentLibrary } from "./AttachmentLibrary";
 import type { AttachmentWithContext, AttachmentSender } from "@/services/db/attachments";
 
@@ -110,8 +110,9 @@ describe("AttachmentLibrary", () => {
     render(<AttachmentLibrary />);
     await screen.findByText("report.pdf");
 
-    fireEvent.click(screen.getByTitle("List view"));
+    fireEvent.click(screen.getByRole("radio", { name: "List view" }));
 
+    expect(screen.getByRole("radio", { name: "List view" })).toHaveAttribute("aria-checked", "true");
     expect(screen.getByText("report.pdf")).toBeInTheDocument();
   });
 
@@ -122,7 +123,7 @@ describe("AttachmentLibrary", () => {
     render(<AttachmentLibrary />);
     await screen.findByText("report.pdf");
 
-    fireEvent.change(screen.getByPlaceholderText("Search attachments..."), {
+    fireEvent.change(screen.getByRole("textbox", { name: "Search attachments" }), {
       target: { value: "report" },
     });
 
@@ -138,11 +139,42 @@ describe("AttachmentLibrary", () => {
     await screen.findByText("report.pdf");
 
     // Select "Images" type filter
-    const typeSelect = screen.getByDisplayValue("All types");
-    fireEvent.change(typeSelect, { target: { value: "images" } });
+    const typeSelect = screen.getByRole("combobox", { name: "Type" });
+    expect(typeSelect).toHaveTextContent("All types");
+    fireEvent.click(typeSelect);
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("option", { name: "Images" }));
+    await act(async () => {});
 
     expect(screen.queryByText("report.pdf")).not.toBeInTheDocument();
     expect(screen.getByText("photo.png")).toBeInTheDocument();
+  });
+
+  it("filters by sender", async () => {
+    vi.mocked(getAttachmentsForAccount).mockResolvedValue(mockAttachments);
+    vi.mocked(getAttachmentSenders).mockResolvedValue(mockSenders);
+
+    render(<AttachmentLibrary />);
+    await screen.findByText("report.pdf");
+
+    fireEvent.click(screen.getByRole("combobox", { name: "Sender" }));
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("option", { name: "Bob (1)" }));
+    await act(async () => {});
+
+    expect(screen.queryByText("report.pdf")).not.toBeInTheDocument();
+    expect(screen.getByText("photo.png")).toBeInTheDocument();
+  });
+
+  it("names each item action", async () => {
+    vi.mocked(getAttachmentsForAccount).mockResolvedValue(mockAttachments);
+    vi.mocked(getAttachmentSenders).mockResolvedValue(mockSenders);
+
+    render(<AttachmentLibrary />);
+    await screen.findByText("report.pdf");
+
+    expect(screen.getAllByRole("button", { name: "Download" })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "Jump to email" })).toHaveLength(2);
   });
 
   it("shows correct count", async () => {

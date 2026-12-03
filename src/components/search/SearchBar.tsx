@@ -4,6 +4,8 @@ import { useAccountStore } from "@/stores/accountStore";
 import { useThreadStore } from "@/stores/threadStore";
 import { useSmartFolderStore } from "@/stores/smartFolderStore";
 import { InputDialog } from "@/components/ui/InputDialog";
+import { TextField } from "@/components/ui/TextField";
+import { IconButton } from "@/components/ui/IconButton";
 import { Search, X, FolderPlus } from "lucide-react";
 
 export function SearchBar() {
@@ -62,34 +64,29 @@ export function SearchBar() {
     <div className="relative">
       <Search
         size={14}
-        className="absolute left-2.5 top-1/2 -translate-y-1/2 text-text-tertiary pointer-events-none"
+        className="absolute left-2.5 top-1/2 -translate-y-1/2 z-10 text-text-tertiary pointer-events-none"
       />
-      <input
+      <TextField
         ref={inputRef}
         type="text"
+        aria-label="Search mail"
         value={searchQuery}
         onChange={(e) => handleChange(e.target.value)}
         onKeyDown={handleKeyDown}
         placeholder="Search... (from: to: has:attachment)"
-        className="w-full bg-bg-tertiary text-text-primary text-sm pl-8 pr-14 py-1.5 rounded-md border border-border-primary focus:border-accent focus:outline-none placeholder:text-text-tertiary"
+        inputClassName="pl-8 pr-16"
       />
       {searchQuery && (
-        <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
+        <div className="absolute right-1 top-1/2 -translate-y-1/2 flex items-center gap-0.5">
           {searchQuery.trim().length >= 2 && (
-            <button
+            <IconButton
+              label="Save as Smart Folder"
+              icon={<FolderPlus />}
+              size="xs"
               onClick={handleSaveAsSmartFolder}
-              className="text-text-tertiary hover:text-accent transition-colors"
-              title="Save as Smart Folder"
-            >
-              <FolderPlus size={14} />
-            </button>
+            />
           )}
-          <button
-            onClick={handleClear}
-            className="text-text-tertiary hover:text-text-primary transition-colors"
-          >
-            <X size={14} />
-          </button>
+          <IconButton label="Clear search" icon={<X />} size="xs" onClick={handleClear} />
         </div>
       )}
       <InputDialog

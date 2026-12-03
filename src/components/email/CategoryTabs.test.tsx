@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, beforeAll } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, act } from "@testing-library/react";
 import { CategoryTabs } from "./CategoryTabs";
 
 vi.mock("@/services/db/threadCategories", () => ({
@@ -47,11 +47,22 @@ describe("CategoryTabs", () => {
       />,
     );
 
-    const updatesBtn = screen.getByText("Updates").closest("button");
-    expect(updatesBtn?.className).toContain("text-accent");
+    expect(screen.getByRole("tab", { name: "Updates" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Primary" })).toHaveAttribute("aria-selected", "false");
+  });
 
-    const primaryBtn = screen.getByText("Primary").closest("button");
-    expect(primaryBtn?.className).toContain("text-text-tertiary");
+  it("names the tab list", () => {
+    render(<CategoryTabs activeCategory="Primary" onCategoryChange={onCategoryChange} />);
+    expect(screen.getByRole("tablist", { name: "Categories" })).toBeInTheDocument();
+  });
+
+  it("selects the next category with ArrowRight", async () => {
+    render(<CategoryTabs activeCategory="Primary" onCategoryChange={onCategoryChange} />);
+    const primary = screen.getByRole("tab", { name: "Primary" });
+    act(() => primary.focus());
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
+    await act(async () => {});
+    expect(onCategoryChange).toHaveBeenCalledWith("Updates");
   });
 
   it("calls onCategoryChange when a tab is clicked", () => {
@@ -62,8 +73,9 @@ describe("CategoryTabs", () => {
       />,
     );
 
-    fireEvent.click(screen.getByText("Social"));
+    fireEvent.click(screen.getByRole("tab", { name: "Social" }));
     expect(onCategoryChange).toHaveBeenCalledWith("Social");
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
   });
 
   it("shows unread count badges when provided", () => {

@@ -1,5 +1,6 @@
 import { ShieldAlert, ExternalLink } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
+import { Button } from "@/components/ui/Button";
 import type { LinkAnalysis } from "@/utils/phishingDetector";
 
 interface LinkConfirmDialogProps {
@@ -14,11 +15,13 @@ export function LinkConfirmDialog({ linkAnalysis, onCancel, onConfirm }: LinkCon
   const headerBg = isHigh ? "bg-danger/10" : "bg-warning/10";
   const headerText = isHigh ? "text-danger" : "text-warning";
 
+  const heading = isHigh ? "High Risk Link" : "Suspicious Link";
+
   const customHeader = (
     <div className={`px-4 py-3 ${headerBg} flex items-center gap-2.5 rounded-t-lg`}>
       <ShieldAlert size={18} className={headerText} />
       <h2 className={`text-sm font-semibold ${headerText}`}>
-        {isHigh ? "High Risk Link" : "Suspicious Link"}
+        {heading}
       </h2>
     </div>
   );
@@ -27,7 +30,7 @@ export function LinkConfirmDialog({ linkAnalysis, onCancel, onConfirm }: LinkCon
     <Modal
       isOpen={true}
       onClose={onCancel}
-      title=""
+      title={heading}
       width="w-full max-w-md mx-4"
       zIndex="z-[200]"
       panelClassName={`${borderColor} rounded-xl shadow-xl overflow-hidden`}
@@ -95,18 +98,12 @@ export function LinkConfirmDialog({ linkAnalysis, onCancel, onConfirm }: LinkCon
 
       {/* Actions */}
       <div className="px-4 py-3 border-t border-border-primary flex items-center justify-end gap-2">
-        <button
-          onClick={onCancel}
-          className="px-3 py-1.5 text-xs font-medium bg-accent text-white rounded-md hover:bg-accent-hover transition-colors"
-        >
+        <Button variant="primary" onClick={onCancel} data-autofocus>
           Go Back
-        </button>
-        <button
-          onClick={onConfirm}
-          className="px-3 py-1.5 text-xs text-text-secondary bg-bg-tertiary border border-border-primary rounded-md hover:bg-bg-hover transition-colors"
-        >
+        </Button>
+        <Button variant="secondary" onClick={onConfirm}>
           Open Anyway
-        </button>
+        </Button>
       </div>
     </Modal>
   );

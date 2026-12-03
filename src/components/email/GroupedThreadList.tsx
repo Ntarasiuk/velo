@@ -1,6 +1,8 @@
 import { memo, useCallback, useMemo, useState } from "react";
 import { Archive, Trash2, MailOpen, MailX, ChevronRight } from "lucide-react";
 import { ThreadCard } from "./ThreadCard";
+import { Button } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
 import type { Thread } from "@/stores/threadStore";
 import { useAvatar } from "@/hooks/useAvatar";
 import { groupThreads, type GroupBy, type ThreadGroup } from "@/utils/threadGrouping";
@@ -123,26 +125,25 @@ const GroupHeader = memo(function GroupHeader({
   canTrash: boolean;
   status: string | undefined;
   onToggle: (key: string) => void;
-  onAction: (group: ThreadGroup, action: BulkAction | "unsubscribe") => void;
+  onAction: (group: ThreadGroup, action: BulkAction | "unsubscribe") => Promise<void>;
 }) {
   const avatarUrl = useAvatar(showAvatar ? group.email : null);
   const count = group.threads.length;
+  // Buttons mount only while hovered or focused: a sender grouping can have hundreds of headers.
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const showActions = hovered || focused;
 
   const actionButton = (action: BulkAction | "unsubscribe", label: string, Icon: typeof Archive, danger = false) => (
-    <button
-      type="button"
-      title={label}
-      aria-label={label}
+    <IconButton
+      label={label}
+      icon={<Icon />}
       onClick={(e) => {
         e.stopPropagation();
-        onAction(group, action);
+        return onAction(group, action);
       }}
-      className={`p-1.5 rounded text-text-secondary hover:bg-bg-tertiary ${
-        danger ? "hover:text-danger" : "hover:text-text-primary"
-      }`}
-    >
-      <Icon size={14} />
-    </button>
+      className={`text-text-secondary! hover:bg-bg-tertiary! ${danger ? "hover:text-danger!" : ""}`}
+    />
   );
 
   return (
@@ -152,12 +153,19 @@ const GroupHeader = memo(function GroupHeader({
       aria-expanded={isExpanded}
       onClick={() => onToggle(group.key)}
       onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return;
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
           onToggle(group.key);
         }
       }}
-      className="group/header w-full flex items-center gap-3 px-4 py-2.5 border-b border-border-secondary hover:bg-bg-hover cursor-pointer select-none"
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false);
+      }}
+      className="w-full flex items-center gap-3 px-4 py-2.5 border-b border-border-secondary hover:bg-bg-hover cursor-pointer select-none"
     >
       <ChevronRight
         size={14}
@@ -180,12 +188,14 @@ const GroupHeader = memo(function GroupHeader({
           <div className="text-xs text-text-tertiary truncate">{status ?? group.subtitle}</div>
         )}
       </div>
-      <div className="hidden group-hover/header:flex group-focus-within/header:flex items-center shrink-0">
-        {group.unreadCount > 0 && actionButton("markRead", `Mark ${group.unreadCount} as read`, MailOpen)}
-        {canUnsubscribe && actionButton("unsubscribe", "Unsubscribe from this sender", MailX)}
-        {actionButton("archive", `Archive all ${count}`, Archive)}
-        {canTrash && actionButton("trash", `Move all ${count} to trash`, Trash2, true)}
-      </div>
+      {showActions && (
+        <div className="flex items-center shrink-0">
+          {group.unreadCount > 0 && actionButton("markRead", `Mark ${group.unreadCount} as read`, MailOpen)}
+          {canUnsubscribe && actionButton("unsubscribe", "Unsubscribe from this sender", MailX)}
+          {actionButton("archive", `Archive all ${count}`, Archive)}
+          {canTrash && actionButton("trash", `Move all ${count} to trash`, Trash2, true)}
+        </div>
+      )}
       <span className="text-xs text-text-tertiary shrink-0 bg-bg-tertiary rounded-full px-2 py-0.5 tabular-nums">
         {group.unreadCount > 0 ? `${group.unreadCount} / ${count}` : count}
       </span>
@@ -224,13 +234,13 @@ function GroupThreads({
         </div>
       ))}
       {threads.length > limit && (
-        <button
-          type="button"
+        <Button
+          variant="ghost"
           onClick={() => setLimit((n) => n + GROUP_PAGE)}
-          className="w-full px-4 py-2 text-xs text-accent hover:bg-bg-hover text-left border-b border-border-secondary"
+          className="w-full h-auto! justify-start! rounded-none! px-4! py-2! font-normal! text-accent! hover:text-accent! border-b border-border-secondary"
         >
           Show {Math.min(GROUP_PAGE, threads.length - limit)} more
-        </button>
+        </Button>
       )}
     </div>
   );

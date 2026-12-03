@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { memo, useState, useEffect, useCallback, useMemo } from "react";
 import { useAccountStore } from "@/stores/accountStore";
 import {
   getSubscriptions,
@@ -8,6 +8,9 @@ import {
 } from "@/services/unsubscribe/unsubscribeManager";
 import { MailMinus, Search, Loader2 } from "lucide-react";
 import { formatRelativeDate } from "@/utils/date";
+import { Button } from "@/components/ui/Button";
+import { Checkbox } from "@/components/ui/Checkbox";
+import { TextField } from "@/components/ui/TextField";
 
 export function SubscriptionManager() {
   const activeAccountId = useAccountStore((s) => s.activeAccountId);
@@ -68,14 +71,14 @@ export function SubscriptionManager() {
     setSelectedIds(new Set());
   }, [selectedIds, subscriptions, handleUnsubscribe]);
 
-  const toggleSelect = (addr: string) => {
+  const toggleSelect = useCallback((addr: string) => {
     setSelectedIds((prev) => {
       const next = new Set(prev);
       if (next.has(addr)) next.delete(addr);
       else next.add(addr);
       return next;
     });
-  };
+  }, []);
 
   const filtered = useMemo(() => {
     if (!searchQuery) return subscriptions;
@@ -103,22 +106,23 @@ export function SubscriptionManager() {
     <div className="space-y-4">
       <div className="flex items-center gap-2">
         <div className="relative flex-1">
-          <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-text-tertiary" />
-          <input
+          <Search
+            className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-text-tertiary pointer-events-none z-10"
+            aria-hidden="true"
+          />
+          <TextField
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search senders..."
-            className="w-full pl-8 pr-3 py-1.5 bg-bg-tertiary border border-border-primary rounded-md text-xs text-text-primary outline-none focus:border-accent"
+            aria-label="Search senders"
+            inputClassName="pl-8"
           />
         </div>
         {selectedIds.size > 0 && (
-          <button
-            onClick={handleBulkUnsubscribe}
-            className="px-3 py-1.5 text-xs bg-danger text-white rounded-md hover:bg-danger/80 transition-colors shrink-0"
-          >
+          <Button variant="danger" onClick={handleBulkUnsubscribe}>
             Unsubscribe ({selectedIds.size})
-          </button>
+          </Button>
         )}
       </div>
 
@@ -127,68 +131,16 @@ export function SubscriptionManager() {
       </p>
 
       <div className="space-y-1 max-h-[500px] overflow-y-auto">
-        {filtered.map((sub) => {
-          const parsed = parseUnsubscribeHeaders(
-            sub.latest_unsubscribe_header,
-            sub.latest_unsubscribe_post,
-          );
-          const isUnsubscribed = sub.status === "unsubscribed";
-          const isLoading = unsubscribingIds.has(sub.from_address);
-          const isSelected = selectedIds.has(sub.from_address);
-
-          return (
-            <div
-              key={sub.from_address}
-              className={`flex items-center gap-3 py-2.5 px-3 rounded-lg transition-colors ${
-                isSelected ? "bg-accent/10" : "bg-bg-secondary hover:bg-bg-hover"
-              }`}
-            >
-              <input
-                type="checkbox"
-                checked={isSelected}
-                onChange={() => toggleSelect(sub.from_address)}
-                disabled={isUnsubscribed}
-                className="shrink-0 accent-accent"
-              />
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm text-text-primary truncate font-medium">
-                    {sub.from_name ?? sub.from_address}
-                  </span>
-                  {isUnsubscribed && (
-                    <span className="text-[0.625rem] px-1.5 rounded-full bg-success/15 text-success">
-                      Unsubscribed
-                    </span>
-                  )}
-                  {parsed.hasOneClick && !isUnsubscribed && (
-                    <span className="text-[0.625rem] px-1.5 rounded-full bg-accent/15 text-accent">
-                      One-click
-                    </span>
-                  )}
-                </div>
-                <div className="flex items-center gap-2 text-xs text-text-tertiary mt-0.5">
-                  <span className="truncate">{sub.from_address}</span>
-                  <span className="shrink-0">{sub.message_count} emails</span>
-                  <span className="shrink-0">{formatRelativeDate(sub.latest_date)}</span>
-                </div>
-              </div>
-              {!isUnsubscribed && (
-                <button
-                  onClick={() => handleUnsubscribe(sub)}
-                  disabled={isLoading}
-                  className="flex items-center gap-1 px-2.5 py-1 text-xs text-danger hover:text-danger/80 bg-bg-tertiary rounded-md border border-border-primary transition-colors disabled:opacity-50 shrink-0"
-                >
-                  {isLoading ? (
-                    <Loader2 size={12} className="animate-spin" />
-                  ) : (
-                    <MailMinus size={12} />
-                  )}
-                  {isLoading ? "..." : "Unsubscribe"}
-                </button>
-              )}
-            </div>
-          );
-        })}
+        {filtered.map((sub) => (
+          <SubscriptionRow
+            key={sub.from_address}
+            sub={sub}
+            isLoading={unsubscribingIds.has(sub.from_address)}
+            isSelected={selectedIds.has(sub.from_address)}
+            onToggleSelect={toggleSelect}
+            onUnsubscribe={handleUnsubscribe}
+          />
+        ))}
         {filtered.length === 0 && (
           <p className="text-sm text-text-tertiary py-4 text-center">
             {searchQuery ? "No matching senders found." : "No subscriptions detected yet. Subscriptions appear as emails are synced."}
@@ -198,3 +150,76 @@ export function SubscriptionManager() {
     </div>
   );
 }
+
+interface SubscriptionRowProps {
+  sub: SubscriptionEntry;
+  isLoading: boolean;
+  isSelected: boolean;
+  onToggleSelect: (addr: string) => void;
+  onUnsubscribe: (sub: SubscriptionEntry) => Promise<void>;
+}
+
+const SubscriptionRow = memo(function SubscriptionRow({
+  sub,
+  isLoading,
+  isSelected,
+  onToggleSelect,
+  onUnsubscribe,
+}: SubscriptionRowProps) {
+  const parsed = useMemo(
+    () => parseUnsubscribeHeaders(sub.latest_unsubscribe_header, sub.latest_unsubscribe_post),
+    [sub.latest_unsubscribe_header, sub.latest_unsubscribe_post],
+  );
+  const isUnsubscribed = sub.status === "unsubscribed";
+  const handleToggle = useCallback(() => onToggleSelect(sub.from_address), [onToggleSelect, sub.from_address]);
+  const handleUnsubscribe = useCallback(() => onUnsubscribe(sub), [onUnsubscribe, sub]);
+
+  return (
+    <div
+      className={`flex items-center gap-3 py-2.5 px-3 rounded-lg transition-colors ${
+        isSelected ? "bg-accent/10" : "bg-bg-secondary hover:bg-bg-hover"
+      }`}
+    >
+      <Checkbox
+        checked={isSelected}
+        onCheckedChange={handleToggle}
+        disabled={isUnsubscribed}
+        aria-label={`Select ${sub.from_name ?? sub.from_address}`}
+        className="shrink-0"
+      />
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-text-primary truncate font-medium">
+            {sub.from_name ?? sub.from_address}
+          </span>
+          {isUnsubscribed && (
+            <span className="text-[0.625rem] px-1.5 rounded-full bg-success/15 text-success">
+              Unsubscribed
+            </span>
+          )}
+          {parsed.hasOneClick && !isUnsubscribed && (
+            <span className="text-[0.625rem] px-1.5 rounded-full bg-accent/15 text-accent">
+              One-click
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-2 text-xs text-text-tertiary mt-0.5">
+          <span className="truncate">{sub.from_address}</span>
+          <span className="shrink-0">{sub.message_count} emails</span>
+          <span className="shrink-0">{formatRelativeDate(sub.latest_date)}</span>
+        </div>
+      </div>
+      {!isUnsubscribed && (
+        <Button
+          variant="secondary"
+          size="xs"
+          onClick={handleUnsubscribe}
+          disabled={isLoading}
+          icon={isLoading ? <Loader2 className="size-3 animate-spin" /> : <MailMinus className="size-3" />}
+        >
+          {isLoading ? "..." : "Unsubscribe"}
+        </Button>
+      )}
+    </div>
+  );
+});

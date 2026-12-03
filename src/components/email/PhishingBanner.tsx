@@ -1,5 +1,6 @@
 import { ShieldAlert } from "lucide-react";
 import type { MessageScanResult } from "@/utils/phishingDetector";
+import { Button } from "@/components/ui/Button";
 
 interface PhishingBannerProps {
   scanResult: MessageScanResult;
@@ -15,8 +16,8 @@ export function PhishingBanner({ scanResult, onTrustSender }: PhishingBannerProp
   const textClass = isHigh ? "text-danger" : "text-warning";
   const iconClass = isHigh ? "text-danger" : "text-warning";
   const buttonClass = isHigh
-    ? "text-danger hover:text-danger/80 border-danger/30 hover:bg-danger/5"
-    : "text-warning hover:text-warning/80 border-warning/30 hover:bg-warning/5";
+    ? "text-danger! hover:text-danger/80! border-danger/30 hover:bg-danger/5!"
+    : "text-warning! hover:text-warning/80! border-warning/30 hover:bg-warning/5!";
 
   return (
     <div className={`mx-4 my-2 px-3 py-2.5 rounded-lg border ${bgClass} flex items-center gap-3`}>
@@ -32,12 +33,9 @@ export function PhishingBanner({ scanResult, onTrustSender }: PhishingBannerProp
           {" "}in this message. Be cautious before clicking any links.
         </p>
       </div>
-      <button
-        onClick={onTrustSender}
-        className={`shrink-0 text-xs px-2.5 py-1 rounded-md border transition-colors ${buttonClass}`}
-      >
+      <Button size="xs" onClick={onTrustSender} className={`border px-2.5! ${buttonClass}`}>
         Trust this sender
-      </button>
+      </Button>
     </div>
   );
 }

@@ -7,6 +7,8 @@ import {
   removeGoogleConnection,
   type GoogleConnection,
 } from "@/services/google/connections";
+import { Button } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
 
 /**
  * Extra Google OAuth clients and service-account keys. Each account picks one
@@ -64,16 +66,15 @@ export function GoogleConnectionsSection() {
                     : `OAuth client · ${c.clientId}`}
                 </div>
               </div>
-              <button
+              <IconButton
+                label="Remove connection"
+                size="xs"
+                icon={<Trash2 />}
                 onClick={async () => {
                   await removeGoogleConnection(c.id);
                   await reload();
                 }}
-                title="Remove connection"
-                className="text-text-tertiary hover:text-danger transition-colors"
-              >
-                <Trash2 size={14} />
-              </button>
+              />
             </li>
           ))}
         </ul>
@@ -87,13 +88,9 @@ export function GoogleConnectionsSection() {
         className="hidden"
         onChange={(e) => void handleFiles(e.target.files)}
       />
-      <button
-        onClick={() => fileInput.current?.click()}
-        className="inline-flex items-center gap-2 px-3 py-1.5 text-sm rounded-md bg-bg-tertiary text-text-primary border border-border-primary hover:bg-bg-hover transition-colors"
-      >
-        <Upload size={14} />
+      <Button variant="secondary" icon={<Upload />} onClick={() => fileInput.current?.click()}>
         Import JSON
-      </button>
+      </Button>
     </div>
   );
 }

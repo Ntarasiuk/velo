@@ -9,6 +9,7 @@ import type { DbAttachment } from "@/services/db/attachments";
 import { MailMinus } from "lucide-react";
 import { AuthBadge } from "./AuthBadge";
 import { AuthWarningBanner } from "./AuthWarningBanner";
+import { Button } from "@/components/ui/Button";
 
 interface MessageItemProps {
   message: DbMessage;
@@ -224,23 +225,25 @@ function UnsubscribeLink({
   };
 
   return (
-    <button
+    <Button
+      variant="ghost"
+      size="xs"
       onClick={handleClick}
       disabled={status === "loading" || status === "done"}
-      className={`flex items-center gap-1 text-xs mb-2 transition-colors ${
+      icon={<MailMinus className="size-3" />}
+      className={`-ml-2 mb-2 gap-1! font-normal! hover:bg-transparent! ${
         status === "done"
-          ? "text-success"
+          ? "text-success!"
           : status === "failed"
-            ? "text-danger"
-            : "text-text-tertiary hover:text-text-secondary"
+            ? "text-danger!"
+            : "hover:text-text-secondary!"
       }`}
     >
-      <MailMinus size={12} />
       {status === "loading" && "Unsubscribing..."}
       {status === "done" && "Unsubscribed"}
       {status === "failed" && "Unsubscribe failed — click to retry"}
       {status === "idle" && "Unsubscribe"}
-    </button>
+    </Button>
   );
 }
 

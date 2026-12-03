@@ -13,6 +13,11 @@ import {
   KeyRound,
 } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
+import { Button } from "@/components/ui/Button";
+import { TextField } from "@/components/ui/TextField";
+import { Select } from "@/components/ui/Select";
+import { Checkbox } from "@/components/ui/Checkbox";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { insertImapAccount, insertOAuthImapAccount } from "@/services/db/accounts";
 import { useAccountStore } from "@/stores/accountStore";
 import {
@@ -103,11 +108,36 @@ interface TestStatus {
   message?: string;
 }
 
-const inputClass =
-  "w-full px-3 py-2 bg-bg-secondary border border-border-primary rounded-lg text-sm text-text-primary outline-none focus:border-accent transition-colors";
 const labelClass = "block text-xs font-medium text-text-secondary mb-1";
-const selectClass =
-  "w-full px-3 py-2 bg-bg-secondary border border-border-primary rounded-lg text-sm text-text-primary outline-none focus:border-accent transition-colors appearance-none";
+
+const SECURITY_OPTIONS: { value: SecurityType; label: string }[] = [
+  { value: "ssl", label: "SSL/TLS" },
+  { value: "starttls", label: "STARTTLS" },
+  { value: "none", label: "None" },
+];
+
+const PASSWORD_OPTION = {
+  value: "password" as const,
+  label: (
+    <>
+      <KeyRound />
+      Password
+    </>
+  ),
+};
+
+const OAUTH_OPTION = {
+  value: "oauth2" as const,
+  label: (
+    <>
+      <ShieldCheck />
+      OAuth2
+    </>
+  ),
+};
+
+const AUTH_OPTIONS_ALL = [PASSWORD_OPTION, OAUTH_OPTION];
+const AUTH_OPTIONS_OAUTH_ONLY = [OAUTH_OPTION];
 
 /** Map UI security value ("ssl") to Rust config value ("tls") */
 function mapSecurity(security: string): string {
@@ -442,40 +472,19 @@ export function AddImapAccount({
 
     return (
       <div className="mb-4">
-        <label className={labelClass}>Authentication Method</label>
-        <div className="flex gap-2">
-          {detectedAuthMethods.includes("password") && (
-            <button
-              type="button"
-              onClick={() => updateForm("authMode", "password")}
-              className={`flex-1 flex items-center justify-center gap-2 px-3 py-2 text-sm rounded-lg border transition-colors ${
-                form.authMode === "password"
-                  ? "border-accent bg-accent/10 text-accent"
-                  : "border-border-primary bg-bg-secondary text-text-secondary hover:bg-bg-hover"
-              }`}
-            >
-              <KeyRound className="w-4 h-4" />
-              Password
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => {
-              updateForm("authMode", "oauth2");
-              if (detectedOAuthProviderId) {
-                updateForm("oauthProvider", detectedOAuthProviderId);
-              }
-            }}
-            className={`flex-1 flex items-center justify-center gap-2 px-3 py-2 text-sm rounded-lg border transition-colors ${
-              form.authMode === "oauth2"
-                ? "border-accent bg-accent/10 text-accent"
-                : "border-border-primary bg-bg-secondary text-text-secondary hover:bg-bg-hover"
-            }`}
-          >
-            <ShieldCheck className="w-4 h-4" />
-            OAuth2
-          </button>
-        </div>
+        <div className={labelClass} aria-hidden="true">Authentication Method</div>
+        <SegmentedControl<AuthMode>
+          aria-label="Authentication Method"
+          options={detectedAuthMethods.includes("password") ? AUTH_OPTIONS_ALL : AUTH_OPTIONS_OAUTH_ONLY}
+          value={form.authMode}
+          onValueChange={(mode) => {
+            updateForm("authMode", mode);
+            if (mode === "oauth2" && detectedOAuthProviderId) {
+              updateForm("oauthProvider", detectedOAuthProviderId);
+            }
+          }}
+          className="w-full"
+        />
       </div>
     );
   };
@@ -487,30 +496,24 @@ export function AddImapAccount({
     return (
       <div className="space-y-3">
         <div>
-          <label htmlFor="oauth-client-id" className={labelClass}>
-            Client ID
-          </label>
-          <input
+          <TextField
             id="oauth-client-id"
+            label="Client ID"
             type="text"
             value={form.oauthClientId}
             onChange={(e) => updateForm("oauthClientId", e.target.value)}
             placeholder={`${providerName} app Client ID`}
-            className={inputClass}
             disabled={hasOAuthTokens}
           />
         </div>
         <div>
-          <label htmlFor="oauth-client-secret" className={labelClass}>
-            Client Secret (optional)
-          </label>
-          <input
+          <TextField
             id="oauth-client-secret"
+            label="Client Secret (optional)"
             type="password"
             value={form.oauthClientSecret}
             onChange={(e) => updateForm("oauthClientSecret", e.target.value)}
             placeholder="Leave blank for public clients"
-            className={inputClass}
             disabled={hasOAuthTokens}
           />
         </div>
@@ -523,10 +526,14 @@ export function AddImapAccount({
             </div>
           </div>
         ) : (
-          <button
-            onClick={() => providerId && handleOAuthConnect(providerId)}
+          <Button
+            variant="primary"
+            size="md"
+            className="w-full"
+            onClick={() => {
+              if (providerId) void handleOAuthConnect(providerId);
+            }}
             disabled={oauthConnecting || !form.oauthClientId.trim()}
-            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-sm bg-accent text-white rounded-lg hover:bg-accent-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {oauthConnecting ? (
               <>
@@ -539,7 +546,7 @@ export function AddImapAccount({
                 Sign in with {providerName}
               </>
             )}
-          </button>
+          </Button>
         )}
 
         {oauthError && (
@@ -564,17 +571,14 @@ export function AddImapAccount({
   const renderBasicStep = () => (
     <div className="space-y-4">
       <div>
-        <label htmlFor="imap-email" className={labelClass}>
-          Email Address
-        </label>
-        <input
+        <TextField
           id="imap-email"
+          label="Email Address"
           type="email"
           value={form.email}
           onChange={(e) => updateForm("email", e.target.value)}
           onBlur={handleEmailBlur}
           placeholder="you@example.com"
-          className={inputClass}
           autoFocus
           disabled={isOAuth && hasOAuthTokens}
         />
@@ -587,45 +591,36 @@ export function AddImapAccount({
       ) : (
         <>
           <div>
-            <label htmlFor="imap-display-name" className={labelClass}>
-              Display Name (optional)
-            </label>
-            <input
+            <TextField
               id="imap-display-name"
+              label="Display Name (optional)"
               type="text"
               value={form.displayName}
               onChange={(e) => updateForm("displayName", e.target.value)}
               placeholder="Your Name"
-              className={inputClass}
             />
           </div>
           <div>
-            <label htmlFor="imap-username" className={labelClass}>
-              Username (optional)
-            </label>
-            <input
+            <TextField
               id="imap-username"
+              label="Username (optional)"
               type="text"
               value={form.imapUsername}
               onChange={(e) => updateForm("imapUsername", e.target.value)}
               placeholder="Leave blank to use your email address"
-              className={inputClass}
             />
             <p className="text-xs text-text-tertiary mt-1">
               Only needed if your login username differs from your email address.
             </p>
           </div>
           <div>
-            <label htmlFor="imap-password" className={labelClass}>
-              Password
-            </label>
-            <input
+            <TextField
               id="imap-password"
+              label="Password"
               type="password"
               value={form.password}
               onChange={(e) => updateForm("password", e.target.value)}
               placeholder="Enter your email password or app password"
-              className={inputClass}
             />
             <p className="text-xs text-text-tertiary mt-1">
               If your provider requires it, use an app-specific password.
@@ -636,16 +631,13 @@ export function AddImapAccount({
 
       {isOAuth && hasOAuthTokens && (
         <div>
-          <label htmlFor="imap-display-name" className={labelClass}>
-            Display Name (optional)
-          </label>
-          <input
+          <TextField
             id="imap-display-name"
+            label="Display Name (optional)"
             type="text"
             value={form.displayName}
             onChange={(e) => updateForm("displayName", e.target.value)}
             placeholder="Your Name"
-            className={inputClass}
           />
         </div>
       )}
@@ -660,68 +652,45 @@ export function AddImapAccount({
         </p>
       )}
       <div>
-        <label htmlFor="imap-host" className={labelClass}>
-          IMAP Server
-        </label>
-        <input
+        <TextField
           id="imap-host"
+          label="IMAP Server"
           type="text"
           value={form.imapHost}
           onChange={(e) => updateForm("imapHost", e.target.value)}
           placeholder="imap.example.com"
-          className={inputClass}
           autoFocus
         />
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div>
-          <label htmlFor="imap-port" className={labelClass}>
-            Port
-          </label>
-          <input
+          <TextField
             id="imap-port"
+            label="Port"
             type="number"
             value={form.imapPort}
             onChange={(e) =>
               updateForm("imapPort", parseInt(e.target.value, 10) || 0)
             }
-            className={inputClass}
           />
         </div>
         <div>
-          <label htmlFor="imap-security" className={labelClass}>
-            Security
-          </label>
-          <select
-            id="imap-security"
+          <Select<SecurityType>
+            label="Security"
+            options={SECURITY_OPTIONS}
             value={form.imapSecurity}
-            onChange={(e) =>
-              handleImapSecurityChange(e.target.value as SecurityType)
-            }
-            className={selectClass}
-          >
-            <option value="ssl">SSL/TLS</option>
-            <option value="starttls">STARTTLS</option>
-            <option value="none">None</option>
-          </select>
+            onValueChange={handleImapSecurityChange}
+            size="md"
+            className="w-full"
+          />
         </div>
       </div>
-      <div className="flex items-center gap-2">
-        <input
-          id="accept-invalid-certs"
-          type="checkbox"
-          checked={form.acceptInvalidCerts}
-          onChange={(e) => updateForm("acceptInvalidCerts", e.target.checked)}
-          className="rounded border-border-primary text-accent focus:ring-accent"
-        />
-        <label
-          htmlFor="accept-invalid-certs"
-          className="text-sm text-text-secondary"
-        >
-          Accept self-signed certificates
-        </label>
-      </div>
-      <p className="text-xs text-text-tertiary -mt-2 ml-6">
+      <Checkbox
+        label="Accept self-signed certificates"
+        checked={form.acceptInvalidCerts}
+        onCheckedChange={(checked) => updateForm("acceptInvalidCerts", checked)}
+      />
+      <p className="text-xs text-text-tertiary -mt-2 ml-5">
         Enable for local mail bridges like ProtonMail Bridge
       </p>
     </div>
@@ -735,81 +704,55 @@ export function AddImapAccount({
         </p>
       )}
       <div>
-        <label htmlFor="smtp-host" className={labelClass}>
-          SMTP Server
-        </label>
-        <input
+        <TextField
           id="smtp-host"
+          label="SMTP Server"
           type="text"
           value={form.smtpHost}
           onChange={(e) => updateForm("smtpHost", e.target.value)}
           placeholder="smtp.example.com"
-          className={inputClass}
           autoFocus
         />
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div>
-          <label htmlFor="smtp-port" className={labelClass}>
-            Port
-          </label>
-          <input
+          <TextField
             id="smtp-port"
+            label="Port"
             type="number"
             value={form.smtpPort}
             onChange={(e) =>
               updateForm("smtpPort", parseInt(e.target.value, 10) || 0)
             }
-            className={inputClass}
           />
         </div>
         <div>
-          <label htmlFor="smtp-security" className={labelClass}>
-            Security
-          </label>
-          <select
-            id="smtp-security"
+          <Select<SecurityType>
+            label="Security"
+            options={SECURITY_OPTIONS}
             value={form.smtpSecurity}
-            onChange={(e) =>
-              handleSmtpSecurityChange(e.target.value as SecurityType)
-            }
-            className={selectClass}
-          >
-            <option value="ssl">SSL/TLS</option>
-            <option value="starttls">STARTTLS</option>
-            <option value="none">None</option>
-          </select>
+            onValueChange={handleSmtpSecurityChange}
+            size="md"
+            className="w-full"
+          />
         </div>
       </div>
       {!isOAuth && (
         <>
-          <div className="flex items-center gap-2">
-            <input
-              id="smtp-same-password"
-              type="checkbox"
-              checked={form.samePassword}
-              onChange={(e) => updateForm("samePassword", e.target.checked)}
-              className="rounded border-border-primary text-accent focus:ring-accent"
-            />
-            <label
-              htmlFor="smtp-same-password"
-              className="text-sm text-text-secondary"
-            >
-              Use same password as IMAP
-            </label>
-          </div>
+          <Checkbox
+            label="Use same password as IMAP"
+            checked={form.samePassword}
+            onCheckedChange={(checked) => updateForm("samePassword", checked)}
+          />
           {!form.samePassword && (
             <div>
-              <label htmlFor="smtp-password" className={labelClass}>
-                SMTP Password
-              </label>
-              <input
+              <TextField
                 id="smtp-password"
+                label="SMTP Password"
                 type="password"
                 value={form.smtpPassword}
                 onChange={(e) => updateForm("smtpPassword", e.target.value)}
                 placeholder="SMTP password"
-                className={inputClass}
               />
             </div>
           )}
@@ -864,17 +807,21 @@ export function AddImapAccount({
         {renderTestResult("SMTP Connection", smtpTest)}
       </div>
 
-      <button
-        onClick={testBothConnections}
+      <Button
+        variant="secondary"
+        size="md"
+        className="w-full border border-border-primary"
+        onClick={() => {
+          void testBothConnections();
+        }}
         disabled={imapTest.state === "testing" || smtpTest.state === "testing"}
-        className="w-full px-4 py-2 text-sm bg-bg-secondary border border-border-primary rounded-lg text-text-primary hover:bg-bg-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
       >
         {imapTest.state === "testing" || smtpTest.state === "testing"
           ? "Testing..."
           : imapTest.state === "idle" && smtpTest.state === "idle"
             ? "Test Connection"
             : "Re-test Connection"}
-      </button>
+      </Button>
 
       {saveError && (
         <div className="bg-danger/10 border border-danger/20 rounded-lg p-3 text-sm text-danger">
@@ -909,39 +856,30 @@ export function AddImapAccount({
         {renderStepContent()}
 
         <div className="flex items-center justify-between mt-6">
-          <button
-            onClick={goPrev}
-            className="flex items-center gap-1 px-3 py-2 text-sm text-text-secondary hover:text-text-primary transition-colors"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
+          <Button variant="secondary" icon={<ArrowLeft className="size-3.5" />} onClick={goPrev}>
             Back
-          </button>
+          </Button>
 
           <div className="flex gap-2">
-            <button
-              onClick={onClose}
-              className="px-4 py-2 text-sm text-text-secondary hover:text-text-primary transition-colors"
-            >
+            <Button variant="secondary" onClick={onClose}>
               Cancel
-            </button>
+            </Button>
 
             {currentStep === "test" ? (
-              <button
-                onClick={handleSave}
+              <Button
+                variant="primary"
+                onClick={() => {
+                  void handleSave();
+                }}
                 disabled={!bothTestsPassed || saving}
-                className="px-4 py-2 text-sm bg-accent text-white rounded-lg hover:bg-accent-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {saving ? "Adding..." : "Add Account"}
-              </button>
+              </Button>
             ) : (
-              <button
-                onClick={goNext}
-                disabled={!canGoNext()}
-                className="flex items-center gap-1 px-4 py-2 text-sm bg-accent text-white rounded-lg hover:bg-accent-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              >
+              <Button variant="primary" onClick={goNext} disabled={!canGoNext()}>
                 Next
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
+                <ArrowRight className="size-3.5" aria-hidden="true" />
+              </Button>
             )}
           </div>
         </div>

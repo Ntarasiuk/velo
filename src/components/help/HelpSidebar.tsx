@@ -14,6 +14,7 @@ export function HelpSidebar({ activeTopic }: HelpSidebarProps) {
         return (
           <button
             key={category.id}
+            aria-current={isActive ? "page" : undefined}
             onClick={() => navigateToHelp(category.id)}
             className={`flex items-start gap-2.5 w-full px-4 py-2 text-[0.8125rem] text-left transition-colors ${
               isActive

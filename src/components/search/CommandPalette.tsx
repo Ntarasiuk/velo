@@ -1,5 +1,14 @@
-import { useState, useRef, useCallback, useEffect, useMemo } from "react";
-import { CSSTransition } from "react-transition-group";
+import { useState, useCallback, useEffect, useMemo } from "react";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandGroupLabel,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@ui-sdk/react/command";
+import { Modal } from "@/components/ui/Modal";
 import { useUIStore } from "@/stores/uiStore";
 import { useComposerStore } from "@/stores/composerStore";
 import { useThreadStore } from "@/stores/threadStore";
@@ -9,7 +18,7 @@ import { getTemplatesForAccount, type DbTemplate } from "@/services/db/templates
 import { useActiveLabel } from "@/hooks/useRouteNavigation";
 import { navigateToLabel, navigateBack, getSelectedThreadId } from "@/router/navigate";
 
-interface Command {
+interface PaletteCommand {
   id: string;
   label: string;
   shortcut?: string;
@@ -23,10 +32,6 @@ interface CommandPaletteProps {
 }
 
 export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
-  const [query, setQuery] = useState("");
-  const [selectedIdx, setSelectedIdx] = useState(0);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const overlayRef = useRef<HTMLDivElement>(null);
   const toggleSidebar = useUIStore((s) => s.toggleSidebar);
   const setTheme = useUIStore((s) => s.setTheme);
   const openComposer = useComposerStore((s) => s.openComposer);
@@ -39,7 +44,7 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
     getTemplatesForAccount(activeAccountId).then(setTemplates);
   }, [isOpen, activeAccountId]);
 
-  const commands: Command[] = useMemo(() => [
+  const commands: PaletteCommand[] = useMemo(() => [
     // Navigation
     { id: "go-inbox", label: "Go to Inbox", shortcut: "g i", category: "Navigation", action: () => { navigateToLabel("inbox"); onClose(); } },
     { id: "go-starred", label: "Go to Starred", shortcut: "g s", category: "Navigation", action: () => { navigateToLabel("starred"); onClose(); } },
@@ -111,100 +116,79 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
     })),
   ], [onClose, openComposer, activeLabel, toggleSidebar, setTheme, templates]);
 
-  const filtered = query
-    ? commands.filter(
-        (c) =>
-          c.label.toLowerCase().includes(query.toLowerCase()) ||
-          c.category.toLowerCase().includes(query.toLowerCase()),
-      )
-    : commands;
+  const commandById = useMemo(() => new Map(commands.map((c) => [c.id, c])), [commands]);
+  const categories = useMemo(() => [...new Set(commands.map((c) => c.category))], [commands]);
 
-  const handleKeyDown = useCallback(
+  const handleAction = useCallback(
+    (value: string) => {
+      commandById.get(value)?.action();
+    },
+    [commandById],
+  );
+
+  const handleInputKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
-      if (e.key === "ArrowDown") {
+      // Escape closes the palette outright, as before, instead of first clearing the search.
+      if (e.key === "Escape") {
         e.preventDefault();
-        setSelectedIdx((p) => Math.min(p + 1, filtered.length - 1));
-      } else if (e.key === "ArrowUp") {
-        e.preventDefault();
-        setSelectedIdx((p) => Math.max(p - 1, 0));
-      } else if (e.key === "Enter" && filtered[selectedIdx]) {
-        filtered[selectedIdx].action();
-      } else if (e.key === "Escape") {
         onClose();
       }
     },
-    [filtered, selectedIdx, onClose],
+    [onClose],
   );
-
-  // Build index map and group by category
-  const filteredIndexMap = useMemo(() => {
-    const map = new Map<string, number>();
-    filtered.forEach((cmd, idx) => map.set(cmd.id, idx));
-    return map;
-  }, [filtered]);
-  const categories = useMemo(() => [...new Set(filtered.map((c) => c.category))], [filtered]);
 
   return (
-    <CSSTransition nodeRef={overlayRef} in={isOpen} timeout={200} classNames="modal" unmountOnExit>
-    <div ref={overlayRef} className="fixed inset-0 z-[60] flex items-start justify-center pt-[15vh]">
-      <div className="absolute inset-0 bg-black/30 glass-backdrop" onClick={onClose} />
-      <div className="relative bg-bg-primary border border-border-primary rounded-lg glass-modal w-full max-w-lg overflow-hidden modal-panel">
-        {/* Input */}
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Command palette"
+      renderHeader={null}
+      width="w-full max-w-lg"
+      panelClassName="mt-[15vh] overflow-hidden"
+    >
+      <Command onAction={handleAction} filter={matchLabelOrCategory} className="w-full max-w-none border-0 rounded-none bg-transparent">
         <div className="px-4 py-3 border-b border-border-primary">
-          <input
-            ref={inputRef}
-            autoFocus
-            type="text"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setSelectedIdx(0);
-            }}
-            onKeyDown={handleKeyDown}
+          <CommandInput
+            aria-label="Search commands"
             placeholder="Type a command..."
-            className="w-full bg-transparent text-sm text-text-primary outline-none placeholder:text-text-tertiary"
+            onKeyDown={handleInputKeyDown}
+            className="h-auto p-0 border-0 bg-transparent text-sm text-text-primary outline-none placeholder:text-text-tertiary"
           />
         </div>
-
-        {/* Results */}
-        <div className="max-h-80 overflow-y-auto py-1">
-          {filtered.length === 0 ? (
-            <div className="px-4 py-6 text-center text-sm text-text-tertiary">
-              No commands found
-            </div>
-          ) : (
-            categories.map((cat) => (
-              <div key={cat}>
-                <div className="px-4 py-1 text-[0.625rem] font-semibold uppercase tracking-wider text-text-tertiary">
-                  {cat}
-                </div>
-                {filtered
-                  .filter((c) => c.category === cat)
-                  .map((cmd) => {
-                    const globalIdx = filteredIndexMap.get(cmd.id) ?? -1;
-                    return (
-                      <button
-                        key={cmd.id}
-                        onClick={cmd.action}
-                        className={`w-full text-left px-4 py-2 flex items-center justify-between hover:bg-bg-hover text-sm ${
-                          globalIdx === selectedIdx ? "bg-bg-hover" : ""
-                        }`}
-                      >
-                        <span className="text-text-primary">{cmd.label}</span>
-                        {cmd.shortcut && (
-                          <kbd className="text-[0.625rem] text-text-tertiary bg-bg-tertiary px-1.5 py-0.5 rounded">
-                            {cmd.shortcut}
-                          </kbd>
-                        )}
-                      </button>
-                    );
-                  })}
-              </div>
-            ))
-          )}
-        </div>
-      </div>
-    </div>
-    </CSSTransition>
+        <CommandEmpty className="px-4 py-6 text-center text-sm text-text-tertiary">No commands found</CommandEmpty>
+        <CommandList className="max-h-80 overflow-y-auto p-0 py-1">
+          {categories.map((cat) => (
+            <CommandGroup key={cat}>
+              <CommandGroupLabel className="px-4 py-1 text-[0.625rem] font-semibold uppercase tracking-wider text-text-tertiary">
+                {cat}
+              </CommandGroupLabel>
+              {commands
+                .filter((c) => c.category === cat)
+                .map((cmd) => (
+                  <CommandItem
+                    key={cmd.id}
+                    value={cmd.id}
+                    label={cmd.label}
+                    keywords={[cmd.category]}
+                    className="rounded-none px-4 py-2 justify-between text-sm"
+                  >
+                    <span className="text-text-primary">{cmd.label}</span>
+                    {cmd.shortcut && (
+                      <kbd className="text-[0.625rem] text-text-tertiary bg-bg-tertiary px-1.5 py-0.5 rounded">
+                        {cmd.shortcut}
+                      </kbd>
+                    )}
+                  </CommandItem>
+                ))}
+            </CommandGroup>
+          ))}
+        </CommandList>
+      </Command>
+    </Modal>
   );
+}
+
+function matchLabelOrCategory(item: { label: string; keywords?: string[] }, query: string): boolean {
+  const q = query.toLowerCase();
+  return item.label.toLowerCase().includes(q) || !!item.keywords?.some((k) => k.toLowerCase().includes(q));
 }

@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { describe, it, expect, vi, beforeAll, beforeEach } from "vitest";
+import { render, screen, fireEvent, act } from "@testing-library/react";
 import { MoveToFolderDialog } from "./MoveToFolderDialog";
 
 // Mock dependencies
@@ -44,18 +44,6 @@ vi.mock("@/services/emailActions", () => ({
   moveThread: vi.fn(() => Promise.resolve({ success: true })),
 }));
 
-// CSSTransition mock: render children immediately when `in` is true
-vi.mock("react-transition-group", () => ({
-  CSSTransition: ({ in: inProp, children, unmountOnExit, onEntered }: { in: boolean; children: React.ReactNode; unmountOnExit?: boolean; onEntered?: () => void }) => {
-    if (!inProp && unmountOnExit) return null;
-    // Trigger onEntered immediately for testing
-    if (inProp && onEntered) {
-      setTimeout(onEntered, 0);
-    }
-    return <>{children}</>;
-  },
-}));
-
 import { archiveThread, trashThread, spamThread, addThreadLabel, removeThreadLabel } from "@/services/emailActions";
 
 const defaultProps = {
@@ -63,6 +51,12 @@ const defaultProps = {
   threadIds: ["thread-1"],
   onClose: vi.fn(),
 };
+
+beforeAll(() => {
+  // jsdom has no CSS.supports, which the dialog's scroll lock calls.
+  if (typeof CSS === "undefined") vi.stubGlobal("CSS", { supports: () => false });
+  else if (typeof CSS.supports !== "function") Object.assign(CSS, { supports: () => false });
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -87,22 +81,26 @@ describe("MoveToFolderDialog", () => {
     expect(screen.queryByText("Inbox")).not.toBeInTheDocument();
   });
 
-  it("filters destinations by search query", () => {
+  it("filters destinations by search query", async () => {
     render(<MoveToFolderDialog {...defaultProps} />);
+    await act(async () => {});
 
     const input = screen.getByPlaceholderText("Move to...");
     fireEvent.change(input, { target: { value: "work" } });
+    await act(async () => {});
 
-    expect(screen.getByText("Work")).toBeInTheDocument();
-    expect(screen.queryByText("Personal")).not.toBeInTheDocument();
-    expect(screen.queryByText("Inbox")).not.toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /Work/ })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /Personal/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /Inbox/ })).not.toBeInTheDocument();
   });
 
-  it("shows empty state when no matches", () => {
+  it("shows empty state when no matches", async () => {
     render(<MoveToFolderDialog {...defaultProps} />);
+    await act(async () => {});
 
     const input = screen.getByPlaceholderText("Move to...");
     fireEvent.change(input, { target: { value: "nonexistent" } });
+    await act(async () => {});
 
     expect(screen.getByText("No matching folders or labels")).toBeInTheDocument();
   });
@@ -165,14 +163,15 @@ describe("MoveToFolderDialog", () => {
     expect(defaultProps.onClose).toHaveBeenCalled();
   });
 
-  it("navigates with arrow keys and selects with Enter", () => {
+  it("navigates with arrow keys and selects with Enter", async () => {
     render(<MoveToFolderDialog {...defaultProps} />);
-
-    const input = screen.getByPlaceholderText("Move to...");
+    await act(async () => {});
 
     // Arrow down to "Archive" (index 1)
-    fireEvent.keyDown(input, { key: "ArrowDown" });
-    fireEvent.keyDown(input, { key: "Enter" });
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    await act(async () => {});
+    fireEvent.keyDown(document.activeElement!, { key: "Enter" });
+    await act(async () => {});
 
     expect(defaultProps.onClose).toHaveBeenCalled();
     expect(archiveThread).toHaveBeenCalledWith("acc-1", "thread-1", []);
@@ -190,15 +189,26 @@ describe("MoveToFolderDialog", () => {
     expect(archiveThread).toHaveBeenCalledWith("acc-1", "thread-2", []);
   });
 
-  it("closes when clicking the backdrop", () => {
-    const { container } = render(<MoveToFolderDialog {...defaultProps} />);
+  it("closes when clicking the backdrop", async () => {
+    render(<MoveToFolderDialog {...defaultProps} />);
+    await act(async () => {});
 
-    // The overlay div is the backdrop
-    const overlay = container.querySelector(".fixed.inset-0");
-    if (overlay) {
-      fireEvent.click(overlay);
-      expect(defaultProps.onClose).toHaveBeenCalled();
-    }
+    const backdrop = document.querySelector('[data-slot="dialog-backdrop"]');
+    expect(backdrop).not.toBeNull();
+    fireEvent.pointerDown(backdrop!);
+    fireEvent.mouseDown(backdrop!);
+    fireEvent.pointerUp(backdrop!);
+    fireEvent.mouseUp(backdrop!);
+    fireEvent.click(backdrop!);
+    expect(defaultProps.onClose).toHaveBeenCalled();
+  });
+
+  it("names the dialog and focuses the search field", async () => {
+    render(<MoveToFolderDialog {...defaultProps} />);
+    await act(async () => {});
+
+    expect(screen.getByRole("dialog", { name: "Move to folder" })).toBeInTheDocument();
+    expect(document.activeElement).toBe(screen.getByPlaceholderText("Move to..."));
   });
 
   it("renders keyboard hint footer", () => {

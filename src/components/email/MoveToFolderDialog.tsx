@@ -1,5 +1,12 @@
-import { useState, useRef, useCallback, useMemo } from "react";
-import { CSSTransition } from "react-transition-group";
+import { useCallback, useMemo } from "react";
+import {
+  Command,
+  CommandEmpty,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@ui-sdk/react/command";
+import { Modal } from "@/components/ui/Modal";
 import { useLabelStore } from "@/stores/labelStore";
 import { useAccountStore } from "@/stores/accountStore";
 import { useThreadStore } from "@/stores/threadStore";
@@ -48,11 +55,6 @@ export function MoveToFolderDialog({
   threadIds,
   onClose,
 }: MoveToFolderDialogProps) {
-  const [query, setQuery] = useState("");
-  const [selectedIdx, setSelectedIdx] = useState(0);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const overlayRef = useRef<HTMLDivElement>(null);
-  const listRef = useRef<HTMLDivElement>(null);
   const labels = useLabelStore((s) => s.labels);
   const activeAccountId = useAccountStore((s) => s.activeAccountId);
   const accounts = useAccountStore((s) => s.accounts);
@@ -73,13 +75,6 @@ export function MoveToFolderDialog({
     }));
     return [...SYSTEM_DESTINATIONS, ...userLabels];
   }, [labels]);
-
-  // Filter destinations by search query
-  const filtered = useMemo(() => {
-    if (!query.trim()) return destinations;
-    const q = query.toLowerCase();
-    return destinations.filter((d) => d.label.toLowerCase().includes(q));
-  }, [destinations, query]);
 
   const handleSelect = useCallback(
     async (dest: Destination) => {
@@ -124,157 +119,95 @@ export function MoveToFolderDialog({
     [activeAccountId, threadIds, isImap, onClose],
   );
 
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      if (e.key === "ArrowDown") {
-        e.preventDefault();
-        setSelectedIdx((prev) => {
-          const next = Math.min(prev + 1, filtered.length - 1);
-          scrollToIndex(next);
-          return next;
-        });
-      } else if (e.key === "ArrowUp") {
-        e.preventDefault();
-        setSelectedIdx((prev) => {
-          const next = Math.max(prev - 1, 0);
-          scrollToIndex(next);
-          return next;
-        });
-      } else if (e.key === "Enter") {
-        e.preventDefault();
-        const dest = filtered[selectedIdx];
-        if (dest) {
-          handleSelect(dest);
-        }
-      } else if (e.key === "Escape") {
-        e.preventDefault();
-        onClose();
-      }
+  const handleAction = useCallback(
+    (value: string) => {
+      const dest = destinations.find((d) => d.id === value);
+      if (dest) handleSelect(dest);
     },
-    [filtered, selectedIdx, handleSelect, onClose],
+    [destinations, handleSelect],
   );
 
-  const scrollToIndex = (index: number) => {
-    const list = listRef.current;
-    if (!list) return;
-    const item = list.children[index] as HTMLElement | undefined;
-    item?.scrollIntoView?.({ block: "nearest" });
-  };
-
-  // Reset state when dialog opens/closes
-  const handleEntered = () => {
-    setQuery("");
-    setSelectedIdx(0);
-    inputRef.current?.focus();
-  };
-
   return (
-    <CSSTransition
-      in={isOpen}
-      timeout={150}
-      classNames="modal"
-      unmountOnExit
-      nodeRef={overlayRef}
-      onEntered={handleEntered}
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Move to folder"
+      width="w-full max-w-md"
+      panelClassName="overflow-hidden"
+      renderHeader={null}
     >
-      <div
-        ref={overlayRef}
-        className="fixed inset-0 z-50 flex items-start justify-center pt-[20vh]"
-        onClick={(e) => {
-          if (e.target === e.currentTarget) onClose();
-        }}
+      <Command
+        filter="contains"
+        autoHighlight
+        onAction={handleAction}
+        className="w-full max-w-none border-0 rounded-none bg-transparent text-text-primary"
       >
-        <div className="glass-backdrop absolute inset-0" />
-        <div
-          className="relative bg-bg-primary border border-border-primary rounded-lg glass-modal w-full max-w-md overflow-hidden"
-          onKeyDown={handleKeyDown}
-        >
-          {/* Search input */}
-          <div className="flex items-center gap-2 px-3 py-2.5 border-b border-border-secondary">
-            <Search size={16} className="text-text-tertiary shrink-0" />
-            <input
-              ref={inputRef}
-              type="text"
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                setSelectedIdx(0);
-              }}
-              placeholder="Move to..."
-              className="flex-1 bg-transparent text-sm text-text-primary placeholder:text-text-tertiary outline-none"
-              autoFocus
-            />
-          </div>
-
-          {/* Destination list */}
-          <div
-            ref={listRef}
-            className="max-h-64 overflow-y-auto py-1"
-            role="listbox"
-          >
-            {filtered.length === 0 && (
-              <div className="px-3 py-4 text-center text-xs text-text-tertiary">
-                No matching folders or labels
-              </div>
-            )}
-            {filtered.map((dest, idx) => {
-              const Icon = dest.type === "system" ? dest.icon : Folder;
-              const isSelected = idx === selectedIdx;
-              return (
-                <button
-                  key={dest.id}
-                  role="option"
-                  aria-selected={isSelected}
-                  className={`flex items-center gap-2.5 w-full px-3 py-1.5 text-sm text-left cursor-pointer transition-colors ${
-                    isSelected
-                      ? "bg-bg-selected text-text-primary"
-                      : "text-text-secondary hover:bg-bg-hover"
-                  }`}
-                  onClick={() => handleSelect(dest)}
-                  onMouseEnter={() => setSelectedIdx(idx)}
-                >
-                  <Icon
-                    size={15}
-                    className={
-                      dest.type === "system"
-                        ? "text-text-tertiary"
-                        : "text-accent"
-                    }
-                  />
-                  <span className="truncate">{dest.label}</span>
-                  {dest.type === "system" && (
-                    <span className="ml-auto text-[10px] text-text-tertiary uppercase tracking-wider">
-                      System
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Footer hint */}
-          <div className="flex items-center gap-3 px-3 py-1.5 border-t border-border-secondary text-[10px] text-text-tertiary">
-            <span>
-              <kbd className="px-1 py-0.5 rounded bg-bg-tertiary text-text-tertiary">
-                ↑↓
-              </kbd>{" "}
-              navigate
-            </span>
-            <span>
-              <kbd className="px-1 py-0.5 rounded bg-bg-tertiary text-text-tertiary">
-                ↵
-              </kbd>{" "}
-              select
-            </span>
-            <span>
-              <kbd className="px-1 py-0.5 rounded bg-bg-tertiary text-text-tertiary">
-                esc
-              </kbd>{" "}
-              close
-            </span>
-          </div>
+        {/* Search input */}
+        <div className="flex items-center gap-2 px-3 py-2.5 border-b border-border-secondary">
+          <Search className="size-4 text-text-tertiary shrink-0" aria-hidden="true" />
+          <CommandInput
+            aria-label="Move to folder or label"
+            placeholder="Move to..."
+            className="flex-1 h-auto bg-transparent text-sm text-text-primary placeholder:text-text-tertiary outline-none"
+          />
         </div>
+
+        <CommandEmpty className="px-3 py-4 text-center text-xs text-text-tertiary">
+          No matching folders or labels
+        </CommandEmpty>
+
+        {/* Destination list */}
+        <CommandList className="max-h-64 overflow-y-auto px-0 py-1">
+          {destinations.map((dest) => {
+            const Icon = dest.type === "system" ? dest.icon : Folder;
+            return (
+              <CommandItem
+                key={dest.id}
+                value={dest.id}
+                label={dest.label}
+                className="flex items-center gap-2.5 w-full px-3 py-1.5 text-sm text-left cursor-pointer rounded-none text-text-secondary transition-colors data-highlighted:bg-bg-selected data-highlighted:text-text-primary"
+              >
+                <Icon
+                  className={
+                    dest.type === "system"
+                      ? "size-[15px] shrink-0 text-text-tertiary"
+                      : "size-[15px] shrink-0 text-accent"
+                  }
+                  aria-hidden="true"
+                />
+                <span className="truncate">{dest.label}</span>
+                {dest.type === "system" && (
+                  <span className="ml-auto text-[10px] text-text-tertiary uppercase tracking-wider">
+                    System
+                  </span>
+                )}
+              </CommandItem>
+            );
+          })}
+        </CommandList>
+      </Command>
+
+      {/* Footer hint */}
+      <div className="flex items-center gap-3 px-3 py-1.5 border-t border-border-secondary text-[10px] text-text-tertiary">
+        <span>
+          <kbd className="px-1 py-0.5 rounded bg-bg-tertiary text-text-tertiary">
+            ↑↓
+          </kbd>{" "}
+          navigate
+        </span>
+        <span>
+          <kbd className="px-1 py-0.5 rounded bg-bg-tertiary text-text-tertiary">
+            ↵
+          </kbd>{" "}
+          select
+        </span>
+        <span>
+          <kbd className="px-1 py-0.5 rounded bg-bg-tertiary text-text-tertiary">
+            esc
+          </kbd>{" "}
+          close
+        </span>
       </div>
-    </CSSTransition>
+    </Modal>
   );
 }

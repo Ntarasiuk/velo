@@ -1,8 +1,12 @@
-import { useState, useCallback, useEffect, useRef } from "react";
+import { useState, useCallback, useEffect, useRef, type ReactNode } from "react";
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
 import { Reply, ReplyAll, Forward, Send, Maximize2, RotateCcw, X, Loader2 } from "lucide-react";
+import { Button as UiButton } from "@ui-sdk/react/button";
+import { Button } from "@/components/ui/Button";
+import { SegmentedControl, type SegmentedOption } from "@/components/ui/SegmentedControl";
+import { Tooltip } from "@/components/ui/Tooltip";
 import { useAccountStore } from "@/stores/accountStore";
 import { useComposerStore } from "@/stores/composerStore";
 import { useUIStore } from "@/stores/uiStore";
@@ -21,6 +25,45 @@ import type { DbMessage } from "@/services/db/messages";
 import type { Thread } from "@/stores/threadStore";
 
 type ReplyMode = "reply" | "replyAll" | "forward";
+
+const MODE_OPTIONS: SegmentedOption<ReplyMode>[] = [
+  { value: "reply", label: "Reply" },
+  { value: "replyAll", label: "Reply All" },
+  { value: "forward", label: "Forward" },
+];
+
+const NO_REPLY_REASON = "This sender does not accept replies";
+
+function ReplyModeButton({
+  label,
+  icon,
+  onClick,
+  disabledReason,
+}: {
+  label: string;
+  icon: ReactNode;
+  onClick: () => void;
+  disabledReason?: string;
+}) {
+  // Outlined and taller than the shared Button sizes, so ui-sdk's default button look is reset here.
+  const button = (
+    <UiButton
+      onClick={onClick}
+      disabled={disabledReason !== undefined}
+      focusableWhenDisabled
+      className="h-auto flex items-center gap-1.5 px-4 py-2 text-xs font-normal text-text-secondary border border-border-primary rounded-lg bg-transparent hover:bg-bg-hover hover:text-text-primary transition-colors data-disabled:opacity-40 data-disabled:cursor-not-allowed data-disabled:hover:bg-transparent data-disabled:hover:text-text-secondary"
+    >
+      {icon}
+      {label}
+    </UiButton>
+  );
+  if (!disabledReason) return button;
+  return (
+    <Tooltip content={disabledReason} type="description">
+      {button}
+    </Tooltip>
+  );
+}
 
 interface InlineReplyProps {
   thread: Thread;
@@ -310,31 +353,23 @@ export function InlineReply({ thread, messages, accountId, noReply, onSent }: In
   if (!mode) {
     return (
       <div ref={containerRef} className="mx-4 my-3 flex items-center gap-2">
-        <button
+        <ReplyModeButton
+          label="Reply"
+          icon={<Reply className="size-3.5" />}
           onClick={() => activateMode("reply")}
-          disabled={noReply}
-          title={noReply ? "This sender does not accept replies" : undefined}
-          className="flex items-center gap-1.5 px-4 py-2 text-xs text-text-secondary border border-border-primary rounded-lg hover:bg-bg-hover hover:text-text-primary transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-text-secondary"
-        >
-          <Reply size={14} />
-          Reply
-        </button>
-        <button
+          disabledReason={noReply ? NO_REPLY_REASON : undefined}
+        />
+        <ReplyModeButton
+          label="Reply All"
+          icon={<ReplyAll className="size-3.5" />}
           onClick={() => activateMode("replyAll")}
-          disabled={noReply}
-          title={noReply ? "This sender does not accept replies" : undefined}
-          className="flex items-center gap-1.5 px-4 py-2 text-xs text-text-secondary border border-border-primary rounded-lg hover:bg-bg-hover hover:text-text-primary transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-text-secondary"
-        >
-          <ReplyAll size={14} />
-          Reply All
-        </button>
-        <button
+          disabledReason={noReply ? NO_REPLY_REASON : undefined}
+        />
+        <ReplyModeButton
+          label="Forward"
+          icon={<Forward className="size-3.5" />}
           onClick={() => activateMode("forward")}
-          className="flex items-center gap-1.5 px-4 py-2 text-xs text-text-secondary border border-border-primary rounded-lg hover:bg-bg-hover hover:text-text-primary transition-colors"
-        >
-          <Forward size={14} />
-          Forward
-        </button>
+        />
       </div>
     );
   }
@@ -348,33 +383,21 @@ export function InlineReply({ thread, messages, accountId, noReply, onSent }: In
       {/* Header */}
       <div className="flex items-center justify-between px-3 py-2 bg-bg-secondary border-b border-border-secondary">
         <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1">
-            {(["reply", "replyAll", "forward"] as const).map((m) => (
-              <button
-                key={m}
-                onClick={() => setMode(m)}
-                className={`px-2 py-1 text-[0.6875rem] rounded transition-colors ${
-                  mode === m
-                    ? "bg-accent/10 text-accent font-medium"
-                    : "text-text-tertiary hover:text-text-primary"
-                }`}
-              >
-                {m === "reply" ? "Reply" : m === "replyAll" ? "Reply All" : "Forward"}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl
+            aria-label="Reply mode"
+            options={MODE_OPTIONS}
+            value={mode}
+            onValueChange={setMode}
+          />
           {to.length > 0 && (
             <span className="text-[0.6875rem] text-text-tertiary truncate max-w-[200px]">
               to {to.join(", ")}
             </span>
           )}
         </div>
-        <button
-          onClick={() => setMode(null)}
-          className="text-xs text-text-tertiary hover:text-text-primary transition-colors"
-        >
+        <Button variant="ghost" size="xs" onClick={() => setMode(null)}>
           Cancel
-        </button>
+        </Button>
       </div>
 
       {/* Editor */}
@@ -393,44 +416,40 @@ export function InlineReply({ thread, messages, accountId, noReply, onSent }: In
       {/* Footer */}
       <div className="flex items-center justify-between px-3 py-2 border-t border-border-secondary bg-bg-secondary">
         <div className="flex items-center gap-1">
-          <button
-            onClick={handleExpandToComposer}
-            title="Expand to full composer"
-            className="flex items-center gap-1.5 px-2 py-1 text-xs text-text-tertiary hover:text-text-primary transition-colors"
-          >
-            <Maximize2 size={12} />
-            Expand
-          </button>
+          <Tooltip content="Expand to full composer">
+            <Button variant="ghost" size="xs" onClick={handleExpandToComposer} icon={<Maximize2 className="size-3" />}>
+              Expand
+            </Button>
+          </Tooltip>
           {hasAutoDraft && mode !== "forward" && (
             <>
-              <button
-                onClick={handleRegenerateDraft}
-                disabled={autoDraftLoading}
-                title="Regenerate AI draft"
-                className="flex items-center gap-1 px-2 py-1 text-xs text-text-tertiary hover:text-accent transition-colors disabled:opacity-50"
-              >
-                <RotateCcw size={11} />
-                Regenerate
-              </button>
-              <button
-                onClick={handleClearDraft}
-                title="Clear AI draft"
-                className="flex items-center gap-1 px-2 py-1 text-xs text-text-tertiary hover:text-danger transition-colors"
-              >
-                <X size={11} />
-                Clear
-              </button>
+              <Tooltip content="Regenerate AI draft">
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  onClick={handleRegenerateDraft}
+                  disabled={autoDraftLoading}
+                  icon={<RotateCcw className="size-[11px]" />}
+                >
+                  Regenerate
+                </Button>
+              </Tooltip>
+              <Tooltip content="Clear AI draft">
+                <Button variant="ghost" size="xs" onClick={handleClearDraft} icon={<X className="size-[11px]" />}>
+                  Clear
+                </Button>
+              </Tooltip>
             </>
           )}
         </div>
-        <button
+        <Button
+          variant="primary"
           onClick={handleSend}
           disabled={sending || (to.length === 0 && mode !== "forward")}
-          className="flex items-center gap-1.5 px-4 py-1.5 text-xs font-medium text-white bg-accent hover:bg-accent-hover rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          icon={<Send className="size-3" />}
         >
-          <Send size={12} />
           {modeLabel}
-        </button>
+        </Button>
       </div>
     </div>
   );

@@ -9,6 +9,9 @@ import {
   type DbSmartFolder,
 } from "@/services/db/smartFolders";
 import { useSmartFolderStore } from "@/stores/smartFolderStore";
+import { Button } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
+import { TextField } from "@/components/ui/TextField";
 
 export function SmartFolderEditor() {
   const activeAccountId = useAccountStore((s) => s.activeAccountId);
@@ -104,21 +107,19 @@ export function SmartFolderEditor() {
             </div>
           </div>
           <div className="flex items-center gap-1">
-            <button
+            <IconButton
+              label="Edit"
+              size="xs"
+              icon={<Pencil className="size-3.5" />}
               onClick={() => handleEdit(folder)}
-              className="p-1 text-text-tertiary hover:text-text-primary"
-              title="Edit"
-            >
-              <Pencil size={13} />
-            </button>
+            />
             {folder.is_default !== 1 && (
-              <button
+              <IconButton
+                label="Delete"
+                size="xs"
+                icon={<Trash2 className="size-3.5" />}
                 onClick={() => handleDelete(folder.id)}
-                className="p-1 text-text-tertiary hover:text-danger"
-                title="Delete"
-              >
-                <Trash2 size={13} />
-              </button>
+              />
             )}
           </div>
         </div>
@@ -126,73 +127,56 @@ export function SmartFolderEditor() {
 
       {showForm ? (
         <div className="border border-border-primary rounded-md p-3 space-y-3">
-          <input
+          <TextField
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Folder name"
-            className="w-full px-3 py-1.5 bg-bg-tertiary border border-border-primary rounded text-sm text-text-primary outline-none focus:border-accent"
+            aria-label="Folder name"
           />
-          <input
+          <TextField
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search query (e.g. is:unread from:boss)"
-            className="w-full px-3 py-1.5 bg-bg-tertiary border border-border-primary rounded text-sm text-text-primary outline-none focus:border-accent"
+            aria-label="Search query"
           />
           <div className="flex gap-3">
             <div className="flex-1">
-              <label className="text-xs text-text-secondary block mb-1">
-                Icon name
-              </label>
-              <input
+              <TextField
+                label="Icon name"
                 type="text"
                 value={icon}
                 onChange={(e) => setIcon(e.target.value)}
                 placeholder="Search"
-                className="w-full px-3 py-1 bg-bg-tertiary border border-border-primary rounded text-xs text-text-primary outline-none focus:border-accent"
               />
               <p className="text-[0.625rem] text-text-tertiary mt-0.5">
                 Search, MailOpen, Paperclip, Star, FolderSearch, Inbox, Clock, Tag
               </p>
             </div>
-            <div className="flex-1">
-              <label className="text-xs text-text-secondary block mb-1">
-                Color (optional)
-              </label>
-              <input
-                type="text"
-                value={color}
-                onChange={(e) => setColor(e.target.value)}
-                placeholder="#6366f1"
-                className="w-full px-3 py-1 bg-bg-tertiary border border-border-primary rounded text-xs text-text-primary outline-none focus:border-accent"
-              />
-            </div>
+            <TextField
+              label="Color (optional)"
+              type="text"
+              value={color}
+              onChange={(e) => setColor(e.target.value)}
+              placeholder="#6366f1"
+              className="flex-1"
+            />
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              onClick={handleSave}
-              disabled={!name.trim() || !query.trim()}
-              className="px-3 py-1.5 text-xs font-medium text-white bg-accent hover:bg-accent-hover rounded-md transition-colors disabled:opacity-50"
-            >
+            <Button variant="primary" onClick={handleSave} disabled={!name.trim() || !query.trim()}>
               {editingId ? "Update" : "Save"}
-            </button>
-            <button
-              onClick={resetForm}
-              className="px-3 py-1.5 text-xs text-text-secondary hover:text-text-primary rounded-md transition-colors"
-            >
+            </Button>
+            <Button variant="secondary" onClick={resetForm}>
               Cancel
-            </button>
+            </Button>
           </div>
         </div>
       ) : (
-        <button
-          onClick={() => setShowForm(true)}
-          className="text-xs text-accent hover:text-accent-hover"
-        >
+        <Button variant="ghost" size="xs" onClick={() => setShowForm(true)} className="-ml-2">
           + Add smart folder
-        </button>
+        </Button>
       )}
     </div>
   );

@@ -1,13 +1,23 @@
-import { describe, it, expect, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import { render, screen, fireEvent, act } from "@testing-library/react";
 import { AccountSwitcher } from "./AccountSwitcher";
 import { useAccountStore } from "@/stores/accountStore";
+
+vi.mock("@/services/db/settings", () => ({
+  setSetting: vi.fn().mockResolvedValue(undefined),
+}));
+
+const TWO_ACCOUNTS = [
+  { id: "1", email: "john@example.com", displayName: "John Doe", avatarUrl: null, isActive: true },
+  { id: "2", email: "jane@example.com", displayName: "Jane Smith", avatarUrl: null, isActive: false },
+];
 
 describe("AccountSwitcher", () => {
   beforeEach(() => {
     useAccountStore.setState({
       accounts: [],
       activeAccountId: null,
+      unifiedInbox: false,
     });
   });
 
@@ -94,34 +104,56 @@ describe("AccountSwitcher", () => {
     expect(screen.getByText("john@example.com")).toBeInTheDocument();
   });
 
-  it("opens dropdown with account list on click", () => {
-    useAccountStore.setState({
-      accounts: [
-        {
-          id: "1",
-          email: "john@example.com",
-          displayName: "John Doe",
-          avatarUrl: null,
-          isActive: true,
-        },
-        {
-          id: "2",
-          email: "jane@example.com",
-          displayName: "Jane Smith",
-          avatarUrl: null,
-          isActive: false,
-        },
-      ],
-      activeAccountId: "1",
-    });
-
+  it("opens a menu with every account and Add account", async () => {
+    useAccountStore.setState({ accounts: TWO_ACCOUNTS, activeAccountId: "1" });
     render(<AccountSwitcher collapsed={false} onAddAccount={() => {}} />);
 
-    // Click the trigger to open dropdown
-    fireEvent.click(screen.getByText("John Doe"));
+    fireEvent.click(screen.getByRole("button", { name: /John Doe/ }));
+    await act(async () => {});
 
-    // Both accounts should appear in the dropdown
-    expect(screen.getByText("Jane Smith")).toBeInTheDocument();
-    expect(screen.getByText("Add account")).toBeInTheDocument();
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    expect(screen.getByRole("menuitemradio", { name: /Jane Smith/ })).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByRole("menuitemradio", { name: /John Doe/ })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("menuitemradio", { name: /All accounts/ })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Add account" })).toBeInTheDocument();
+  });
+
+  it("switches account and closes the menu", async () => {
+    useAccountStore.setState({ accounts: TWO_ACCOUNTS, activeAccountId: "1", unifiedInbox: true });
+    render(<AccountSwitcher collapsed={false} onAddAccount={() => {}} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /All accounts/ }));
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("menuitemradio", { name: /Jane Smith/ }));
+    await act(async () => {});
+
+    expect(useAccountStore.getState().activeAccountId).toBe("2");
+    expect(useAccountStore.getState().unifiedInbox).toBe(false);
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
+
+  it("switches to all accounts", async () => {
+    useAccountStore.setState({ accounts: TWO_ACCOUNTS, activeAccountId: "1" });
+    render(<AccountSwitcher collapsed={false} onAddAccount={() => {}} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /John Doe/ }));
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("menuitemradio", { name: /All accounts/ }));
+    await act(async () => {});
+
+    expect(useAccountStore.getState().unifiedInbox).toBe(true);
+  });
+
+  it("calls onAddAccount from the menu", async () => {
+    useAccountStore.setState({ accounts: TWO_ACCOUNTS, activeAccountId: "1" });
+    const onAddAccount = vi.fn();
+    render(<AccountSwitcher collapsed={false} onAddAccount={onAddAccount} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /John Doe/ }));
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("menuitem", { name: "Add account" }));
+    await act(async () => {});
+
+    expect(onAddAccount).toHaveBeenCalledOnce();
   });
 });

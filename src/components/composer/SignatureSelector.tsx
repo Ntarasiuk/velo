@@ -1,10 +1,13 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useComposerStore } from "@/stores/composerStore";
 import { useAccountStore } from "@/stores/accountStore";
 import {
   getSignaturesForAccount,
   type DbSignature,
 } from "@/services/db/signatures";
+import { Select } from "@/components/ui/Select";
+
+const NO_SIGNATURE = "__none__";
 
 export function SignatureSelector() {
   const activeAccountId = useAccountStore((s) => s.activeAccountId);
@@ -23,10 +26,18 @@ export function SignatureSelector() {
     return () => { cancelled = true; };
   }, [isOpen, activeAccountId]);
 
+  const options = useMemo(
+    () => [
+      { value: NO_SIGNATURE, label: "No signature" },
+      ...signatures.map((sig) => ({ value: sig.id, label: sig.name })),
+    ],
+    [signatures],
+  );
+
   if (signatures.length === 0) return null;
 
   const handleChange = (id: string) => {
-    if (id === "") {
+    if (id === NO_SIGNATURE) {
       setSignatureId(null);
       setSignatureHtml("");
       return;
@@ -39,17 +50,11 @@ export function SignatureSelector() {
   };
 
   return (
-    <select
-      value={signatureId ?? ""}
-      onChange={(e) => handleChange(e.target.value)}
-      className="text-[0.625rem] bg-bg-tertiary text-text-secondary border border-border-primary rounded px-1.5 py-0.5"
-    >
-      <option value="">No signature</option>
-      {signatures.map((sig) => (
-        <option key={sig.id} value={sig.id}>
-          {sig.name}
-        </option>
-      ))}
-    </select>
+    <Select
+      aria-label="Signature"
+      options={options}
+      value={signatureId ?? NO_SIGNATURE}
+      onValueChange={handleChange}
+    />
   );
 }

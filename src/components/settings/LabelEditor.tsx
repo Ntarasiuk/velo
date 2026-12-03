@@ -3,6 +3,11 @@ import { Trash2, Pencil, ChevronUp, ChevronDown, X } from "lucide-react";
 import { useAccountStore } from "@/stores/accountStore";
 import { useLabelStore, type Label } from "@/stores/labelStore";
 import { LabelForm } from "@/components/labels/LabelForm";
+import { Button } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
+
+// aria-disabled instead of disabled keeps the tooltip reachable; the handlers ignore out-of-range moves.
+const REORDER_DISABLED = "aria-disabled:opacity-30 aria-disabled:cursor-not-allowed";
 
 export function LabelEditor() {
   const activeAccountId = useAccountStore((s) => s.activeAccountId);
@@ -69,9 +74,14 @@ export function LabelEditor() {
       {error && (
         <div className="flex items-center gap-2 px-3 py-2 bg-danger/10 text-danger text-xs rounded-md">
           <span className="flex-1">{error}</span>
-          <button onClick={() => setError(null)} className="shrink-0">
-            <X size={12} />
-          </button>
+          <IconButton
+            label="Dismiss error"
+            tooltip={false}
+            size="xs"
+            icon={<X className="size-3" />}
+            onClick={() => setError(null)}
+            className="size-5 p-0"
+          />
         </div>
       )}
 
@@ -96,36 +106,34 @@ export function LabelEditor() {
               </span>
             </div>
             <div className="flex items-center gap-0.5">
-              <button
+              <IconButton
+                label="Move up"
+                size="xs"
+                icon={<ChevronUp className="size-3.5" />}
                 onClick={() => handleMoveUp(index)}
-                disabled={index === 0}
-                className="p-1 text-text-tertiary hover:text-text-primary disabled:opacity-30 disabled:cursor-not-allowed"
-                title="Move up"
-              >
-                <ChevronUp size={13} />
-              </button>
-              <button
+                aria-disabled={index === 0 || undefined}
+                className={REORDER_DISABLED}
+              />
+              <IconButton
+                label="Move down"
+                size="xs"
+                icon={<ChevronDown className="size-3.5" />}
                 onClick={() => handleMoveDown(index)}
-                disabled={index === labels.length - 1}
-                className="p-1 text-text-tertiary hover:text-text-primary disabled:opacity-30 disabled:cursor-not-allowed"
-                title="Move down"
-              >
-                <ChevronDown size={13} />
-              </button>
-              <button
+                aria-disabled={index === labels.length - 1 || undefined}
+                className={REORDER_DISABLED}
+              />
+              <IconButton
+                label="Edit"
+                size="xs"
+                icon={<Pencil className="size-3.5" />}
                 onClick={() => handleEdit(label)}
-                className="p-1 text-text-tertiary hover:text-text-primary"
-                title="Edit"
-              >
-                <Pencil size={13} />
-              </button>
-              <button
+              />
+              <IconButton
+                label="Delete"
+                size="xs"
+                icon={<Trash2 className="size-3.5" />}
                 onClick={() => handleDelete(label)}
-                className="p-1 text-text-tertiary hover:text-danger"
-                title="Delete"
-              >
-                <Trash2 size={13} />
-              </button>
+              />
             </div>
           </div>
           {/* Inline edit form under the label being edited */}
@@ -148,12 +156,14 @@ export function LabelEditor() {
           onDone={resetForm}
         />
       ) : !showForm && (
-        <button
+        <Button
+          variant="ghost"
+          size="xs"
           onClick={() => { setShowForm(true); setEditingId(null); setError(null); }}
-          className="text-xs text-accent hover:text-accent-hover"
+          className="-ml-2"
         >
           + Add label
-        </button>
+        </Button>
       )}
     </div>
   );

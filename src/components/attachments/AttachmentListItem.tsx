@@ -1,6 +1,7 @@
 import { Download, Eye, ExternalLink } from "lucide-react";
 import { formatFileSize, getFileIcon, canPreview } from "@/utils/fileTypeHelpers";
 import type { AttachmentWithContext } from "@/services/db/attachments";
+import { IconButton } from "@/components/ui/IconButton";
 
 interface AttachmentListItemProps {
   attachment: AttachmentWithContext;
@@ -48,30 +49,12 @@ export function AttachmentListItem({ attachment, onPreview, onDownload, onJumpTo
       </span>
 
       {/* Actions */}
-      <div className="flex gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+      <div className="flex gap-1 shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
         {previewable && (
-          <button
-            onClick={onPreview}
-            className="p-1.5 rounded-md text-text-secondary hover:text-text-primary hover:bg-bg-secondary transition-colors"
-            title="Preview"
-          >
-            <Eye size={14} />
-          </button>
+          <IconButton label="Preview" icon={<Eye />} size="xs" onClick={onPreview} />
         )}
-        <button
-          onClick={onDownload}
-          className="p-1.5 rounded-md text-text-secondary hover:text-text-primary hover:bg-bg-secondary transition-colors"
-          title="Download"
-        >
-          <Download size={14} />
-        </button>
-        <button
-          onClick={onJumpToEmail}
-          className="p-1.5 rounded-md text-text-secondary hover:text-text-primary hover:bg-bg-secondary transition-colors"
-          title="Jump to email"
-        >
-          <ExternalLink size={14} />
-        </button>
+        <IconButton label="Download" icon={<Download />} size="xs" onClick={onDownload} />
+        <IconButton label="Jump to email" icon={<ExternalLink />} size="xs" onClick={onJumpToEmail} />
       </div>
     </div>
   );

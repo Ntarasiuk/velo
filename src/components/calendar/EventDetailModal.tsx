@@ -3,6 +3,7 @@ import { MapPin, Clock, User, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { TextField } from "@/components/ui/TextField";
+import { Textarea } from "@/components/ui/Textarea";
 import type { DbCalendarEvent } from "@/services/db/calendarEvents";
 import type { DbCalendar } from "@/services/db/calendars";
 import { getCalendarProvider } from "@/services/calendar/providerFactory";
@@ -119,16 +120,13 @@ export function EventDetailModal({ event, calendars, accountId, onClose, onUpdat
             placeholder="Add location"
           />
 
-          <div>
-            <label className="text-xs text-text-secondary block mb-1">Description</label>
-            <textarea
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Add description"
-              rows={3}
-              className="w-full px-3 py-1.5 bg-bg-tertiary border border-border-primary rounded text-sm text-text-primary outline-none focus:border-accent resize-none"
-            />
-          </div>
+          <Textarea
+            label="Description"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Add description"
+            rows={3}
+          />
 
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="secondary" size="md" onClick={() => setEditing(false)}>
@@ -181,8 +179,8 @@ export function EventDetailModal({ event, calendars, accountId, onClose, onUpdat
           <div className="border-t border-border-primary pt-3">
             <div className="text-xs text-text-tertiary mb-1.5">Attendees</div>
             <div className="space-y-1">
-              {attendees.map((a, i) => (
-                <div key={i} className="flex items-center gap-2 text-sm text-text-secondary">
+              {attendees.map((a) => (
+                <div key={a.email} className="flex items-center gap-2 text-sm text-text-secondary">
                   <User size={12} className="text-text-tertiary" />
                   <span>{a.displayName ?? a.email}</span>
                 </div>
@@ -206,7 +204,7 @@ export function EventDetailModal({ event, calendars, accountId, onClose, onUpdat
             <Button
               variant="ghost"
               size="sm"
-              icon={<Trash2 size={14} />}
+              icon={<Trash2 className="size-3.5" />}
               onClick={() => setConfirmDelete(true)}
             >
               Delete
@@ -215,7 +213,7 @@ export function EventDetailModal({ event, calendars, accountId, onClose, onUpdat
           <Button
             variant="secondary"
             size="sm"
-            icon={<Pencil size={14} />}
+            icon={<Pencil className="size-3.5" />}
             onClick={() => setEditing(true)}
           >
             Edit

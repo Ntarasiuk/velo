@@ -1,5 +1,6 @@
 import { useState, useCallback, useRef } from "react";
 import { Plus } from "lucide-react";
+import { TextField } from "@/components/ui/TextField";
 
 interface TaskQuickAddProps {
   onAdd: (title: string) => void;
@@ -21,8 +22,9 @@ export function TaskQuickAdd({ onAdd, placeholder = "Add a task..." }: TaskQuick
   return (
     <div className="flex items-center gap-2 px-3 py-2">
       <Plus size={14} className="text-text-tertiary shrink-0" />
-      <input
+      <TextField
         ref={inputRef}
+        aria-label={placeholder}
         type="text"
         value={value}
         onChange={(e) => setValue(e.target.value)}
@@ -33,7 +35,8 @@ export function TaskQuickAdd({ onAdd, placeholder = "Add a task..." }: TaskQuick
           }
         }}
         placeholder={placeholder}
-        className="flex-1 bg-transparent text-sm text-text-primary placeholder:text-text-tertiary outline-none"
+        className="flex-1"
+        inputClassName="h-auto! p-0! border-0! bg-transparent!"
       />
     </div>
   );

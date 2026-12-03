@@ -1,10 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Mail, Calendar } from "lucide-react";
 import { startOAuthFlow } from "@/services/gmail/auth";
 import { insertAccount } from "@/services/db/accounts";
 import { getClientId, getClientSecret } from "@/services/gmail/tokenManager";
 import { useAccountStore } from "@/stores/accountStore";
 import { Modal } from "@/components/ui/Modal";
+import { Button } from "@/components/ui/Button";
+import { Select } from "@/components/ui/Select";
+import { TextField } from "@/components/ui/TextField";
 import { SetupClientId } from "./SetupClientId";
 import { AddImapAccount } from "./AddImapAccount";
 import { AddCalDavAccount } from "./AddCalDavAccount";
@@ -19,6 +22,8 @@ interface AddAccountProps {
 
 type View = "select-provider" | "gmail" | "imap" | "caldav";
 
+const DEFAULT_CONNECTION = "__default__";
+
 export function AddAccount({ onClose, onSuccess }: AddAccountProps) {
   const [view, setView] = useState<View>("select-provider");
   const [status, setStatus] = useState<
@@ -32,6 +37,16 @@ export function AddAccount({ onClose, onSuccess }: AddAccountProps) {
   const connection = connections.find((c) => c.id === connectionId) ?? null;
   const isServiceAccount = connection?.kind === "service_account";
   const canSubmit = !isServiceAccount || mailbox.trim().includes("@");
+  const connectionOptions = useMemo(
+    () => [
+      { value: DEFAULT_CONNECTION, label: "Default client" },
+      ...connections.map((c) => ({
+        value: c.id,
+        label: `${c.name} (${c.kind === "service_account" ? "service account" : "OAuth client"})`,
+      })),
+    ],
+    [connections],
+  );
 
   useEffect(() => {
     getGoogleConnections().then(setConnections).catch(() => setConnections([]));
@@ -163,28 +178,20 @@ export function AddAccount({ onClose, onSuccess }: AddAccountProps) {
 
           {connections.length > 0 && (
             <div className="space-y-2 mb-4">
-              <label className="block text-xs text-text-secondary">
-                Google connection
-                <select
-                  value={connectionId}
-                  onChange={(e) => setConnectionId(e.target.value)}
-                  className="mt-1 w-full bg-bg-tertiary text-text-primary text-sm px-3 py-1.5 rounded-md border border-border-primary focus:border-accent outline-none"
-                >
-                  <option value="">Default client</option>
-                  {connections.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} ({c.kind === "service_account" ? "service account" : "OAuth client"})
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <Select
+                label="Google connection"
+                options={connectionOptions}
+                value={connectionId || DEFAULT_CONNECTION}
+                onValueChange={(v) => setConnectionId(v === DEFAULT_CONNECTION ? "" : v)}
+                className="w-full"
+              />
               {isServiceAccount && (
-                <input
+                <TextField
                   type="email"
+                  aria-label="Mailbox"
                   value={mailbox}
                   onChange={(e) => setMailbox(e.target.value)}
                   placeholder="Mailbox to open, e.g. you@yourdomain.com"
-                  className="w-full bg-bg-tertiary text-text-primary text-sm px-3 py-1.5 rounded-md border border-border-primary focus:border-accent outline-none"
                 />
               )}
             </div>
@@ -200,27 +207,26 @@ export function AddAccount({ onClose, onSuccess }: AddAccountProps) {
           )}
 
           <div className="flex gap-3 justify-between">
-            <button
+            <Button
+              variant="secondary"
               onClick={() => {
                 setView("select-provider");
                 setStatus("idle");
                 setError(null);
               }}
-              className="px-4 py-2 text-sm text-text-secondary hover:text-text-primary transition-colors"
             >
               Back
-            </button>
+            </Button>
             <div className="flex gap-3">
-              <button
-                onClick={onClose}
-                className="px-4 py-2 text-sm text-text-secondary hover:text-text-primary transition-colors"
-              >
+              <Button variant="secondary" onClick={onClose}>
                 Cancel
-              </button>
-              <button
-                onClick={handleAddGmailAccount}
+              </Button>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  void handleAddGmailAccount();
+                }}
                 disabled={status === "authenticating" || status === "checking" || !canSubmit}
-                className="px-4 py-2 text-sm bg-accent text-white rounded-lg hover:bg-accent-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {status === "authenticating"
                   ? "Waiting..."
@@ -229,7 +235,7 @@ export function AddAccount({ onClose, onSuccess }: AddAccountProps) {
                     : isServiceAccount
                       ? "Connect mailbox"
                       : "Sign in with Google"}
-              </button>
+              </Button>
             </div>
           </div>
         </div>
@@ -248,6 +254,7 @@ export function AddAccount({ onClose, onSuccess }: AddAccountProps) {
         <div className="space-y-3">
           <button
             onClick={() => setView("gmail")}
+            type="button"
             className="w-full flex items-center gap-4 p-4 rounded-lg border border-border-primary bg-bg-secondary hover:bg-bg-hover transition-colors text-left group"
           >
             <div className="flex-shrink-0 w-10 h-10 rounded-lg bg-bg-tertiary flex items-center justify-center">
@@ -282,6 +289,7 @@ export function AddAccount({ onClose, onSuccess }: AddAccountProps) {
 
           <button
             onClick={() => setView("imap")}
+            type="button"
             className="w-full flex items-center gap-4 p-4 rounded-lg border border-border-primary bg-bg-secondary hover:bg-bg-hover transition-colors text-left group"
           >
             <div className="flex-shrink-0 w-10 h-10 rounded-lg bg-bg-tertiary flex items-center justify-center">
@@ -299,6 +307,7 @@ export function AddAccount({ onClose, onSuccess }: AddAccountProps) {
 
           <button
             onClick={() => setView("caldav")}
+            type="button"
             className="w-full flex items-center gap-4 p-4 rounded-lg border border-border-primary bg-bg-secondary hover:bg-bg-hover transition-colors text-left group"
           >
             <div className="flex-shrink-0 w-10 h-10 rounded-lg bg-bg-tertiary flex items-center justify-center">
@@ -316,12 +325,9 @@ export function AddAccount({ onClose, onSuccess }: AddAccountProps) {
         </div>
 
         <div className="flex justify-end mt-4">
-          <button
-            onClick={onClose}
-            className="px-4 py-2 text-sm text-text-secondary hover:text-text-primary transition-colors"
-          >
+          <Button variant="secondary" onClick={onClose}>
             Cancel
-          </button>
+          </Button>
         </div>
       </div>
     </Modal>

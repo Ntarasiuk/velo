@@ -9,6 +9,8 @@ import {
   type TransformType,
 } from "@/services/ai/aiService";
 import { useComposerStore } from "@/stores/composerStore";
+import { Button } from "@/components/ui/Button";
+import { TextField } from "@/components/ui/TextField";
 
 interface AiAssistPanelProps {
   editor: Editor | null;
@@ -86,14 +88,16 @@ export function AiAssistPanel({ editor, isReplyMode, threadMessages }: AiAssistP
   return (
     <div className="px-3 py-2 border-b border-border-secondary bg-accent/5">
       <div className="flex items-center gap-2 mb-2">
-        <Sparkles size={12} className="text-accent" />
+        <Sparkles size={12} className="text-accent" aria-hidden="true" />
         <span className="text-xs font-medium text-accent">AI Assist</span>
       </div>
 
       {/* Prompt input */}
       <div className="flex items-center gap-2 mb-2">
-        <input
-          type="text"
+        <TextField
+          aria-label={isReplyMode ? "Reply instructions" : "What to write"}
+          className="flex-1"
+          inputClassName="h-7 px-2 py-1 text-xs"
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
           onKeyDown={(e) => {
@@ -104,25 +108,26 @@ export function AiAssistPanel({ editor, isReplyMode, threadMessages }: AiAssistP
             }
           }}
           placeholder={isReplyMode ? "Instructions for reply (optional)..." : "Describe what to write..."}
-          className="flex-1 px-2 py-1 text-xs bg-bg-tertiary border border-border-primary rounded outline-none focus:border-accent text-text-primary placeholder:text-text-tertiary"
           disabled={loading}
         />
         {isReplyMode ? (
-          <button
+          <Button
+            variant="primary"
+            size="xs"
             onClick={handleGenerateReply}
             disabled={loading || !threadMessages?.length}
-            className="px-2 py-1 text-xs bg-accent text-white rounded hover:bg-accent-hover transition-colors disabled:opacity-50 flex items-center gap-1"
           >
             {loading ? "..." : "Generate Reply"}
-          </button>
+          </Button>
         ) : (
-          <button
+          <Button
+            variant="primary"
+            size="xs"
             onClick={handleCompose}
             disabled={loading || !prompt.trim()}
-            className="px-2 py-1 text-xs bg-accent text-white rounded hover:bg-accent-hover transition-colors disabled:opacity-50 flex items-center gap-1"
           >
             {loading ? "..." : "Generate"}
-          </button>
+          </Button>
         )}
       </div>
 
@@ -130,19 +135,19 @@ export function AiAssistPanel({ editor, isReplyMode, threadMessages }: AiAssistP
       <div className="flex items-center gap-1.5">
         <span className="text-xs text-text-tertiary mr-1">Transform:</span>
         <QuickAction
-          icon={<Wand2 size={11} />}
+          icon={<Wand2 className="size-3" />}
           label="Improve"
           onClick={() => handleTransform("improve")}
           disabled={loading}
         />
         <QuickAction
-          icon={<ArrowDown size={11} />}
+          icon={<ArrowDown className="size-3" />}
           label="Shorter"
           onClick={() => handleTransform("shorten")}
           disabled={loading}
         />
         <QuickAction
-          icon={<Briefcase size={11} />}
+          icon={<Briefcase className="size-3" />}
           label="Formal"
           onClick={() => handleTransform("formalize")}
           disabled={loading}
@@ -168,13 +173,8 @@ function QuickAction({
   disabled: boolean;
 }) {
   return (
-    <button
-      onClick={onClick}
-      disabled={disabled}
-      className="flex items-center gap-1 px-2 py-0.5 text-xs text-text-secondary hover:text-text-primary bg-bg-tertiary hover:bg-bg-hover rounded border border-border-primary transition-colors disabled:opacity-50"
-    >
-      {icon}
+    <Button variant="secondary" size="xs" icon={icon} onClick={onClick} disabled={disabled}>
       {label}
-    </button>
+    </Button>
   );
 }

@@ -4,6 +4,8 @@ import { isAiAvailable } from "@/services/ai/providerManager";
 import { summarizeThread } from "@/services/ai/aiService";
 import { deleteAiCache } from "@/services/db/aiCache";
 import type { DbMessage } from "@/services/db/messages";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
+import { IconButton } from "@/components/ui/IconButton";
 
 interface ThreadSummaryProps {
   threadId: string;
@@ -65,38 +67,36 @@ export function ThreadSummary({ threadId, accountId, messages }: ThreadSummaryPr
   if (!available || messages.length < 2) return null;
 
   return (
-    <div className="mx-4 my-2 p-3 rounded-lg bg-accent/5 border border-accent/20">
-      <button
-        onClick={() => setCollapsed(!collapsed)}
-        className="flex items-center gap-2 w-full text-left"
-      >
-        <Sparkles size={14} className="text-accent shrink-0" />
-        <span className="text-xs font-medium text-accent flex-1">AI Summary</span>
+    <Collapsible
+      open={!collapsed}
+      onOpenChange={(open) => setCollapsed(!open)}
+      className="mx-4 my-2 p-3 rounded-lg bg-accent/5 border border-accent/20"
+    >
+      <div className="flex items-center gap-2">
+        <CollapsibleTrigger className="flex flex-1 min-h-0 items-center gap-2 text-left">
+          <Sparkles size={14} className="text-accent shrink-0" />
+          <span className="text-xs font-medium text-accent flex-1">AI Summary</span>
+          {collapsed ? <ChevronDown size={14} className="text-text-tertiary" /> : <ChevronUp size={14} className="text-text-tertiary" />}
+        </CollapsibleTrigger>
         {summary && (
-          <span
-            role="button"
-            tabIndex={0}
-            onClick={(e) => { e.stopPropagation(); handleRefresh(); }}
-            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); e.preventDefault(); handleRefresh(); } }}
-            className="p-0.5 text-text-tertiary hover:text-accent transition-colors cursor-pointer"
-            title="Refresh summary"
-          >
-            <RefreshCw size={12} className={loading ? "animate-spin" : ""} />
-          </span>
+          <IconButton
+            label="Refresh summary"
+            size="xs"
+            icon={<RefreshCw className={`size-3 ${loading ? "animate-spin" : ""}`} />}
+            onClick={handleRefresh}
+            className="-my-1 hover:text-accent!"
+          />
         )}
-        {collapsed ? <ChevronDown size={14} className="text-text-tertiary" /> : <ChevronUp size={14} className="text-text-tertiary" />}
-      </button>
-      {!collapsed && (
-        <div className="mt-2 text-sm text-text-secondary">
-          {loading && !summary && (
-            <div className="flex items-center gap-2 text-text-tertiary">
-              <div className="w-3 h-3 border-2 border-accent/30 border-t-accent rounded-full animate-spin" />
-              <span className="text-xs">Generating summary...</span>
-            </div>
-          )}
-          {summary && <p className="text-xs leading-relaxed">{summary}</p>}
-        </div>
-      )}
-    </div>
+      </div>
+      <CollapsiblePanel className="mt-2 text-sm text-text-secondary">
+        {loading && !summary && (
+          <div className="flex items-center gap-2 text-text-tertiary">
+            <div className="w-3 h-3 border-2 border-accent/30 border-t-accent rounded-full animate-spin" />
+            <span className="text-xs">Generating summary...</span>
+          </div>
+        )}
+        {summary && <p className="text-xs leading-relaxed">{summary}</p>}
+      </CollapsiblePanel>
+    </Collapsible>
   );
 }

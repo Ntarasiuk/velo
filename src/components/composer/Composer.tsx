@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CSSTransition } from "react-transition-group";
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
 import Image from "@tiptap/extension-image";
-import { Clock, Maximize2, Minimize2, ExternalLink } from "lucide-react";
+import { Clock, Maximize2, Minimize2, ExternalLink, X } from "lucide-react";
 
 import { Button } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
+import { Modal } from "@/components/ui/Modal";
+import { TextField } from "@/components/ui/TextField";
 import { AddressInput } from "./AddressInput";
 import { EditorToolbar } from "./EditorToolbar";
 import { AiAssistPanel } from "./AiAssistPanel";
@@ -68,7 +70,6 @@ export function Composer() {
   const [aliases, setAliases] = useState<SendAsAlias[]>([]);
   const templateShortcutsRef = useRef<DbTemplate[]>([]);
   const dragCounterRef = useRef(0);
-  const overlayRef = useRef<HTMLDivElement | null>(null);
 
   const editor = useEditor({
     extensions: [
@@ -127,6 +128,10 @@ export function Composer() {
       attributes: {
         class:
           "prose prose-sm max-w-none px-4 py-3 min-h-[200px] focus:outline-none text-text-primary",
+      },
+      handleKeyDown: (_view, event) => {
+        // Mod-Enter sends; returning true keeps StarterKit's hard break from inserting a line first.
+        return event.key === "Enter" && (event.ctrlKey || event.metaKey);
       },
       handleDrop: (_view, event) => {
         // Prevent TipTap from handling file drops as inline content.
@@ -428,59 +433,76 @@ export function Composer() {
       ? "Draft saved"
       : null;
 
+  const handlePanelKeyDown = useCallback((e: React.KeyboardEvent) => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      handleSend();
+      return;
+    }
+    // Escape inside a text field used to do nothing; keep it from closing the composer and its unsaved draft.
+    if (e.key === "Escape") {
+      const target = e.target as HTMLElement;
+      if (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable) {
+        e.stopPropagation();
+      }
+    }
+  }, [handleSend]);
+
+  const toggleViewMode = useCallback(
+    () => setViewMode(isFullpage ? "modal" : "fullpage"),
+    [isFullpage, setViewMode],
+  );
+
   return (
-    <CSSTransition nodeRef={overlayRef} in={isOpen} timeout={200} classNames="slide-up" unmountOnExit>
-    <div ref={overlayRef} className={`fixed inset-0 z-50 flex ${isFullpage ? "items-stretch justify-center p-4" : "items-end justify-center pb-4"} pointer-events-none`}>
-      {/* Backdrop */}
-      <div
-        className="absolute inset-0 pointer-events-auto backdrop-animate"
-        onClick={closeComposer}
-      />
-
-      {/* Composer window */}
-      <div
-        className={`relative bg-bg-primary border rounded-lg glass-modal pointer-events-auto flex flex-col slide-up-panel ${
-          isFullpage ? "w-full h-full max-w-5xl" : "w-full max-w-2xl max-h-[80vh]"
-        } ${isDragging ? "border-accent border-2" : "border-border-primary"}`}
-        onDragEnter={handleDragEnter}
-        onDragLeave={handleDragLeave}
-        onDragOver={handleDragOver}
-        onDrop={handleDrop}
-      >
-        {isDragging && (
-          <div className="absolute inset-0 z-10 flex items-center justify-center bg-accent/10 rounded-lg pointer-events-none">
-            <span className="text-sm font-medium text-accent">Drop files to attach</span>
-          </div>
-        )}
-
-        {/* Header */}
-        <div className="flex items-center justify-between px-4 py-2.5 border-b border-border-primary bg-bg-secondary rounded-t-lg">
+    <Modal
+      isOpen={isOpen}
+      onClose={closeComposer}
+      title={modeLabel}
+      width={isFullpage ? "w-[min(64rem,calc(100%-2rem))]" : "w-[min(42rem,calc(100%-2rem))]"}
+      panelClassName={`overflow-hidden ${
+        isFullpage ? "h-[calc(100dvh-2rem)] max-h-none" : "max-h-[80vh] mt-auto mb-4"
+      } ${isDragging ? "border-accent border-2" : ""}`}
+      renderHeader={
+        <div className="flex items-center justify-between px-4 py-2.5 border-b border-border-primary bg-bg-secondary rounded-t-lg shrink-0">
           <span className="text-sm font-medium text-text-primary">
             {modeLabel}
           </span>
           <div className="flex items-center gap-1">
-            <button
-              onClick={() => setViewMode(isFullpage ? "modal" : "fullpage")}
-              className="text-text-tertiary hover:text-text-primary p-1 rounded transition-colors"
-              title={isFullpage ? "Collapse" : "Expand"}
-            >
-              {isFullpage ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
-            </button>
-            <button
+            <IconButton
+              label={isFullpage ? "Collapse" : "Expand"}
+              icon={isFullpage ? <Minimize2 /> : <Maximize2 />}
+              size="xs"
+              onClick={toggleViewMode}
+            />
+            <IconButton
+              label="Open in new window"
+              icon={<ExternalLink />}
+              size="xs"
               onClick={handlePopOutComposer}
-              className="text-text-tertiary hover:text-text-primary p-1 rounded transition-colors"
-              title="Open in new window"
-            >
-              <ExternalLink size={14} />
-            </button>
-            <button
+            />
+            <IconButton
+              label="Close"
+              icon={<X />}
+              size="xs"
               onClick={closeComposer}
-              className="text-text-tertiary hover:text-text-primary text-lg leading-none p-1"
-            >
-              ×
-            </button>
+            />
           </div>
         </div>
+      }
+    >
+      <div
+        className="relative flex flex-col flex-1 min-h-0"
+        onDragEnter={handleDragEnter}
+        onDragLeave={handleDragLeave}
+        onDragOver={handleDragOver}
+        onDrop={handleDrop}
+        onKeyDown={handlePanelKeyDown}
+      >
+        {isDragging && (
+          <div className="absolute inset-0 z-10 flex items-center justify-center bg-accent/10 rounded-b-lg pointer-events-none">
+            <span className="text-sm font-medium text-accent">Drop files to attach</span>
+          </div>
+        )}
 
         {/* Address fields */}
         <div className="px-3 py-2 space-y-1.5 border-b border-border-secondary">
@@ -496,12 +518,14 @@ export function Composer() {
               <AddressInput label="Bcc" addresses={bcc} onChange={setBcc} />
             </>
           ) : (
-            <button
+            <Button
+              variant="ghost"
+              size="xs"
               onClick={() => setShowCcBcc(true)}
-              className="text-xs text-accent hover:text-accent-hover ml-10"
+              className="ml-8"
             >
               Cc / Bcc
-            </button>
+            </Button>
           )}
         </div>
 
@@ -511,12 +535,13 @@ export function Composer() {
             <span className="text-xs text-text-tertiary w-8 shrink-0">
               Sub
             </span>
-            <input
-              type="text"
+            <TextField
+              aria-label="Subject"
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
               placeholder="Subject"
-              className="flex-1 bg-transparent text-sm text-text-primary outline-none placeholder:text-text-tertiary"
+              className="flex-1"
+              inputClassName="h-auto px-0 py-0 border-0 bg-transparent"
             />
           </div>
         </div>
@@ -574,21 +599,22 @@ export function Composer() {
               Discard
             </Button>
             <div className="flex items-center">
-              <button
+              <Button
+                variant="primary"
                 onClick={handleSend}
                 disabled={to.length === 0}
-                className="px-4 py-1.5 text-xs font-medium text-white bg-accent hover:bg-accent-hover rounded-l-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="px-4 rounded-r-none"
               >
                 Send
-              </button>
-              <button
+              </Button>
+              <IconButton
+                label="Schedule send"
+                variant="primary"
+                icon={<Clock className="size-3" />}
                 onClick={() => setShowSchedule(true)}
                 disabled={to.length === 0}
-                className="px-2 py-1.5 text-white bg-accent hover:bg-accent-hover border-l border-white/20 rounded-r-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                title="Schedule send"
-              >
-                <Clock size={12} />
-              </button>
+                className="rounded-l-none border-l border-white/20"
+              />
             </div>
           </div>
         </div>
@@ -600,7 +626,6 @@ export function Composer() {
           onClose={() => setShowSchedule(false)}
         />
       )}
-    </div>
-    </CSSTransition>
+    </Modal>
   );
 }

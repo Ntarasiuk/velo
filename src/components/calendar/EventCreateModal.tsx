@@ -1,7 +1,9 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useMemo } from "react";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
+import { Select, type SelectOption } from "@/components/ui/Select";
 import { TextField } from "@/components/ui/TextField";
+import { Textarea } from "@/components/ui/Textarea";
 import type { DbCalendar } from "@/services/db/calendars";
 
 interface EventCreateModalProps {
@@ -25,6 +27,15 @@ export function EventCreateModal({ calendars, onClose, onCreate }: EventCreateMo
   const [endTime, setEndTime] = useState(getDefaultEnd());
   const [calendarId, setCalendarId] = useState<string>(
     calendars?.find((c) => c.is_primary)?.id ?? calendars?.[0]?.id ?? "",
+  );
+
+  const calendarOptions = useMemo<SelectOption[]>(
+    () =>
+      (calendars ?? []).map((cal) => ({
+        value: cal.id,
+        label: `${cal.display_name ?? "Calendar"}${cal.is_primary ? " (Primary)" : ""}`,
+      })),
+    [calendars],
   );
 
   const handleSubmit = useCallback((e: React.FormEvent) => {
@@ -53,21 +64,13 @@ export function EventCreateModal({ calendars, onClose, onCreate }: EventCreateMo
         />
 
         {calendars && calendars.length > 1 && (
-          <div>
-            <label className="text-xs text-text-secondary block mb-1">Calendar</label>
-            <select
-              value={calendarId}
-              onChange={(e) => setCalendarId(e.target.value)}
-              className="w-full px-3 py-1.5 bg-bg-tertiary border border-border-primary rounded text-sm text-text-primary outline-none focus:border-accent"
-            >
-              {calendars.map((cal) => (
-                <option key={cal.id} value={cal.id}>
-                  {cal.display_name ?? "Calendar"}
-                  {cal.is_primary ? " (Primary)" : ""}
-                </option>
-              ))}
-            </select>
-          </div>
+          <Select
+            label="Calendar"
+            options={calendarOptions}
+            value={calendarId}
+            onValueChange={setCalendarId}
+            className="w-full"
+          />
         )}
 
         <div className="grid grid-cols-2 gap-3">
@@ -93,16 +96,13 @@ export function EventCreateModal({ calendars, onClose, onCreate }: EventCreateMo
           placeholder="Add location"
         />
 
-        <div>
-          <label className="text-xs text-text-secondary block mb-1">Description</label>
-          <textarea
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="Add description"
-            rows={3}
-            className="w-full px-3 py-1.5 bg-bg-tertiary border border-border-primary rounded text-sm text-text-primary outline-none focus:border-accent resize-none"
-          />
-        </div>
+        <Textarea
+          label="Description"
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          placeholder="Add description"
+          rows={3}
+        />
 
         <div className="flex justify-end gap-2 pt-2">
           <Button

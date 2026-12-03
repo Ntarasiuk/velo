@@ -21,6 +21,9 @@ import {
 import { handleRecurringTaskCompletion } from "@/services/tasks/taskManager";
 import { TaskItem } from "./TaskItem";
 import { TaskQuickAdd } from "./TaskQuickAdd";
+import { Button } from "@/components/ui/Button";
+import { Select, type SelectOption } from "@/components/ui/Select";
+import { TextField } from "@/components/ui/TextField";
 
 const PRIORITY_ORDER: Record<TaskPriority, number> = {
   urgent: 0,
@@ -29,6 +32,28 @@ const PRIORITY_ORDER: Record<TaskPriority, number> = {
   low: 3,
   none: 4,
 };
+
+const STATUS_OPTIONS: readonly SelectOption<TaskFilterStatus>[] = [
+  { value: "incomplete", label: "Active" },
+  { value: "all", label: "All" },
+  { value: "completed", label: "Completed" },
+];
+
+const PRIORITY_FILTER_OPTIONS: readonly SelectOption<TaskPriority | "all">[] = [
+  { value: "all", label: "All priorities" },
+  { value: "urgent", label: "Urgent" },
+  { value: "high", label: "High" },
+  { value: "medium", label: "Medium" },
+  { value: "low", label: "Low" },
+  { value: "none", label: "None" },
+];
+
+const GROUP_BY_OPTIONS: readonly SelectOption<TaskGroupBy>[] = [
+  { value: "none", label: "No grouping" },
+  { value: "priority", label: "Group by priority" },
+  { value: "dueDate", label: "Group by due date" },
+  { value: "tag", label: "Group by tag" },
+];
 
 export function TasksPage() {
   const accounts = useAccountStore((s) => s.accounts);
@@ -181,6 +206,8 @@ export function TasksPage() {
     await loadTasks();
   }, [loadTasks]);
 
+  const clearSelection = useCallback(() => setSelectedIds(new Set()), []);
+
   const handleBulkComplete = useCallback(async () => {
     for (const id of selectedIds) {
       await completeTask(id);
@@ -212,53 +239,26 @@ export function TasksPage() {
         </div>
 
         <div className="flex items-center gap-2">
-          {/* Search */}
-          <div className="relative">
-            <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-text-tertiary" />
-            <input
+          <div className="relative w-48">
+            <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-text-tertiary pointer-events-none z-1" />
+            <TextField
               type="text"
+              aria-label="Search tasks"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search tasks..."
-              className="w-48 pl-8 pr-3 py-1.5 bg-bg-tertiary border border-border-primary rounded-lg text-xs text-text-primary outline-none focus:border-accent"
+              inputClassName="h-7! pl-8! text-xs!"
             />
           </div>
 
-          {/* Filters */}
-          <select
-            value={filterStatus}
-            onChange={(e) => setFilterStatus(e.target.value as TaskFilterStatus)}
-            className="bg-bg-tertiary text-text-primary text-xs px-2.5 py-1.5 rounded-lg border border-border-primary"
-          >
-            <option value="incomplete">Active</option>
-            <option value="all">All</option>
-            <option value="completed">Completed</option>
-          </select>
-
-          <select
+          <Select aria-label="Status" options={STATUS_OPTIONS} value={filterStatus} onValueChange={setFilterStatus} />
+          <Select
+            aria-label="Priority"
+            options={PRIORITY_FILTER_OPTIONS}
             value={filterPriority}
-            onChange={(e) => setFilterPriority(e.target.value as TaskPriority | "all")}
-            className="bg-bg-tertiary text-text-primary text-xs px-2.5 py-1.5 rounded-lg border border-border-primary"
-          >
-            <option value="all">All priorities</option>
-            <option value="urgent">Urgent</option>
-            <option value="high">High</option>
-            <option value="medium">Medium</option>
-            <option value="low">Low</option>
-            <option value="none">None</option>
-          </select>
-
-          {/* Group by */}
-          <select
-            value={groupBy}
-            onChange={(e) => setGroupBy(e.target.value as TaskGroupBy)}
-            className="bg-bg-tertiary text-text-primary text-xs px-2.5 py-1.5 rounded-lg border border-border-primary"
-          >
-            <option value="none">No grouping</option>
-            <option value="priority">Group by priority</option>
-            <option value="dueDate">Group by due date</option>
-            <option value="tag">Group by tag</option>
-          </select>
+            onValueChange={setFilterPriority}
+          />
+          <Select aria-label="Group by" options={GROUP_BY_OPTIONS} value={groupBy} onValueChange={setGroupBy} />
         </div>
       </div>
 
@@ -266,26 +266,15 @@ export function TasksPage() {
       {selectedIds.size > 0 && (
         <div className="flex items-center gap-3 px-5 py-2 bg-accent/5 border-b border-accent/20">
           <span className="text-xs text-text-secondary">{selectedIds.size} selected</span>
-          <button
-            onClick={handleBulkComplete}
-            className="flex items-center gap-1 text-xs text-accent hover:text-accent-hover"
-          >
-            <CheckCircle2 size={13} />
+          <Button variant="ghost" size="xs" icon={<CheckCircle2 className="size-3.5" />} onClick={handleBulkComplete}>
             Complete
-          </button>
-          <button
-            onClick={handleBulkDelete}
-            className="flex items-center gap-1 text-xs text-danger hover:opacity-80"
-          >
-            <Trash2 size={13} />
+          </Button>
+          <Button variant="ghost" size="xs" icon={<Trash2 className="size-3.5" />} onClick={handleBulkDelete}>
             Delete
-          </button>
-          <button
-            onClick={() => setSelectedIds(new Set())}
-            className="text-xs text-text-tertiary hover:text-text-primary ml-auto"
-          >
+          </Button>
+          <Button variant="ghost" size="xs" className="ml-auto" onClick={clearSelection}>
             Clear selection
-          </button>
+          </Button>
         </div>
       )}
 

@@ -5,6 +5,10 @@ import Placeholder from "@tiptap/extension-placeholder";
 import Image from "@tiptap/extension-image";
 import { Trash2, Pencil, ChevronDown } from "lucide-react";
 import { EditorToolbar } from "@/components/composer/EditorToolbar";
+import { Button } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/Menu";
+import { TextField } from "@/components/ui/TextField";
 import { useAccountStore } from "@/stores/accountStore";
 import {
   getTemplatesForAccount,
@@ -120,37 +124,37 @@ export function TemplateEditor() {
             )}
           </div>
           <div className="flex items-center gap-1">
-            <button
+            <IconButton
+              label="Edit template"
+              size="xs"
+              icon={<Pencil className="size-3.5" />}
               onClick={() => handleEdit(tmpl)}
-              className="p-1 text-text-tertiary hover:text-text-primary"
-            >
-              <Pencil size={13} />
-            </button>
-            <button
+            />
+            <IconButton
+              label="Delete template"
+              size="xs"
+              icon={<Trash2 className="size-3.5" />}
               onClick={() => handleDelete(tmpl.id)}
-              className="p-1 text-text-tertiary hover:text-danger"
-            >
-              <Trash2 size={13} />
-            </button>
+            />
           </div>
         </div>
       ))}
 
       {showForm ? (
         <div className="border border-border-primary rounded-md p-3 space-y-2">
-          <input
+          <TextField
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Template name"
-            className="w-full px-3 py-1.5 bg-bg-tertiary border border-border-primary rounded text-sm text-text-primary outline-none focus:border-accent"
+            aria-label="Template name"
           />
-          <input
+          <TextField
             type="text"
             value={subject}
             onChange={(e) => setSubject(e.target.value)}
             placeholder="Subject (optional)"
-            className="w-full px-3 py-1.5 bg-bg-tertiary border border-border-primary rounded text-sm text-text-primary outline-none focus:border-accent"
+            aria-label="Subject"
           />
           <div className="border border-border-primary rounded overflow-hidden bg-bg-tertiary">
             <EditorToolbar editor={editor} />
@@ -160,73 +164,60 @@ export function TemplateEditor() {
             onInsert={(variable) => {
               editor?.chain().focus().insertContent(variable).run();
             }}
+            getEditorElement={() => editor?.view.dom}
           />
-          <input
+          <TextField
             type="text"
             value={shortcut}
             onChange={(e) => setShortcut(e.target.value)}
             placeholder="Shortcut (optional, e.g. /thanks)"
-            className="w-full px-3 py-1.5 bg-bg-tertiary border border-border-primary rounded text-sm text-text-primary outline-none focus:border-accent"
+            aria-label="Shortcut"
           />
           <div className="flex items-center gap-2">
-            <button
-              onClick={handleSave}
-              disabled={!name.trim()}
-              className="px-3 py-1.5 text-xs font-medium text-white bg-accent hover:bg-accent-hover rounded-md transition-colors disabled:opacity-50"
-            >
+            <Button variant="primary" onClick={handleSave} disabled={!name.trim()}>
               {editingId ? "Update" : "Save"}
-            </button>
-            <button
-              onClick={resetForm}
-              className="px-3 py-1.5 text-xs text-text-secondary hover:text-text-primary rounded-md transition-colors"
-            >
+            </Button>
+            <Button variant="secondary" onClick={resetForm}>
               Cancel
-            </button>
+            </Button>
           </div>
         </div>
       ) : (
-        <button
-          onClick={() => setShowForm(true)}
-          className="text-xs text-accent hover:text-accent-hover"
-        >
+        <Button variant="ghost" size="xs" onClick={() => setShowForm(true)} className="-ml-2">
           + Add template
-        </button>
+        </Button>
       )}
     </div>
   );
 }
 
-function InsertVariableDropdown({ onInsert }: { onInsert: (variable: string) => void }) {
-  const [open, setOpen] = useState(false);
-
+function InsertVariableDropdown({
+  onInsert,
+  getEditorElement,
+}: {
+  onInsert: (variable: string) => void;
+  getEditorElement: () => HTMLElement | null | undefined;
+}) {
   return (
-    <div className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen(!open)}
-        className="flex items-center gap-1 text-xs text-accent hover:text-accent-hover transition-colors"
-      >
-        Insert variable
-        <ChevronDown size={12} className={open ? "rotate-180 transition-transform" : "transition-transform"} />
-      </button>
-      {open && (
-        <div className="absolute left-0 top-full mt-1 z-10 bg-bg-primary border border-border-primary rounded-md shadow-lg py-1 min-w-[220px]">
-          {TEMPLATE_VARIABLES.map((v) => (
-            <button
-              key={v.key}
-              type="button"
-              onClick={() => {
-                onInsert(v.key);
-                setOpen(false);
-              }}
-              className="w-full text-left px-3 py-1.5 hover:bg-bg-hover text-xs flex items-center justify-between gap-3"
-            >
+    <Menu onAction={onInsert}>
+      <MenuTrigger
+        render={
+          <Button variant="ghost" size="xs" className="-ml-2">
+            Insert variable
+            <ChevronDown className="size-3 transition-transform [[data-open]>&]:rotate-180" aria-hidden="true" />
+          </Button>
+        }
+      />
+      <MenuContent className="min-w-[220px]" finalFocus={getEditorElement}>
+        {TEMPLATE_VARIABLES.map((v) => (
+          <MenuItem key={v.key} value={v.key} label={v.key}>
+            <span className="flex items-center justify-between gap-3">
               <code className="text-accent">{v.key}</code>
               <span className="text-text-tertiary">{v.desc}</span>
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
+            </span>
+          </MenuItem>
+        ))}
+      </MenuContent>
+    </Menu>
   );
 }

@@ -22,6 +22,7 @@ import { AiTaskExtractDialog } from "@/components/tasks/AiTaskExtractDialog";
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 import { MessageSkeleton } from "@/components/ui/Skeleton";
 import { RawMessageModal } from "./RawMessageModal";
+import { Tooltip } from "@/components/ui/Tooltip";
 
 interface ThreadViewProps {
   thread: Thread;
@@ -403,9 +404,11 @@ export function ThreadView({ thread }: ThreadViewProps) {
           <h1 className="text-lg font-semibold text-text-primary flex items-center gap-2">
             {thread.subject ?? "(No subject)"}
             {thread.isMuted && (
-              <span className="text-warning shrink-0" title="Muted">
-                <VolumeX size={16} />
-              </span>
+              <Tooltip content="Muted" type="label">
+                <span role="img" aria-label="Muted" className="text-warning shrink-0">
+                  <VolumeX size={16} aria-hidden="true" />
+                </span>
+              </Tooltip>
             )}
           </h1>
           <div className="text-xs text-text-tertiary mt-1">

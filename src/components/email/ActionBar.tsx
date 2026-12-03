@@ -13,7 +13,8 @@ import { FollowUpDialog } from "./FollowUpDialog";
 import { Archive, Trash2, MailOpen, Mail, Star, Clock, Ban, Pin, MailMinus, BellRing, VolumeX, Reply, ReplyAll, Forward, FolderInput, Printer, Download, ExternalLink, PanelRightClose, PanelRightOpen, ListTodo } from "lucide-react";
 import type { DbMessage } from "@/services/db/messages";
 import { insertFollowUpReminder, getFollowUpForThread, cancelFollowUpForThread } from "@/services/db/followUpReminders";
-import { Button } from "@/components/ui/Button";
+import { Toolbar, ToolbarButton, ToolbarSeparator } from "@ui-sdk/react/toolbar";
+import { IconButton } from "@/components/ui/IconButton";
 
 interface ActionBarProps {
   thread: Thread;
@@ -30,10 +31,6 @@ interface ActionBarProps {
   onPopOut?: () => void;
   onToggleContactSidebar?: () => void;
   onToggleTaskSidebar?: () => void;
-}
-
-function Separator() {
-  return <div className="w-px h-5 bg-border-secondary mx-1 shrink-0" />;
 }
 
 export function ActionBar({ thread, messages, noReply, defaultReplyMode = "reply", contactSidebarVisible, taskSidebarVisible, onReply, onReplyAll, onForward, onPrint, onExport, onPopOut, onToggleContactSidebar, onToggleTaskSidebar }: ActionBarProps) {
@@ -201,144 +198,185 @@ export function ActionBar({ thread, messages, noReply, defaultReplyMode = "reply
     }
   };
 
+  const replyPrimary = defaultReplyMode === "replyAll";
+  const noReplyLabel = "This sender does not accept replies";
+
   return (
     <>
-      <div className="flex items-center gap-1 px-3 py-3 border-b border-border-secondary bg-bg-secondary">
-        {/* Reply / Forward group */}
+      <Toolbar
+        aria-label="Thread actions"
+        className="flex w-full max-w-none flex-nowrap items-center gap-1 rounded-none border-x-0 border-t-0 border-b border-border-secondary bg-bg-secondary px-3 py-3"
+      >
         {hasLastMessage && (
           <>
-            <Button
-              variant="secondary"
-              iconOnly
-              icon={defaultReplyMode === "replyAll" ? <ReplyAll size={15} /> : <Reply size={15} />}
-              onClick={defaultReplyMode === "replyAll" ? onReplyAll : onReply}
+            <ToolbarButton
               disabled={noReply}
-              title={noReply ? "This sender does not accept replies" : defaultReplyMode === "replyAll" ? "Reply All (r)" : "Reply (r)"}
-              className="disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-text-secondary"
+              render={
+                <IconButton
+                  variant="secondary"
+                  label={noReply ? noReplyLabel : replyPrimary ? "Reply All" : "Reply"}
+                  shortcut={noReply ? undefined : "r"}
+                  icon={replyPrimary ? <ReplyAll size={15} /> : <Reply size={15} />}
+                  onClick={replyPrimary ? onReplyAll : onReply}
+                />
+              }
             />
-            <Button
-              variant="secondary"
-              iconOnly
-              icon={defaultReplyMode === "replyAll" ? <Reply size={15} /> : <ReplyAll size={15} />}
-              onClick={defaultReplyMode === "replyAll" ? onReply : onReplyAll}
+            <ToolbarButton
               disabled={noReply}
-              title={noReply ? "This sender does not accept replies" : defaultReplyMode === "replyAll" ? "Reply (a)" : "Reply All (a)"}
-              className="disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-text-secondary"
+              render={
+                <IconButton
+                  variant="secondary"
+                  label={noReply ? noReplyLabel : replyPrimary ? "Reply" : "Reply All"}
+                  shortcut={noReply ? undefined : "a"}
+                  icon={replyPrimary ? <Reply size={15} /> : <ReplyAll size={15} />}
+                  onClick={replyPrimary ? onReply : onReplyAll}
+                />
+              }
             />
-            <Button
-              variant="secondary"
-              iconOnly
-              icon={<Forward size={15} />}
-              onClick={onForward}
-              title="Forward (f)"
-            />
-            <Separator />
+            <ToolbarButton render={<IconButton variant="secondary" label="Forward" shortcut="f" icon={<Forward size={15} />} onClick={onForward} />} />
+            <ToolbarSeparator className="mx-1 my-0 h-5 self-center bg-border-secondary" />
           </>
         )}
 
-        {/* Core actions group */}
-        <Button variant="secondary" iconOnly icon={<Archive size={15} />} onClick={handleArchive} title="Archive (e)" />
-        <Button variant="secondary" iconOnly icon={<Trash2 size={15} />} onClick={handleDelete} title="Delete (#)" />
-        <Button
-          variant="secondary"
-          iconOnly
-          icon={thread.isRead ? <Mail size={15} /> : <MailOpen size={15} />}
-          onClick={handleToggleRead}
-          title={thread.isRead ? "Mark unread" : "Mark read"}
+        <ToolbarButton render={<IconButton variant="secondary" label="Archive" shortcut="e" icon={<Archive size={15} />} onClick={handleArchive} />} />
+        <ToolbarButton render={<IconButton variant="secondary" label="Delete" shortcut="#" icon={<Trash2 size={15} />} onClick={handleDelete} />} />
+        <ToolbarButton
+          render={
+            <IconButton
+              variant="secondary"
+              label={thread.isRead ? "Mark unread" : "Mark read"}
+              icon={thread.isRead ? <Mail size={15} /> : <MailOpen size={15} />}
+              onClick={handleToggleRead}
+            />
+          }
         />
-        <Button
-          variant="secondary"
-          iconOnly
-          icon={<Star size={15} className={thread.isStarred ? "fill-current" : ""} />}
-          onClick={handleToggleStar}
-          title={thread.isStarred ? "Unstar (s)" : "Star (s)"}
-          className={thread.isStarred ? "text-warning" : ""}
+        <ToolbarButton
+          render={
+            <IconButton
+              variant="secondary"
+              label={thread.isStarred ? "Unstar" : "Star"}
+              shortcut="s"
+              icon={<Star size={15} className={thread.isStarred ? "fill-current" : ""} />}
+              onClick={handleToggleStar}
+              className={thread.isStarred ? "text-warning!" : ""}
+            />
+          }
         />
-        <Button variant="secondary" iconOnly icon={<Clock size={15} />} onClick={() => setShowSnooze(true)} title="Snooze (h)" />
-        <Button
-          variant="secondary"
-          iconOnly
-          icon={<Ban size={15} />}
-          onClick={handleSpam}
-          title={isSpamView ? "Not Spam (!)" : "Report Spam (!)"}
+        <ToolbarButton render={<IconButton variant="secondary" label="Snooze" shortcut="h" icon={<Clock size={15} />} onClick={() => setShowSnooze(true)} />} />
+        <ToolbarButton
+          render={
+            <IconButton
+              variant="secondary"
+              label={isSpamView ? "Not Spam" : "Report Spam"}
+              shortcut="!"
+              icon={<Ban size={15} />}
+              onClick={handleSpam}
+            />
+          }
         />
-        <Button
-          variant="secondary"
-          iconOnly
-          icon={<FolderInput size={15} />}
-          onClick={() => {
-            if (!activeAccountId) return;
-            window.dispatchEvent(new CustomEvent("velo-move-to-folder", { detail: { threadIds: [thread.id] } }));
-          }}
-          title="Move to folder (v)"
+        <ToolbarButton
+          render={
+            <IconButton
+              variant="secondary"
+              label="Move to folder"
+              shortcut="v"
+              icon={<FolderInput size={15} />}
+              onClick={() => {
+                if (!activeAccountId) return;
+                window.dispatchEvent(new CustomEvent("velo-move-to-folder", { detail: { threadIds: [thread.id] } }));
+              }}
+            />
+          }
         />
-        <Button
-          variant="secondary"
-          iconOnly
-          icon={<Pin size={15} className={thread.isPinned ? "fill-current" : ""} />}
-          onClick={handleTogglePin}
-          title={thread.isPinned ? "Unpin (p)" : "Pin (p)"}
-          className={thread.isPinned ? "text-accent" : ""}
+        <ToolbarButton
+          render={
+            <IconButton
+              variant="secondary"
+              label={thread.isPinned ? "Unpin" : "Pin"}
+              shortcut="p"
+              icon={<Pin size={15} className={thread.isPinned ? "fill-current" : ""} />}
+              onClick={handleTogglePin}
+              className={thread.isPinned ? "text-accent!" : ""}
+            />
+          }
         />
-        <Button
-          variant="secondary"
-          iconOnly
-          icon={<VolumeX size={15} className={thread.isMuted ? "fill-current" : ""} />}
-          onClick={handleToggleMute}
-          title={thread.isMuted ? "Unmute (m)" : "Mute (m)"}
-          className={thread.isMuted ? "text-warning" : ""}
+        <ToolbarButton
+          render={
+            <IconButton
+              variant="secondary"
+              label={thread.isMuted ? "Unmute" : "Mute"}
+              shortcut="m"
+              icon={<VolumeX size={15} className={thread.isMuted ? "fill-current" : ""} />}
+              onClick={handleToggleMute}
+              className={thread.isMuted ? "text-warning!" : ""}
+            />
+          }
         />
         {hasFollowUp ? (
-          <Button
-            variant="secondary"
-            iconOnly
-            icon={<BellRing size={15} className="fill-current" />}
-            onClick={handleCancelFollowUp}
-            title="Cancel follow-up reminder"
-            className="text-accent"
+          <ToolbarButton
+            render={
+              <IconButton
+                variant="secondary"
+                label="Cancel follow-up reminder"
+                icon={<BellRing size={15} className="fill-current" />}
+                onClick={handleCancelFollowUp}
+                className="text-accent!"
+              />
+            }
           />
         ) : (
-          <Button
-            variant="secondary"
-            iconOnly
-            icon={<BellRing size={15} />}
-            onClick={() => setShowFollowUp(true)}
-            title="Remind me if no reply"
+          <ToolbarButton
+            render={
+              <IconButton
+                variant="secondary"
+                label="Remind me if no reply"
+                icon={<BellRing size={15} />}
+                onClick={() => setShowFollowUp(true)}
+              />
+            }
           />
         )}
         {hasUnsubscribe && (
-          <Button
-            variant="secondary"
-            iconOnly
-            icon={<MailMinus size={15} />}
-            onClick={handleUnsubscribe}
-            title={unsubscribeStatus === "loading" ? "Unsubscribing..." : unsubscribeStatus === "done" ? "Unsubscribed" : "Unsubscribe (u)"}
-            className={unsubscribeStatus === "done" ? "text-success" : ""}
+          <ToolbarButton
+            render={
+              <IconButton
+                variant="secondary"
+                label={unsubscribeStatus === "loading" ? "Unsubscribing..." : unsubscribeStatus === "done" ? "Unsubscribed" : "Unsubscribe"}
+                shortcut={unsubscribeStatus === "idle" ? "u" : undefined}
+                icon={<MailMinus size={15} />}
+                onClick={handleUnsubscribe}
+                className={unsubscribeStatus === "done" ? "text-success!" : ""}
+              />
+            }
           />
         )}
 
-        {/* Spacer */}
         <div className="ml-auto" />
 
-        {/* Utility group */}
-        <Button variant="secondary" iconOnly icon={<Printer size={15} />} onClick={onPrint} title="Print" />
-        <Button variant="secondary" iconOnly icon={<Download size={15} />} onClick={onExport} title="Export as .eml" />
-        <Button variant="secondary" iconOnly icon={<ExternalLink size={15} />} onClick={onPopOut} title="Open in new window" />
-        <Button
-          variant="secondary"
-          iconOnly
-          icon={<ListTodo size={15} className={taskSidebarVisible ? "text-accent" : ""} />}
-          onClick={onToggleTaskSidebar}
-          title={taskSidebarVisible ? "Hide task panel" : "Show task panel"}
+        <ToolbarButton render={<IconButton variant="secondary" label="Print" icon={<Printer size={15} />} onClick={onPrint} />} />
+        <ToolbarButton render={<IconButton variant="secondary" label="Export as .eml" icon={<Download size={15} />} onClick={onExport} />} />
+        <ToolbarButton render={<IconButton variant="secondary" label="Open in new window" icon={<ExternalLink size={15} />} onClick={onPopOut} />} />
+        <ToolbarButton
+          render={
+            <IconButton
+              variant="secondary"
+              label={taskSidebarVisible ? "Hide task panel" : "Show task panel"}
+              icon={<ListTodo size={15} className={taskSidebarVisible ? "text-accent" : ""} />}
+              onClick={onToggleTaskSidebar}
+            />
+          }
         />
-        <Button
-          variant="secondary"
-          iconOnly
-          icon={contactSidebarVisible ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}
-          onClick={onToggleContactSidebar}
-          title={contactSidebarVisible ? "Hide contact sidebar" : "Show contact sidebar"}
+        <ToolbarButton
+          render={
+            <IconButton
+              variant="secondary"
+              label={contactSidebarVisible ? "Hide contact sidebar" : "Show contact sidebar"}
+              icon={contactSidebarVisible ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}
+              onClick={onToggleContactSidebar}
+            />
+          }
         />
-      </div>
+      </Toolbar>
 
       <SnoozeDialog
         isOpen={showSnooze}

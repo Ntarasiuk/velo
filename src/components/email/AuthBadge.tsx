@@ -1,14 +1,12 @@
-import { useState } from "react";
 import { ShieldCheck, ShieldAlert, ShieldX, ShieldQuestion } from "lucide-react";
 import type { AuthResult } from "@/services/gmail/authParser";
+import { Tooltip } from "@/components/ui/Tooltip";
 
 interface AuthBadgeProps {
   authResults: string | null;
 }
 
 export function AuthBadge({ authResults }: AuthBadgeProps) {
-  const [showTooltip, setShowTooltip] = useState(false);
-
   if (!authResults) return null;
 
   let parsed: AuthResult;
@@ -56,19 +54,10 @@ export function AuthBadge({ authResults }: AuthBadgeProps) {
   }
 
   return (
-    <span
-      className={`relative inline-flex items-center ${colorClass}`}
-      onMouseEnter={() => setShowTooltip(true)}
-      onMouseLeave={() => setShowTooltip(false)}
-      aria-label={label}
-      role="img"
-    >
-      {icon}
-      {showTooltip && (
-        <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1 px-2 py-1.5 text-xs rounded-md bg-bg-tertiary text-text-primary border border-border-secondary shadow-md whitespace-pre z-50 pointer-events-none">
-          {tooltipLines}
-        </span>
-      )}
-    </span>
+    <Tooltip content={<span className="whitespace-pre">{tooltipLines}</span>} side="top" type="description">
+      <span className={`inline-flex items-center ${colorClass}`} aria-label={label} role="img">
+        {icon}
+      </span>
+    </Tooltip>
   );
 }

@@ -1,8 +1,36 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, type ReactNode } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Minus, Square, X, Copy } from "lucide-react";
+import { Button as UiButton } from "@ui-sdk/react/button";
+import { Tooltip } from "../ui/Tooltip";
 
 const isMac = navigator.userAgent.includes("Macintosh");
+
+// Full-height window controls don't fit the shared Button sizes, so they reset ui-sdk's default button look here.
+function WindowButton({
+  label,
+  onClick,
+  danger = false,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  danger?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <Tooltip content={label} type="label">
+      <UiButton
+        onClick={onClick}
+        className={`h-full px-3.5 flex items-center justify-center rounded-none border-0 bg-transparent text-sidebar-text/70 transition-colors ${
+          danger ? "hover:bg-danger hover:text-white" : "hover:bg-sidebar-hover"
+        }`}
+      >
+        {children}
+      </UiButton>
+    </Tooltip>
+  );
+}
 
 export function TitleBar() {
   const [maximized, setMaximized] = useState(false);
@@ -39,27 +67,15 @@ export function TitleBar() {
       {/* Window controls — right side (hidden on macOS, uses native traffic lights) */}
       {!isMac && (
         <div className="flex items-center h-full">
-          <button
-            onClick={handleMinimize}
-            className="h-full px-3.5 flex items-center justify-center text-sidebar-text/70 hover:bg-sidebar-hover transition-colors"
-            title="Minimize"
-          >
-            <Minus size={14} />
-          </button>
-          <button
-            onClick={handleMaximize}
-            className="h-full px-3.5 flex items-center justify-center text-sidebar-text/70 hover:bg-sidebar-hover transition-colors"
-            title={maximized ? "Restore" : "Maximize"}
-          >
-            {maximized ? <Copy size={12} /> : <Square size={12} />}
-          </button>
-          <button
-            onClick={handleClose}
-            className="h-full px-3.5 flex items-center justify-center text-sidebar-text/70 hover:bg-danger hover:text-white transition-colors"
-            title="Close"
-          >
-            <X size={14} />
-          </button>
+          <WindowButton label="Minimize" onClick={handleMinimize}>
+            <Minus className="size-3.5" />
+          </WindowButton>
+          <WindowButton label={maximized ? "Restore" : "Maximize"} onClick={handleMaximize}>
+            {maximized ? <Copy className="size-3" /> : <Square className="size-3" />}
+          </WindowButton>
+          <WindowButton label="Close" onClick={handleClose} danger>
+            <X className="size-3.5" />
+          </WindowButton>
         </div>
       )}
     </div>

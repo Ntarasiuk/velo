@@ -4,7 +4,10 @@ import { writeFile } from "@tauri-apps/plugin-fs";
 import { getAttachmentsForMessage, type DbAttachment } from "@/services/db/attachments";
 import { getEmailProvider } from "@/services/email/providerFactory";
 import { Modal } from "@/components/ui/Modal";
-import { Download, Eye } from "lucide-react";
+import { Button as UiButton } from "@ui-sdk/react/button";
+import { Button } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
+import { Download, Eye, X } from "lucide-react";
 import { formatFileSize, isImage, isPdf, isText, canPreview, getFileIcon } from "@/utils/fileTypeHelpers";
 
 /** Dedup attachments by filename+size (content-based) */
@@ -47,10 +50,10 @@ export function AttachmentList({ accountId, messageId, attachments, referencedCi
         </div>
         <div className="flex flex-wrap gap-2">
           {fileAttachments.map((att) => (
-            <button
+            <UiButton
               key={att.id}
               onClick={() => setPreview(att)}
-              className="flex items-center gap-2 px-3 py-1.5 text-xs rounded-md border border-border-primary hover:bg-bg-hover transition-colors"
+              className="h-auto flex items-center gap-2 px-3 py-1.5 text-xs font-normal rounded-md border border-border-primary bg-transparent hover:bg-bg-hover transition-colors"
             >
               <span className="text-text-tertiary">{getFileIcon(att.mime_type)}</span>
               <span className="text-text-secondary truncate max-w-[200px]">
@@ -61,7 +64,7 @@ export function AttachmentList({ accountId, messageId, attachments, referencedCi
                   {formatFileSize(att.size)}
                 </span>
               )}
-            </button>
+            </UiButton>
           ))}
         </div>
       </div>
@@ -183,20 +186,15 @@ export function AttachmentPreview({
         )}
       </div>
       <div className="flex items-center gap-2 shrink-0 ml-4">
-        <button
+        <Button
+          variant="primary"
           onClick={handleDownload}
           disabled={saving}
-          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-accent hover:bg-accent-hover rounded-md transition-colors disabled:opacity-50"
+          icon={<Download className="size-[13px]" />}
         >
-          <Download size={13} />
           {saving ? "Saving..." : "Download"}
-        </button>
-        <button
-          onClick={handleClose}
-          className="text-text-tertiary hover:text-text-primary text-lg leading-none"
-        >
-          ×
-        </button>
+        </Button>
+        <IconButton label="Close" icon={<X className="size-3.5" />} size="xs" onClick={handleClose} />
       </div>
     </div>
   );

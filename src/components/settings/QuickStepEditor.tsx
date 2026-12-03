@@ -1,5 +1,11 @@
-import { useState, useEffect, useCallback } from "react";
-import { Trash2, Pencil, Plus, GripVertical, ChevronDown } from "lucide-react";
+import { useState, useEffect, useCallback, useMemo } from "react";
+import { Trash2, Pencil, Plus, GripVertical } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { Checkbox } from "@/components/ui/Checkbox";
+import { IconButton } from "@/components/ui/IconButton";
+import { Select } from "@/components/ui/Select";
+import { Switch } from "@/components/ui/Switch";
+import { TextField } from "@/components/ui/TextField";
 import { useAccountStore } from "@/stores/accountStore";
 import { getLabelsForAccount, type DbLabel } from "@/services/db/labels";
 import {
@@ -33,6 +39,16 @@ function describeActions(actionsJson: string): string {
     return "Invalid actions";
   }
 }
+
+const ACTION_OPTIONS = ACTION_TYPE_METADATA.map((m) => ({ value: m.type, label: m.label }));
+const CATEGORY_OPTIONS = ALL_CATEGORIES.map((cat) => ({ value: cat, label: cat }));
+const SNOOZE_OPTIONS = [
+  { value: "3600000", label: "1 hour" },
+  { value: "14400000", label: "4 hours" },
+  { value: "86400000", label: "Tomorrow" },
+  { value: "172800000", label: "2 days" },
+  { value: "604800000", label: "1 week" },
+];
 
 export function QuickStepEditor() {
   const activeAccountId = useAccountStore((s) => s.activeAccountId);
@@ -161,6 +177,8 @@ export function QuickStepEditor() {
     });
   }, []);
 
+  const labelOptions = useMemo(() => labels.map((l) => ({ value: l.id, label: l.name })), [labels]);
+
   return (
     <div className="space-y-3">
       {quickSteps.map((qs) => (
@@ -190,73 +208,62 @@ export function QuickStepEditor() {
             </div>
           </div>
           <div className="flex items-center gap-1">
-            <button
-              onClick={() => handleToggleEnabled(qs)}
-              className={`w-8 h-4 rounded-full transition-colors relative ${
-                qs.is_enabled === 1 ? "bg-accent" : "bg-bg-tertiary"
-              }`}
-              title={qs.is_enabled === 1 ? "Disable" : "Enable"}
-            >
-              <span
-                className={`absolute top-0.5 left-0.5 w-3 h-3 bg-white rounded-full transition-transform shadow ${
-                  qs.is_enabled === 1 ? "translate-x-4" : ""
-                }`}
-              />
-            </button>
-            <button
+            <Switch
+              checked={qs.is_enabled === 1}
+              onCheckedChange={() => handleToggleEnabled(qs)}
+              aria-label={`Enable ${qs.name}`}
+            />
+            <IconButton
+              label="Edit quick step"
+              size="xs"
+              icon={<Pencil className="size-3.5" />}
               onClick={() => handleEdit(qs)}
-              className="p-1 text-text-tertiary hover:text-text-primary"
-            >
-              <Pencil size={13} />
-            </button>
-            <button
+            />
+            <IconButton
+              label="Delete quick step"
+              size="xs"
+              icon={<Trash2 className="size-3.5" />}
               onClick={() => handleDelete(qs.id)}
-              className="p-1 text-text-tertiary hover:text-danger"
-            >
-              <Trash2 size={13} />
-            </button>
+            />
           </div>
         </div>
       ))}
 
       {showForm ? (
         <div className="border border-border-primary rounded-md p-3 space-y-3">
-          <input
+          <TextField
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Quick step name"
-            className="w-full px-3 py-1.5 bg-bg-tertiary border border-border-primary rounded text-sm text-text-primary outline-none focus:border-accent"
+            aria-label="Quick step name"
           />
-          <input
+          <TextField
             type="text"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             placeholder="Description (optional)"
-            className="w-full px-3 py-1 bg-bg-tertiary border border-border-primary rounded text-xs text-text-primary outline-none focus:border-accent"
+            aria-label="Description"
           />
 
           <div className="flex gap-3">
-            <div className="flex-1">
-              <label className="text-xs text-text-secondary block mb-1">Shortcut (optional)</label>
-              <input
-                type="text"
-                value={shortcut}
-                onChange={(e) => setShortcut(e.target.value)}
-                placeholder="e.g. Ctrl+Shift+1"
-                className="w-full px-3 py-1 bg-bg-tertiary border border-border-primary rounded text-xs text-text-primary outline-none focus:border-accent font-mono"
-              />
-            </div>
-            <div className="flex-1">
-              <label className="text-xs text-text-secondary block mb-1">Icon (optional)</label>
-              <input
-                type="text"
-                value={icon}
-                onChange={(e) => setIcon(e.target.value)}
-                placeholder="e.g. Archive, Star"
-                className="w-full px-3 py-1 bg-bg-tertiary border border-border-primary rounded text-xs text-text-primary outline-none focus:border-accent"
-              />
-            </div>
+            <TextField
+              label="Shortcut (optional)"
+              type="text"
+              value={shortcut}
+              onChange={(e) => setShortcut(e.target.value)}
+              placeholder="e.g. Ctrl+Shift+1"
+              className="flex-1"
+              inputClassName="font-mono"
+            />
+            <TextField
+              label="Icon (optional)"
+              type="text"
+              value={icon}
+              onChange={(e) => setIcon(e.target.value)}
+              placeholder="e.g. Archive, Star"
+              className="flex-1"
+            />
           </div>
 
           <div>
@@ -273,112 +280,78 @@ export function QuickStepEditor() {
                       {index + 1}.
                     </span>
                     <div className="flex-1 space-y-1">
-                      <div className="relative">
-                        <select
-                          value={action.type}
-                          onChange={(e) => updateAction(index, e.target.value as QuickStepActionType)}
-                          className="w-full bg-bg-tertiary text-text-primary text-xs px-2 py-1.5 rounded border border-border-primary appearance-none pr-6"
-                        >
-                          {ACTION_TYPE_METADATA.map((m) => (
-                            <option key={m.type} value={m.type}>
-                              {m.label}
-                            </option>
-                          ))}
-                        </select>
-                        <ChevronDown size={10} className="absolute right-2 top-1/2 -translate-y-1/2 text-text-tertiary pointer-events-none" />
-                      </div>
+                      <Select
+                        aria-label={`Action ${index + 1}`}
+                        options={ACTION_OPTIONS}
+                        value={action.type}
+                        onValueChange={(v) => updateAction(index, v as QuickStepActionType)}
+                        className="w-full"
+                      />
                       {needsLabelParam && labels.length > 0 && (
-                        <select
-                          value={action.params?.labelId ?? ""}
-                          onChange={(e) => updateActionParams(index, { labelId: e.target.value })}
-                          className="w-full bg-bg-tertiary text-text-primary text-xs px-2 py-1 rounded border border-border-primary"
-                        >
-                          <option value="">Select label...</option>
-                          {labels.map((l) => (
-                            <option key={l.id} value={l.id}>{l.name}</option>
-                          ))}
-                        </select>
+                        <Select
+                          aria-label={`Action ${index + 1} label`}
+                          options={labelOptions}
+                          value={action.params?.labelId || null}
+                          placeholder="Select label..."
+                          onValueChange={(v) => updateActionParams(index, { labelId: v })}
+                          className="w-full"
+                        />
                       )}
                       {needsCategoryParam && (
-                        <select
-                          value={action.params?.category ?? ""}
-                          onChange={(e) => updateActionParams(index, { category: e.target.value })}
-                          className="w-full bg-bg-tertiary text-text-primary text-xs px-2 py-1 rounded border border-border-primary"
-                        >
-                          <option value="">Select category...</option>
-                          {ALL_CATEGORIES.map((cat) => (
-                            <option key={cat} value={cat}>{cat}</option>
-                          ))}
-                        </select>
+                        <Select
+                          aria-label={`Action ${index + 1} category`}
+                          options={CATEGORY_OPTIONS}
+                          value={action.params?.category || null}
+                          placeholder="Select category..."
+                          onValueChange={(v) => updateActionParams(index, { category: v })}
+                          className="w-full"
+                        />
                       )}
                       {needsSnoozeDuration && (
-                        <select
-                          value={action.params?.snoozeDuration ?? ""}
-                          onChange={(e) => updateActionParams(index, { snoozeDuration: Number(e.target.value) })}
-                          className="w-full bg-bg-tertiary text-text-primary text-xs px-2 py-1 rounded border border-border-primary"
-                        >
-                          <option value="">Select duration...</option>
-                          <option value={3600000}>1 hour</option>
-                          <option value={14400000}>4 hours</option>
-                          <option value={86400000}>Tomorrow</option>
-                          <option value={172800000}>2 days</option>
-                          <option value={604800000}>1 week</option>
-                        </select>
+                        <Select
+                          aria-label={`Action ${index + 1} snooze duration`}
+                          options={SNOOZE_OPTIONS}
+                          value={action.params?.snoozeDuration ? String(action.params.snoozeDuration) : null}
+                          placeholder="Select duration..."
+                          onValueChange={(v) => updateActionParams(index, { snoozeDuration: Number(v) })}
+                          className="w-full"
+                        />
                       )}
                     </div>
-                    <button
+                    <IconButton
+                      label="Remove action"
+                      size="xs"
+                      icon={<Trash2 className="size-3" />}
                       onClick={() => removeAction(index)}
-                      className="p-1 text-text-tertiary hover:text-danger mt-0.5"
-                      title="Remove action"
-                    >
-                      <Trash2 size={12} />
-                    </button>
+                    />
                   </div>
                 );
               })}
             </div>
-            <button
-              onClick={addAction}
-              className="flex items-center gap-1 text-xs text-accent hover:text-accent-hover mt-2"
-            >
-              <Plus size={12} />
+            <Button variant="ghost" size="xs" icon={<Plus className="size-3" />} onClick={addAction} className="mt-2 -ml-2">
               Add action
-            </button>
+            </Button>
           </div>
 
-          <label className="flex items-center gap-1.5 text-xs text-text-secondary">
-            <input
-              type="checkbox"
-              checked={continueOnError}
-              onChange={(e) => setContinueOnError(e.target.checked)}
-              className="rounded"
-            />
-            Continue on error (run remaining actions even if one fails)
-          </label>
+          <Checkbox
+            checked={continueOnError}
+            onCheckedChange={setContinueOnError}
+            label="Continue on error (run remaining actions even if one fails)"
+          />
 
           <div className="flex items-center gap-2">
-            <button
-              onClick={handleSave}
-              disabled={!name.trim() || actions.length === 0}
-              className="px-3 py-1.5 text-xs font-medium text-white bg-accent hover:bg-accent-hover rounded-md transition-colors disabled:opacity-50"
-            >
+            <Button variant="primary" onClick={handleSave} disabled={!name.trim() || actions.length === 0}>
               {editingId ? "Update" : "Save"}
-            </button>
-            <button
-              onClick={resetForm}
-              className="px-3 py-1.5 text-xs text-text-secondary hover:text-text-primary rounded-md transition-colors"
-            >
+            </Button>
+            <Button variant="secondary" onClick={resetForm}>
               Cancel
-            </button>
+            </Button>
           </div>
         </div>
       ) : (
-        <button
-          onClick={() => setShowForm(true)}
-          className="text-xs text-accent hover:text-accent-hover"
-        >
+        <Button variant="ghost" size="xs" onClick={() => setShowForm(true)} className="-ml-2">
           + Add quick step
-        </button>
+        </Button>
       )}
     </div>
   );

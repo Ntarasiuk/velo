@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { TextField } from "@/components/ui/TextField";
+import { Button } from "@/components/ui/Button";
 import { insertCalDavAccount } from "@/services/db/accounts";
 import { useAccountStore } from "@/stores/accountStore";
 import { discoverCalDavSettings, testCalDavConnection } from "@/services/calendar/autoDiscovery";
@@ -130,21 +131,17 @@ export function AddCalDavAccount({ onClose, onSuccess, onBack }: AddCalDavAccoun
             />
 
             <div className="flex justify-between pt-2">
-              <button
-                onClick={onBack}
-                className="flex items-center gap-1 text-sm text-text-secondary hover:text-text-primary transition-colors"
-              >
-                <ArrowLeft size={14} />
+              <Button variant="secondary" icon={<ArrowLeft className="size-3.5" />} onClick={onBack}>
                 Back
-              </button>
-              <button
-                onClick={handleDiscoverAndNext}
+              </Button>
+              <Button
+                variant="primary"
+                onClick={() => { void handleDiscoverAndNext(); }}
                 disabled={!email.trim()}
-                className="flex items-center gap-1 px-4 py-2 text-sm font-medium text-white bg-accent hover:bg-accent-hover rounded-md transition-colors disabled:opacity-50"
               >
                 Next
-                <ArrowRight size={14} />
-              </button>
+                <ArrowRight className="size-3.5" aria-hidden="true" />
+              </Button>
             </div>
           </div>
         )}
@@ -188,21 +185,17 @@ export function AddCalDavAccount({ onClose, onSuccess, onBack }: AddCalDavAccoun
             />
 
             <div className="flex justify-between pt-2">
-              <button
-                onClick={() => setStep("basic")}
-                className="flex items-center gap-1 text-sm text-text-secondary hover:text-text-primary transition-colors"
-              >
-                <ArrowLeft size={14} />
+              <Button variant="secondary" icon={<ArrowLeft className="size-3.5" />} onClick={() => setStep("basic")}>
                 Back
-              </button>
-              <button
+              </Button>
+              <Button
+                variant="primary"
                 onClick={() => { setStep("test"); handleTest(); }}
                 disabled={!caldavUrl || !password}
-                className="flex items-center gap-1 px-4 py-2 text-sm font-medium text-white bg-accent hover:bg-accent-hover rounded-md transition-colors disabled:opacity-50"
               >
                 Test & Connect
-                <ArrowRight size={14} />
-              </button>
+                <ArrowRight className="size-3.5" aria-hidden="true" />
+              </Button>
             </div>
           </div>
         )}
@@ -239,29 +232,22 @@ export function AddCalDavAccount({ onClose, onSuccess, onBack }: AddCalDavAccoun
             </div>
 
             <div className="flex justify-between pt-2">
-              <button
+              <Button
+                variant="secondary"
+                icon={<ArrowLeft className="size-3.5" />}
                 onClick={() => { setStep("server"); setTestResult(null); }}
-                className="flex items-center gap-1 text-sm text-text-secondary hover:text-text-primary transition-colors"
               >
-                <ArrowLeft size={14} />
                 Back
-              </button>
+              </Button>
 
               {testResult?.success ? (
-                <button
-                  onClick={handleCreate}
-                  disabled={creating}
-                  className="flex items-center gap-1 px-4 py-2 text-sm font-medium text-white bg-accent hover:bg-accent-hover rounded-md transition-colors disabled:opacity-50"
-                >
+                <Button variant="primary" onClick={() => { void handleCreate(); }} disabled={creating}>
                   {creating ? "Creating..." : "Add Account"}
-                </button>
+                </Button>
               ) : !testing ? (
-                <button
-                  onClick={handleTest}
-                  className="flex items-center gap-1 px-4 py-2 text-sm font-medium text-white bg-accent hover:bg-accent-hover rounded-md transition-colors"
-                >
+                <Button variant="primary" onClick={() => { void handleTest(); }}>
                   Retry
-                </button>
+                </Button>
               ) : null}
             </div>
           </div>
@@ -274,12 +260,9 @@ export function AddCalDavAccount({ onClose, onSuccess, onBack }: AddCalDavAccoun
             <p className="text-xs text-text-tertiary mt-1">
               Your calendars will sync automatically.
             </p>
-            <button
-              onClick={onSuccess}
-              className="mt-4 px-4 py-2 text-sm font-medium text-white bg-accent hover:bg-accent-hover rounded-md transition-colors"
-            >
+            <Button variant="primary" onClick={onSuccess} className="mt-4">
               Done
-            </button>
+            </Button>
           </div>
         )}
       </div>

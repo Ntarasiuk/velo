@@ -3,6 +3,9 @@ import { Paperclip, X } from "lucide-react";
 import { useComposerStore, type ComposerAttachment } from "@/stores/composerStore";
 import { readFileAsBase64 } from "@/utils/fileUtils";
 import { formatFileSize } from "@/utils/fileTypeHelpers";
+import { Button } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
+import { Tooltip } from "@/components/ui/Tooltip";
 
 const MAX_TOTAL_SIZE = 24 * 1024 * 1024; // 24MB
 
@@ -48,15 +51,17 @@ export function AttachmentPicker() {
       />
 
       <div className="flex items-center gap-2 flex-wrap">
-        <button
-          type="button"
-          onClick={() => inputRef.current?.click()}
-          className="flex items-center gap-1 text-xs text-text-tertiary hover:text-text-primary transition-colors py-1"
-          title="Attach files"
-        >
-          <Paperclip size={14} />
-          <span>Attach</span>
-        </button>
+        <Tooltip content="Attach files" type="description">
+          <Button
+            variant="ghost"
+            size="xs"
+            icon={<Paperclip />}
+            onClick={() => inputRef.current?.click()}
+            className="-ml-2 my-0.5"
+          >
+            Attach
+          </Button>
+        </Tooltip>
 
         {attachments.map((att) => (
           <div
@@ -69,12 +74,14 @@ export function AttachmentPicker() {
             <span className="text-text-tertiary">
               {formatFileSize(att.size)}
             </span>
-            <button
+            <IconButton
+              label={`Remove ${att.filename}`}
+              tooltip={false}
+              icon={<X className="size-3" />}
+              size="xs"
               onClick={() => removeAttachment(att.id)}
-              className="text-text-tertiary hover:text-text-primary"
-            >
-              <X size={12} />
-            </button>
+              className="size-4 p-0"
+            />
           </div>
         ))}
 

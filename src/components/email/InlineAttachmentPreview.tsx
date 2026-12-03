@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import type { DbAttachment } from "@/services/db/attachments";
 import { getEmailProvider } from "@/services/email/providerFactory";
+import { Button as UiButton } from "@ui-sdk/react/button";
+import { Tooltip } from "@/components/ui/Tooltip";
 import { FileText } from "lucide-react";
 import { formatFileSize, isImage, isPdf } from "@/utils/fileTypeHelpers";
 
@@ -64,12 +66,12 @@ export function InlineAttachmentPreview({
       {pdfs.length > 0 && (
         <div className="space-y-1">
           {pdfs.map((att) => (
-            <button
+            <UiButton
               key={att.id}
               onClick={() => onAttachmentClick(att)}
-              className="flex items-center gap-2 px-3 py-2 rounded-md bg-bg-tertiary/50 hover:bg-bg-hover transition-colors w-full text-left"
+              className="h-auto flex items-center justify-start gap-2 px-3 py-2 rounded-md border-0 font-normal bg-bg-tertiary/50 hover:bg-bg-hover transition-colors w-full text-left"
             >
-              <FileText size={16} className="text-danger shrink-0" />
+              <FileText className="size-4 text-danger shrink-0" />
               <div className="min-w-0">
                 <div className="text-xs text-text-primary truncate">
                   {att.filename ?? "Document.pdf"}
@@ -80,7 +82,7 @@ export function InlineAttachmentPreview({
                   </div>
                 )}
               </div>
-            </button>
+            </UiButton>
           ))}
         </div>
       )}
@@ -160,29 +162,30 @@ function ImageThumbnail({
 
   return (
     <div ref={observerRef}>
-      <button
-        onClick={onClick}
-        className="block rounded-md overflow-hidden border border-border-secondary hover:border-accent transition-colors"
-        title={attachment.filename ?? "Image"}
-      >
-        {loading && (
-          <div className="w-[200px] h-[120px] bg-bg-tertiary animate-pulse flex items-center justify-center">
-            <span className="text-xs text-text-tertiary">Loading...</span>
-          </div>
-        )}
-        {thumbnailUrl && (
-          <img
-            src={thumbnailUrl}
-            alt={attachment.filename ?? "Image"}
-            className="max-w-[200px] max-h-[200px] object-cover"
-          />
-        )}
-        {!loading && !thumbnailUrl && (
-          <div className="w-[200px] h-[120px] bg-bg-tertiary flex items-center justify-center">
-            <span className="text-xs text-text-tertiary">Image</span>
-          </div>
-        )}
-      </button>
+      <Tooltip content={attachment.filename ?? "Image"} type="label">
+        <UiButton
+          onClick={onClick}
+          className="block h-auto p-0 rounded-md overflow-hidden border border-border-secondary bg-transparent hover:border-accent transition-colors"
+        >
+          {loading && (
+            <div className="w-[200px] h-[120px] bg-bg-tertiary animate-pulse flex items-center justify-center">
+              <span className="text-xs text-text-tertiary">Loading...</span>
+            </div>
+          )}
+          {thumbnailUrl && (
+            <img
+              src={thumbnailUrl}
+              alt={attachment.filename ?? "Image"}
+              className="max-w-[200px] max-h-[200px] object-cover"
+            />
+          )}
+          {!loading && !thumbnailUrl && (
+            <div className="w-[200px] h-[120px] bg-bg-tertiary flex items-center justify-center">
+              <span className="text-xs text-text-tertiary">Image</span>
+            </div>
+          )}
+        </UiButton>
+      </Tooltip>
     </div>
   );
 }

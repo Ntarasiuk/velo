@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { useParams } from "@tanstack/react-router";
 import { useUIStore } from "@/stores/uiStore";
 import { navigateToLabel, navigateToSettings } from "@/router/navigate";
@@ -36,6 +36,7 @@ import {
   ChevronUp,
   ChevronDown,
   RotateCcw,
+  X,
   type LucideIcon,
 } from "lucide-react";
 import { SignatureEditor } from "./SignatureEditor";
@@ -59,7 +60,17 @@ import {
 import { ALL_NAV_ITEMS } from "@/components/layout/Sidebar";
 import type { SidebarNavItem } from "@/stores/uiStore";
 import { Button } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
 import { TextField } from "@/components/ui/TextField";
+import { Select, type SelectOption } from "@/components/ui/Select";
+import { Switch } from "@/components/ui/Switch";
+import { Checkbox } from "@/components/ui/Checkbox";
+import { Tabs, TabsList, TabsTab, TabsPanel } from "@/components/ui/Tabs";
+import { Tooltip } from "@/components/ui/Tooltip";
+import { cx, isolatePopupKeys } from "@/components/ui/utils";
+import { Radio, RadioGroup } from "@ui-sdk/react/radio";
+import { Toggle, ToggleGroup } from "@ui-sdk/react/toggle";
+import { TimeInput } from "@ui-sdk/react/time-input";
 import appIcon from "@/assets/icon.png";
 
 type SettingsTab = "general" | "notifications" | "composing" | "mail-rules" | "people" | "accounts" | "shortcuts" | "ai" | "about";
@@ -75,6 +86,91 @@ const tabs: { id: SettingsTab; label: string; icon: LucideIcon }[] = [
   { id: "ai", label: "AI", icon: Sparkles },
   { id: "about", label: "About", icon: Info },
 ];
+
+const THEME_OPTIONS: SelectOption<"light" | "dark" | "system">[] = [
+  { value: "system", label: "System" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+];
+const READING_PANE_OPTIONS: SelectOption<"right" | "bottom" | "hidden">[] = [
+  { value: "right", label: "Right" },
+  { value: "bottom", label: "Bottom" },
+  { value: "hidden", label: "Off" },
+];
+const DENSITY_OPTIONS: SelectOption<"compact" | "default" | "spacious">[] = [
+  { value: "compact", label: "Compact" },
+  { value: "default", label: "Default" },
+  { value: "spacious", label: "Spacious" },
+];
+const FONT_SCALE_OPTIONS: SelectOption<"small" | "default" | "large" | "xlarge">[] = [
+  { value: "small", label: "Small" },
+  { value: "default", label: "Default" },
+  { value: "large", label: "Large" },
+  { value: "xlarge", label: "Extra Large" },
+];
+const INBOX_VIEW_OPTIONS: SelectOption<"unified" | "split">[] = [
+  { value: "unified", label: "Unified" },
+  { value: "split", label: "Split (Categories)" },
+];
+const PHISHING_SENSITIVITY_OPTIONS: SelectOption<"low" | "default" | "high">[] = [
+  { value: "low", label: "Low (fewer warnings)" },
+  { value: "default", label: "Default" },
+  { value: "high", label: "High (more warnings)" },
+];
+const CACHE_SIZE_OPTIONS: SelectOption[] = [
+  { value: "100", label: "100 MB" },
+  { value: "250", label: "250 MB" },
+  { value: "500", label: "500 MB" },
+  { value: "1000", label: "1 GB" },
+  { value: "2000", label: "2 GB" },
+];
+const UNDO_DELAY_OPTIONS: SelectOption[] = [
+  { value: "5", label: "5 seconds" },
+  { value: "10", label: "10 seconds" },
+  { value: "30", label: "30 seconds" },
+];
+const REPLY_MODE_OPTIONS: SelectOption<"reply" | "replyAll">[] = [
+  { value: "reply", label: "Reply" },
+  { value: "replyAll", label: "Reply All" },
+];
+const MARK_AS_READ_OPTIONS: SelectOption<"instant" | "2s" | "manual">[] = [
+  { value: "instant", label: "Instantly" },
+  { value: "2s", label: "After 2 seconds" },
+  { value: "manual", label: "Manually" },
+];
+const SYNC_PERIOD_OPTIONS: SelectOption[] = [
+  { value: "30", label: "Last 30 days" },
+  { value: "90", label: "Last 90 days" },
+  { value: "180", label: "Last 180 days" },
+  { value: "365", label: "Last 1 year" },
+];
+const AI_PROVIDER_OPTIONS: SelectOption<AiProvider>[] = [
+  { value: "claude_code", label: "Claude subscription (Claude Code)" },
+  { value: "claude", label: "Claude (Anthropic API key)" },
+  { value: "openai", label: "OpenAI" },
+  { value: "gemini", label: "Gemini (Google)" },
+  { value: "ollama", label: "Local AI (Ollama / LMStudio)" },
+  { value: "copilot", label: "GitHub Copilot" },
+];
+const CLAUDE_CODE_MODEL_OPTIONS: SelectOption[] = CLAUDE_CODE_MODELS.map((m) => ({ value: m.id, label: m.label }));
+const PROVIDER_MODEL_OPTIONS = Object.fromEntries(
+  Object.entries(PROVIDER_MODELS).map(([provider, models]) => [
+    provider,
+    models.map((m) => ({ value: m.id, label: m.label })),
+  ]),
+) as Record<keyof typeof PROVIDER_MODELS, SelectOption[]>;
+const NOTIFY_CATEGORIES = ["Primary", "Updates", "Promotions", "Social", "Newsletters"] as const;
+
+// Velo's outlined and text-link button looks. `!` is needed because Tailwind orders same-property
+// utilities alphabetically, so a plain override can lose to the variant's own color.
+const OUTLINE_BUTTON = "bg-bg-tertiary! text-text-primary! border border-border-primary hover:bg-bg-hover!";
+const LINK_BUTTON = "h-auto px-0! py-0! hover:bg-transparent!";
+const ACCENT_LINK = cx(LINK_BUTTON, "text-accent! hover:text-accent-hover!");
+const DANGER_LINK = cx(LINK_BUTTON, "text-danger! hover:text-danger/80!");
+const LINK_CARD =
+  "w-full h-auto justify-start gap-3 px-4 py-2.5 rounded-lg! bg-bg-secondary! hover:bg-bg-hover! text-left font-normal";
+const CHIP_TOGGLE =
+  "h-auto px-2.5 py-1 text-xs rounded-full border transition-colors bg-bg-tertiary text-text-tertiary border-border-primary hover:text-text-primary data-pressed:bg-accent/15 data-pressed:text-accent data-pressed:border-accent/30";
 
 export function SettingsPage() {
   const theme = useUIStore((s) => s.theme);
@@ -101,7 +197,9 @@ export function SettingsPage() {
   const removeAccountFromStore = useAccountStore((s) => s.removeAccount);
   const { tab } = useParams({ strict: false }) as { tab?: string };
   const activeTab = (tab && tabs.some((t) => t.id === tab) ? tab : "general") as SettingsTab;
-  const setActiveTab = (t: SettingsTab) => navigateToSettings(t);
+  const handleTabChange = useCallback((t: unknown) => {
+    if (typeof t === "string") navigateToSettings(t);
+  }, []);
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
   const [undoSendDelay, setUndoSendDelay] = useState("5");
   const [clientId, setClientId] = useState("");
@@ -357,45 +455,57 @@ export function SettingsPage() {
     [],
   );
 
+  const handleColorThemeChange = useCallback(
+    (id: string | null) => {
+      if (id) setColorTheme(id as typeof colorTheme);
+    },
+    [setColorTheme],
+  );
+
+  const notifyCategoryValues = useMemo(() => [...notifyCategories], [notifyCategories]);
+
   const activeTabDef = tabs.find((t) => t.id === activeTab);
 
   return (
     <div className="flex-1 flex flex-col min-w-0 overflow-hidden bg-bg-primary/50">
       {/* Header */}
       <div className="flex items-center gap-3 px-5 py-3 border-b border-border-primary shrink-0 bg-bg-primary/60 backdrop-blur-sm">
-        <button
+        <IconButton
+          label="Back to Inbox"
+          icon={<ArrowLeft className="size-[18px]" />}
+          variant="secondary"
           onClick={() => navigateToLabel("inbox")}
-          className="p-1.5 -ml-1 rounded-md text-text-secondary hover:text-text-primary hover:bg-bg-hover transition-colors"
-          title="Back to Inbox"
-        >
-          <ArrowLeft size={18} />
-        </button>
+          className="-ml-1"
+        />
         <h1 className="text-base font-semibold text-text-primary">Settings</h1>
       </div>
 
       {/* Body: sidebar nav + content */}
-      <div className="flex flex-1 min-h-0">
+      <Tabs
+        value={activeTab}
+        onValueChange={handleTabChange}
+        orientation="vertical"
+        className="flex flex-row flex-1 min-h-0 gap-0"
+      >
         {/* Vertical tab sidebar */}
-        <nav className="w-48 border-r border-border-primary py-2 overflow-y-auto shrink-0 bg-bg-primary/30">
+        <TabsList
+          aria-label="Settings sections"
+          className="w-48 flex-col items-stretch gap-0 border-r border-border-primary! py-2! overflow-y-auto shrink-0 bg-bg-primary/30"
+        >
           {tabs.map((tab) => {
             const Icon = tab.icon;
-            const isActive = activeTab === tab.id;
             return (
-              <button
+              <TabsTab
                 key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-2.5 w-full px-4 py-2 text-[0.8125rem] transition-colors ${
-                  isActive
-                    ? "bg-bg-selected text-accent font-medium"
-                    : "text-text-secondary hover:bg-bg-hover hover:text-text-primary"
-                }`}
+                value={tab.id}
+                icon={<Icon className="size-[15px] shrink-0" />}
+                className="w-full h-auto justify-start gap-2.5 rounded-none px-4 py-2 text-[0.8125rem]! font-normal text-text-secondary! hover:bg-bg-hover hover:text-text-primary! data-selected:bg-bg-selected data-selected:font-medium data-selected:text-accent!"
               >
-                <Icon size={15} className="shrink-0" />
                 {tab.label}
-              </button>
+              </TabsTab>
             );
           })}
-        </nav>
+        </TabsList>
 
         {/* Scrollable content */}
         <div className="flex-1 overflow-y-auto">
@@ -409,1059 +519,1002 @@ export function SettingsPage() {
               </div>
             )}
 
-            <div className="space-y-8">
-              {activeTab === "general" && (
-                <>
-                  <Section title="Appearance">
-                    <SettingRow label="Theme">
-                      <select
-                        value={theme}
-                        onChange={(e) => {
-                          const val = e.target.value as "light" | "dark" | "system";
-                          setTheme(val);
-                          setSetting("theme", val);
-                        }}
-                        className="w-48 bg-bg-tertiary text-text-primary text-sm px-3 py-1.5 rounded-md border border-border-primary focus:border-accent outline-none"
-                      >
-                        <option value="system">System</option>
-                        <option value="light">Light</option>
-                        <option value="dark">Dark</option>
-                      </select>
-                    </SettingRow>
-                    <SettingRow label="Reading pane">
-                      <select
-                        value={readingPanePosition}
-                        onChange={(e) => {
-                          setReadingPanePosition(e.target.value as "right" | "bottom" | "hidden");
-                        }}
-                        className="w-48 bg-bg-tertiary text-text-primary text-sm px-3 py-1.5 rounded-md border border-border-primary focus:border-accent outline-none"
-                      >
-                        <option value="right">Right</option>
-                        <option value="bottom">Bottom</option>
-                        <option value="hidden">Off</option>
-                      </select>
-                    </SettingRow>
-                    <SettingRow label="Email density">
-                      <select
-                        value={emailDensity}
-                        onChange={(e) => {
-                          setEmailDensity(e.target.value as "compact" | "default" | "spacious");
-                        }}
-                        className="w-48 bg-bg-tertiary text-text-primary text-sm px-3 py-1.5 rounded-md border border-border-primary focus:border-accent outline-none"
-                      >
-                        <option value="compact">Compact</option>
-                        <option value="default">Default</option>
-                        <option value="spacious">Spacious</option>
-                      </select>
-                    </SettingRow>
-                    <SettingRow label="Font size">
-                      <select
-                        value={fontScale}
-                        onChange={(e) => {
-                          setFontScale(e.target.value as "small" | "default" | "large" | "xlarge");
-                        }}
-                        className="w-48 bg-bg-tertiary text-text-primary text-sm px-3 py-1.5 rounded-md border border-border-primary focus:border-accent outline-none"
-                      >
-                        <option value="small">Small</option>
-                        <option value="default">Default</option>
-                        <option value="large">Large</option>
-                        <option value="xlarge">Extra Large</option>
-                      </select>
-                    </SettingRow>
-                    <SettingRow label="Accent color">
-                      <div className="flex items-center gap-2">
-                        {COLOR_THEMES.map((t) => {
-                          const isSelected = colorTheme === t.id;
-                          return (
-                            <button
-                              key={t.id}
-                              onClick={() => setColorTheme(t.id)}
-                              title={t.name}
-                              className={`relative w-7 h-7 rounded-full transition-all ${
-                                isSelected
-                                  ? "ring-2 ring-offset-2 ring-offset-bg-primary scale-110"
-                                  : "hover:scale-105"
-                              }`}
-                              style={{
-                                backgroundColor: t.swatch,
-                                boxShadow: isSelected
-                                  ? `0 0 0 2px var(--color-bg-primary), 0 0 0 4px ${t.swatch}`
-                                  : undefined,
-                              }}
-                            >
-                              {isSelected && (
-                                <Check size={14} className="absolute inset-0 m-auto text-white drop-shadow-sm" />
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </SettingRow>
-                    <SettingRow label="Inbox view mode">
-                      <select
-                        value={inboxViewMode}
-                        onChange={(e) => {
-                          setInboxViewMode(e.target.value as "unified" | "split");
-                        }}
-                        className="w-48 bg-bg-tertiary text-text-primary text-sm px-3 py-1.5 rounded-md border border-border-primary focus:border-accent outline-none"
-                      >
-                        <option value="unified">Unified</option>
-                        <option value="split">Split (Categories)</option>
-                      </select>
-                    </SettingRow>
-                    <ToggleRow
-                      label="Reduce motion"
-                      description="Disable animated background effects (fixes flickering on some GPUs)"
-                      checked={reduceMotion}
-                      onToggle={() => setReduceMotion(!reduceMotion)}
-                    />
-                  </Section>
-
-                  <SidebarNavEditor />
-
-                  <Section title="Startup">
-                    <ToggleRow
-                      label="Launch at login"
-                      description="Start Velo automatically when you log in (minimized to tray)"
-                      checked={autostartEnabled}
-                      onToggle={handleAutostartToggle}
-                    />
-                  </Section>
-
-                  <Section title="Privacy & Security">
-                    <ToggleRow
-                      label="Block remote images"
-                      description="Hides tracking pixels and remote images until you choose to load them"
-                      checked={blockRemoteImages}
-                      onToggle={async () => {
-                        const newVal = !blockRemoteImages;
-                        setBlockRemoteImages(newVal);
-                        await setSetting("block_remote_images", newVal ? "true" : "false");
-                      }}
-                    />
-                    <ToggleRow
-                      label="Phishing link detection"
-                      description="Scan message links for phishing indicators and show warnings"
-                      checked={phishingDetectionEnabled}
-                      onToggle={async () => {
-                        const newVal = !phishingDetectionEnabled;
-                        setPhishingDetectionEnabled(newVal);
-                        await setSetting("phishing_detection_enabled", newVal ? "true" : "false");
-                      }}
-                    />
-                    {phishingDetectionEnabled && (
-                      <SettingRow label="Detection sensitivity">
-                        <select
-                          value={phishingSensitivity}
-                          onChange={async (e) => {
-                            const val = e.target.value as "low" | "default" | "high";
-                            setPhishingSensitivity(val);
-                            await setSetting("phishing_sensitivity", val);
+            <TabsPanel value="general" className="space-y-8">
+              <Section title="Appearance">
+                <SettingRow label="Theme">
+                  <Select
+                    aria-label="Theme"
+                    options={THEME_OPTIONS}
+                    value={theme}
+                    onValueChange={(val) => {
+                      setTheme(val);
+                      setSetting("theme", val);
+                    }}
+                    className="w-48"
+                  />
+                </SettingRow>
+                <SettingRow label="Reading pane">
+                  <Select
+                    aria-label="Reading pane"
+                    options={READING_PANE_OPTIONS}
+                    value={readingPanePosition}
+                    onValueChange={setReadingPanePosition}
+                    className="w-48"
+                  />
+                </SettingRow>
+                <SettingRow label="Email density">
+                  <Select
+                    aria-label="Email density"
+                    options={DENSITY_OPTIONS}
+                    value={emailDensity}
+                    onValueChange={setEmailDensity}
+                    className="w-48"
+                  />
+                </SettingRow>
+                <SettingRow label="Font size">
+                  <Select
+                    aria-label="Font size"
+                    options={FONT_SCALE_OPTIONS}
+                    value={fontScale}
+                    onValueChange={setFontScale}
+                    className="w-48"
+                  />
+                </SettingRow>
+                <SettingRow label="Accent color">
+                  <RadioGroup
+                    aria-label="Accent color"
+                    value={colorTheme}
+                    onValueChange={handleColorThemeChange}
+                    className="flex flex-row items-center gap-2"
+                  >
+                    {COLOR_THEMES.map((t) => {
+                      const isSelected = colorTheme === t.id;
+                      return (
+                        <Tooltip key={t.id} content={t.name} type="label">
+                        <Radio
+                          value={t.id}
+                          className={`relative w-7 h-7 m-0 p-0 border-0 rounded-full transition-all ${
+                            isSelected
+                              ? "ring-2 ring-offset-2 ring-offset-bg-primary scale-110"
+                              : "hover:scale-105"
+                          }`}
+                          style={{
+                            backgroundColor: t.swatch,
+                            boxShadow: isSelected
+                              ? `0 0 0 2px var(--color-bg-primary), 0 0 0 4px ${t.swatch}`
+                              : undefined,
                           }}
-                          className="w-48 bg-bg-tertiary text-text-primary text-sm px-3 py-1.5 rounded-md border border-border-primary focus:border-accent outline-none"
                         >
-                          <option value="low">Low (fewer warnings)</option>
-                          <option value="default">Default</option>
-                          <option value="high">High (more warnings)</option>
-                        </select>
-                      </SettingRow>
-                    )}
-                  </Section>
+                          {isSelected && (
+                            <Check className="absolute inset-0 m-auto size-3.5 text-white drop-shadow-sm" />
+                          )}
+                        </Radio>
+                        </Tooltip>
+                      );
+                    })}
+                  </RadioGroup>
+                </SettingRow>
+                <SettingRow label="Inbox view mode">
+                  <Select
+                    aria-label="Inbox view mode"
+                    options={INBOX_VIEW_OPTIONS}
+                    value={inboxViewMode}
+                    onValueChange={setInboxViewMode}
+                    className="w-48"
+                  />
+                </SettingRow>
+                <ToggleRow
+                  label="Reduce motion"
+                  description="Disable animated background effects (fixes flickering on some GPUs)"
+                  checked={reduceMotion}
+                  onToggle={() => setReduceMotion(!reduceMotion)}
+                />
+              </Section>
 
-                  <Section title="Storage">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <span className="text-sm text-text-secondary">Attachment cache</span>
-                        <p className="text-xs text-text-tertiary mt-0.5">
-                          {cacheSizeMb !== null ? `${cacheSizeMb} MB used` : "Calculating..."}
-                        </p>
-                      </div>
-                      <Button
-                        variant="secondary"
-                        onClick={async () => {
-                          setClearingCache(true);
-                          try {
-                            const { clearAllCache } = await import("@/services/attachments/cacheManager");
-                            await clearAllCache();
-                            setCacheSizeMb(0);
-                          } catch (err) {
-                            console.error("Failed to clear cache:", err);
-                          } finally {
-                            setClearingCache(false);
-                          }
-                        }}
-                        disabled={clearingCache}
-                        className="bg-bg-tertiary text-text-primary border border-border-primary"
-                      >
-                        {clearingCache ? "Clearing..." : "Clear Cache"}
-                      </Button>
-                    </div>
-                    <SettingRow label="Max cache size">
-                      <select
-                        value={cacheMaxMb}
-                        onChange={async (e) => {
-                          const val = e.target.value;
-                          setCacheMaxMb(val);
-                          await setSetting("attachment_cache_max_mb", val);
-                        }}
-                        className="w-48 bg-bg-tertiary text-text-primary text-sm px-3 py-1.5 rounded-md border border-border-primary focus:border-accent outline-none"
-                      >
-                        <option value="100">100 MB</option>
-                        <option value="250">250 MB</option>
-                        <option value="500">500 MB</option>
-                        <option value="1000">1 GB</option>
-                        <option value="2000">2 GB</option>
-                      </select>
-                    </SettingRow>
-                  </Section>
-                </>
-              )}
+              <SidebarNavEditor />
 
-              {activeTab === "notifications" && (
-                <>
-                  <Section title="Notifications">
-                    <ToggleRow
-                      label="Enable notifications"
-                      checked={notificationsEnabled}
-                      onToggle={handleNotificationsToggle}
-                    />
-                    <ToggleRow
-                      label="Smart notifications"
-                      description="Only notify for selected categories and VIP senders"
-                      checked={smartNotifications}
-                      onToggle={async () => {
-                        const newVal = !smartNotifications;
-                        setSmartNotifications(newVal);
-                        await setSetting("smart_notifications", newVal ? "true" : "false");
+              <Section title="Startup">
+                <ToggleRow
+                  label="Launch at login"
+                  description="Start Velo automatically when you log in (minimized to tray)"
+                  checked={autostartEnabled}
+                  onToggle={handleAutostartToggle}
+                />
+              </Section>
+
+              <Section title="Privacy & Security">
+                <ToggleRow
+                  label="Block remote images"
+                  description="Hides tracking pixels and remote images until you choose to load them"
+                  checked={blockRemoteImages}
+                  onToggle={async () => {
+                    const newVal = !blockRemoteImages;
+                    setBlockRemoteImages(newVal);
+                    await setSetting("block_remote_images", newVal ? "true" : "false");
+                  }}
+                />
+                <ToggleRow
+                  label="Phishing link detection"
+                  description="Scan message links for phishing indicators and show warnings"
+                  checked={phishingDetectionEnabled}
+                  onToggle={async () => {
+                    const newVal = !phishingDetectionEnabled;
+                    setPhishingDetectionEnabled(newVal);
+                    await setSetting("phishing_detection_enabled", newVal ? "true" : "false");
+                  }}
+                />
+                {phishingDetectionEnabled && (
+                  <SettingRow label="Detection sensitivity">
+                    <Select
+                      aria-label="Detection sensitivity"
+                      options={PHISHING_SENSITIVITY_OPTIONS}
+                      value={phishingSensitivity}
+                      onValueChange={async (val) => {
+                        setPhishingSensitivity(val);
+                        await setSetting("phishing_sensitivity", val);
                       }}
+                      className="w-48"
                     />
+                  </SettingRow>
+                )}
+              </Section>
+
+              <Section title="Storage">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <span className="text-sm text-text-secondary">Attachment cache</span>
+                    <p className="text-xs text-text-tertiary mt-0.5">
+                      {cacheSizeMb !== null ? `${cacheSizeMb} MB used` : "Calculating..."}
+                    </p>
+                  </div>
+                  <Button
+                    variant="secondary"
+                    onClick={async () => {
+                      setClearingCache(true);
+                      try {
+                        const { clearAllCache } = await import("@/services/attachments/cacheManager");
+                        await clearAllCache();
+                        setCacheSizeMb(0);
+                      } catch (err) {
+                        console.error("Failed to clear cache:", err);
+                      } finally {
+                        setClearingCache(false);
+                      }
+                    }}
+                    disabled={clearingCache}
+                    className={OUTLINE_BUTTON}
+                  >
+                    {clearingCache ? "Clearing..." : "Clear Cache"}
+                  </Button>
+                </div>
+                <SettingRow label="Max cache size">
+                  <Select
+                    aria-label="Max cache size"
+                    options={CACHE_SIZE_OPTIONS}
+                    value={cacheMaxMb}
+                    onValueChange={async (val) => {
+                      setCacheMaxMb(val);
+                      await setSetting("attachment_cache_max_mb", val);
+                    }}
+                    className="w-48"
+                  />
+                </SettingRow>
+              </Section>
+            </TabsPanel>
+
+            <TabsPanel value="notifications" className="space-y-8">
+              <Section title="Notifications">
+                <ToggleRow
+                  label="Enable notifications"
+                  checked={notificationsEnabled}
+                  onToggle={handleNotificationsToggle}
+                />
+                <ToggleRow
+                  label="Smart notifications"
+                  description="Only notify for selected categories and VIP senders"
+                  checked={smartNotifications}
+                  onToggle={async () => {
+                    const newVal = !smartNotifications;
+                    setSmartNotifications(newVal);
+                    await setSetting("smart_notifications", newVal ? "true" : "false");
+                  }}
+                />
+              </Section>
+
+              {smartNotifications && (
+                <>
+                  <Section title="Category Filters">
+                    <div>
+                      <span className="text-sm text-text-secondary">Notify for categories</span>
+                      <ToggleGroup
+                        multiple
+                        aria-label="Notify for categories"
+                        value={notifyCategoryValues}
+                        onValueChange={async (values) => {
+                          const next = new Set(values);
+                          setNotifyCategories(next);
+                          await setSetting("notify_categories", [...next].join(","));
+                        }}
+                        className="flex flex-wrap gap-2 mt-2"
+                      >
+                        {NOTIFY_CATEGORIES.map((cat) => (
+                          <Toggle key={cat} value={cat} className={CHIP_TOGGLE}>
+                            {cat}
+                          </Toggle>
+                        ))}
+                      </ToggleGroup>
+                    </div>
                   </Section>
 
-                  {smartNotifications && (
-                    <>
-                      <Section title="Category Filters">
-                        <div>
-                          <span className="text-sm text-text-secondary">Notify for categories</span>
-                          <div className="flex flex-wrap gap-2 mt-2">
-                            {(["Primary", "Updates", "Promotions", "Social", "Newsletters"] as const).map((cat) => (
-                              <button
-                                key={cat}
-                                onClick={async () => {
-                                  const next = new Set(notifyCategories);
-                                  if (next.has(cat)) next.delete(cat);
-                                  else next.add(cat);
-                                  setNotifyCategories(next);
-                                  await setSetting("notify_categories", [...next].join(","));
-                                }}
-                                className={`px-2.5 py-1 text-xs rounded-full transition-colors border ${
-                                  notifyCategories.has(cat)
-                                    ? "bg-accent/15 text-accent border-accent/30"
-                                    : "bg-bg-tertiary text-text-tertiary border-border-primary hover:text-text-primary"
-                                }`}
-                              >
-                                {cat}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      </Section>
-
-                      <Section title="VIP Senders">
-                        <p className="text-xs text-text-tertiary mb-2">
-                          These senders always trigger notifications regardless of category
-                        </p>
-                        <div className="space-y-1.5">
-                          {vipSenders.map((vip) => (
-                            <div key={vip.email_address} className="flex items-center justify-between py-1.5 px-3 bg-bg-secondary rounded-md">
-                              <span className="text-xs text-text-primary truncate">
-                                {vip.display_name ? `${vip.display_name} (${vip.email_address})` : vip.email_address}
-                              </span>
-                              <button
-                                onClick={async () => {
-                                  const activeId = accounts.find((a) => a.isActive)?.id;
-                                  if (!activeId) return;
-                                  const { removeVipSender } = await import("@/services/db/notificationVips");
-                                  await removeVipSender(activeId, vip.email_address);
-                                  setVipSenders((prev) => prev.filter((v) => v.email_address !== vip.email_address));
-                                }}
-                                className="text-xs text-danger hover:text-danger/80 ml-2 shrink-0"
-                              >
-                                Remove
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                        <div className="flex gap-2 mt-2">
-                          <input
-                            type="email"
-                            value={newVipEmail}
-                            onChange={(e) => setNewVipEmail(e.target.value)}
-                            placeholder="email@example.com"
-                            className="flex-1 px-3 py-1.5 bg-bg-tertiary border border-border-primary rounded-md text-xs text-text-primary outline-none focus:border-accent"
-                            onKeyDown={async (e) => {
-                              if (e.key !== "Enter" || !newVipEmail.trim()) return;
-                              const activeId = accounts.find((a) => a.isActive)?.id;
-                              if (!activeId) return;
-                              const { addVipSender } = await import("@/services/db/notificationVips");
-                              await addVipSender(activeId, newVipEmail.trim());
-                              setVipSenders((prev) => [...prev, { email_address: newVipEmail.trim().toLowerCase(), display_name: null }]);
-                              setNewVipEmail("");
-                            }}
-                          />
+                  <Section title="VIP Senders">
+                    <p className="text-xs text-text-tertiary mb-2">
+                      These senders always trigger notifications regardless of category
+                    </p>
+                    <div className="space-y-1.5">
+                      {vipSenders.map((vip) => (
+                        <div key={vip.email_address} className="flex items-center justify-between py-1.5 px-3 bg-bg-secondary rounded-md">
+                          <span className="text-xs text-text-primary truncate">
+                            {vip.display_name ? `${vip.display_name} (${vip.email_address})` : vip.email_address}
+                          </span>
                           <Button
-                            variant="primary"
+                            variant="ghost"
+                            size="xs"
                             onClick={async () => {
-                              if (!newVipEmail.trim()) return;
                               const activeId = accounts.find((a) => a.isActive)?.id;
                               if (!activeId) return;
-                              const { addVipSender } = await import("@/services/db/notificationVips");
-                              await addVipSender(activeId, newVipEmail.trim());
-                              setVipSenders((prev) => [...prev, { email_address: newVipEmail.trim().toLowerCase(), display_name: null }]);
-                              setNewVipEmail("");
+                              const { removeVipSender } = await import("@/services/db/notificationVips");
+                              await removeVipSender(activeId, vip.email_address);
+                              setVipSenders((prev) => prev.filter((v) => v.email_address !== vip.email_address));
                             }}
-                            disabled={!newVipEmail.trim()}
+                            className={cx(DANGER_LINK, "ml-2")}
                           >
-                            Add
+                            Remove
                           </Button>
                         </div>
-                      </Section>
-                    </>
-                  )}
-                </>
-              )}
-
-              {activeTab === "composing" && (
-                <>
-                  <Section title="Sending">
-                    <SettingRow label="Undo send delay">
-                      <select
-                        value={undoSendDelay}
-                        onChange={(e) => handleUndoDelayChange(e.target.value)}
-                        className="w-48 bg-bg-tertiary text-text-primary text-sm px-3 py-1.5 rounded-md border border-border-primary focus:border-accent outline-none"
-                      >
-                        <option value="5">5 seconds</option>
-                        <option value="10">10 seconds</option>
-                        <option value="30">30 seconds</option>
-                      </select>
-                    </SettingRow>
-                    <ToggleRow
-                      label="Send and archive"
-                      description="Automatically archive threads after sending a reply"
-                      checked={sendAndArchive}
-                      onToggle={() => setSendAndArchive(!sendAndArchive)}
-                    />
-                  </Section>
-
-                  <Section title="Behavior">
-                    <SettingRow label="Default reply action">
-                      <select
-                        value={defaultReplyMode}
-                        onChange={(e) => {
-                          setDefaultReplyMode(e.target.value as "reply" | "replyAll");
+                      ))}
+                    </div>
+                    <div className="flex gap-2 mt-2">
+                      <TextField
+                        type="email"
+                        aria-label="VIP sender email"
+                        value={newVipEmail}
+                        onChange={(e) => setNewVipEmail(e.target.value)}
+                        placeholder="email@example.com"
+                        className="flex-1"
+                        inputClassName="h-7 text-xs"
+                        onKeyDown={async (e) => {
+                          if (e.key !== "Enter" || !newVipEmail.trim()) return;
+                          const activeId = accounts.find((a) => a.isActive)?.id;
+                          if (!activeId) return;
+                          const { addVipSender } = await import("@/services/db/notificationVips");
+                          await addVipSender(activeId, newVipEmail.trim());
+                          setVipSenders((prev) => [...prev, { email_address: newVipEmail.trim().toLowerCase(), display_name: null }]);
+                          setNewVipEmail("");
                         }}
-                        className="w-48 bg-bg-tertiary text-text-primary text-sm px-3 py-1.5 rounded-md border border-border-primary focus:border-accent outline-none"
-                      >
-                        <option value="reply">Reply</option>
-                        <option value="replyAll">Reply All</option>
-                      </select>
-                    </SettingRow>
-                    <SettingRow label="Mark as read">
-                      <select
-                        value={markAsReadBehavior}
-                        onChange={(e) => {
-                          setMarkAsReadBehavior(e.target.value as "instant" | "2s" | "manual");
+                      />
+                      <Button
+                        variant="primary"
+                        onClick={async () => {
+                          if (!newVipEmail.trim()) return;
+                          const activeId = accounts.find((a) => a.isActive)?.id;
+                          if (!activeId) return;
+                          const { addVipSender } = await import("@/services/db/notificationVips");
+                          await addVipSender(activeId, newVipEmail.trim());
+                          setVipSenders((prev) => [...prev, { email_address: newVipEmail.trim().toLowerCase(), display_name: null }]);
+                          setNewVipEmail("");
                         }}
-                        className="w-48 bg-bg-tertiary text-text-primary text-sm px-3 py-1.5 rounded-md border border-border-primary focus:border-accent outline-none"
+                        disabled={!newVipEmail.trim()}
                       >
-                        <option value="instant">Instantly</option>
-                        <option value="2s">After 2 seconds</option>
-                        <option value="manual">Manually</option>
-                      </select>
-                    </SettingRow>
-                  </Section>
-
-                  <Section title="Signatures">
-                    <SignatureEditor />
-                  </Section>
-
-                  <Section title="Templates">
-                    <TemplateEditor />
+                        Add
+                      </Button>
+                    </div>
                   </Section>
                 </>
               )}
+            </TabsPanel>
 
-              {activeTab === "mail-rules" && (
-                <>
-                  <Section title="Labels">
-                    <p className="text-xs text-text-tertiary mb-3">
-                      Create, rename, recolor, delete, or reorder your Gmail labels.
-                    </p>
-                    <LabelEditor />
-                  </Section>
+            <TabsPanel value="composing" className="space-y-8">
+              <Section title="Sending">
+                <SettingRow label="Undo send delay">
+                  <Select
+                    aria-label="Undo send delay"
+                    options={UNDO_DELAY_OPTIONS}
+                    value={undoSendDelay}
+                    onValueChange={handleUndoDelayChange}
+                    className="w-48"
+                  />
+                </SettingRow>
+                <ToggleRow
+                  label="Send and archive"
+                  description="Automatically archive threads after sending a reply"
+                  checked={sendAndArchive}
+                  onToggle={() => setSendAndArchive(!sendAndArchive)}
+                />
+              </Section>
 
-                  <Section title="Filters">
-                    <p className="text-xs text-text-tertiary mb-3">
-                      Filters automatically apply actions to new incoming emails during sync.
-                    </p>
-                    <FilterEditor />
-                  </Section>
+              <Section title="Behavior">
+                <SettingRow label="Default reply action">
+                  <Select
+                    aria-label="Default reply action"
+                    options={REPLY_MODE_OPTIONS}
+                    value={defaultReplyMode}
+                    onValueChange={setDefaultReplyMode}
+                    className="w-48"
+                  />
+                </SettingRow>
+                <SettingRow label="Mark as read">
+                  <Select
+                    aria-label="Mark as read"
+                    options={MARK_AS_READ_OPTIONS}
+                    value={markAsReadBehavior}
+                    onValueChange={setMarkAsReadBehavior}
+                    className="w-48"
+                  />
+                </SettingRow>
+              </Section>
 
-                  <Section title="Smart Labels">
-                    <p className="text-xs text-text-tertiary mb-3">
-                      Describe what emails should get a label using plain English. AI automatically labels matching emails during sync.
-                    </p>
-                    <SmartLabelEditor />
-                  </Section>
+              <Section title="Signatures">
+                <SignatureEditor />
+              </Section>
 
-                  <Section title="Smart Folders">
-                    <p className="text-xs text-text-tertiary mb-3">
-                      Smart folders are saved searches that automatically show matching emails. Use search operators like <code className="bg-bg-tertiary px-1 rounded">is:unread</code>, <code className="bg-bg-tertiary px-1 rounded">from:</code>, <code className="bg-bg-tertiary px-1 rounded">has:attachment</code>, <code className="bg-bg-tertiary px-1 rounded">after:</code>.
-                    </p>
-                    <SmartFolderEditor />
-                  </Section>
+              <Section title="Templates">
+                <TemplateEditor />
+              </Section>
+            </TabsPanel>
 
-                  <Section title="Quick Steps">
-                    <p className="text-xs text-text-tertiary mb-3">
-                      Quick steps let you chain multiple actions together into a single click.
-                      Apply them from the right-click menu on any thread.
-                    </p>
-                    <QuickStepEditor />
-                  </Section>
-                </>
-              )}
+            <TabsPanel value="mail-rules" className="space-y-8">
+              <Section title="Labels">
+                <p className="text-xs text-text-tertiary mb-3">
+                  Create, rename, recolor, delete, or reorder your Gmail labels.
+                </p>
+                <LabelEditor />
+              </Section>
 
-              {activeTab === "people" && (
-                <>
-                  <Section title="Contacts">
-                    <p className="text-xs text-text-tertiary mb-3">
-                      Contacts are automatically added when you send or receive emails. Edit display names or remove contacts below.
-                    </p>
-                    <ContactEditor />
-                  </Section>
+              <Section title="Filters">
+                <p className="text-xs text-text-tertiary mb-3">
+                  Filters automatically apply actions to new incoming emails during sync.
+                </p>
+                <FilterEditor />
+              </Section>
 
-                  <Section title="Subscriptions">
-                    <p className="text-xs text-text-tertiary mb-3">
-                      View all detected newsletter and promotional senders. Unsubscribe using RFC 8058 one-click POST, mailto, or browser fallback.
-                    </p>
-                    <SubscriptionManager />
-                  </Section>
-                </>
-              )}
+              <Section title="Smart Labels">
+                <p className="text-xs text-text-tertiary mb-3">
+                  Describe what emails should get a label using plain English. AI automatically labels matching emails during sync.
+                </p>
+                <SmartLabelEditor />
+              </Section>
 
-              {activeTab === "accounts" && (
-                <>
-                  <Section title="Mail Accounts">
-                    {accounts.filter((a) => a.provider !== "caldav").length === 0 ? (
-                      <p className="text-sm text-text-tertiary">
-                        No mail accounts connected
-                      </p>
-                    ) : (
-                      <div className="space-y-2">
-                        {accounts.filter((a) => a.provider !== "caldav").map((account) => {
-                          const providerLabel = account.provider === "imap" ? "IMAP" : "Gmail";
-                          return (
-                            <div
-                              key={account.id}
-                              className="flex items-center justify-between py-2.5 px-4 bg-bg-secondary rounded-lg"
+              <Section title="Smart Folders">
+                <p className="text-xs text-text-tertiary mb-3">
+                  Smart folders are saved searches that automatically show matching emails. Use search operators like <code className="bg-bg-tertiary px-1 rounded">is:unread</code>, <code className="bg-bg-tertiary px-1 rounded">from:</code>, <code className="bg-bg-tertiary px-1 rounded">has:attachment</code>, <code className="bg-bg-tertiary px-1 rounded">after:</code>.
+                </p>
+                <SmartFolderEditor />
+              </Section>
+
+              <Section title="Quick Steps">
+                <p className="text-xs text-text-tertiary mb-3">
+                  Quick steps let you chain multiple actions together into a single click.
+                  Apply them from the right-click menu on any thread.
+                </p>
+                <QuickStepEditor />
+              </Section>
+            </TabsPanel>
+
+            <TabsPanel value="people" className="space-y-8">
+              <Section title="Contacts">
+                <p className="text-xs text-text-tertiary mb-3">
+                  Contacts are automatically added when you send or receive emails. Edit display names or remove contacts below.
+                </p>
+                <ContactEditor />
+              </Section>
+
+              <Section title="Subscriptions">
+                <p className="text-xs text-text-tertiary mb-3">
+                  View all detected newsletter and promotional senders. Unsubscribe using RFC 8058 one-click POST, mailto, or browser fallback.
+                </p>
+                <SubscriptionManager />
+              </Section>
+            </TabsPanel>
+
+            <TabsPanel value="accounts" className="space-y-8">
+              <Section title="Mail Accounts">
+                {accounts.filter((a) => a.provider !== "caldav").length === 0 ? (
+                  <p className="text-sm text-text-tertiary">
+                    No mail accounts connected
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {accounts.filter((a) => a.provider !== "caldav").map((account) => {
+                      const providerLabel = account.provider === "imap" ? "IMAP" : "Gmail";
+                      return (
+                        <div
+                          key={account.id}
+                          className="flex items-center justify-between py-2.5 px-4 bg-bg-secondary rounded-lg"
+                        >
+                          <div>
+                            <div className="text-sm font-medium text-text-primary flex items-center gap-2">
+                              {account.displayName ?? account.email}
+                              <span className="text-[0.6rem] font-medium px-1.5 py-0.5 rounded-full bg-bg-tertiary text-text-tertiary">
+                                {providerLabel}
+                              </span>
+                            </div>
+                            <div className="text-xs text-text-tertiary">
+                              {account.email}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <Button
+                              variant="ghost"
+                              size="xs"
+                              onClick={() => handleReauthorizeAccount(account.id, account.email)}
+                              disabled={reauthStatus[account.id] === "authorizing"}
+                              className={ACCENT_LINK}
                             >
-                              <div>
-                                <div className="text-sm font-medium text-text-primary flex items-center gap-2">
-                                  {account.displayName ?? account.email}
-                                  <span className="text-[0.6rem] font-medium px-1.5 py-0.5 rounded-full bg-bg-tertiary text-text-tertiary">
-                                    {providerLabel}
-                                  </span>
-                                </div>
-                                <div className="text-xs text-text-tertiary">
-                                  {account.email}
-                                </div>
-                              </div>
-                              <div className="flex items-center gap-3">
-                                <button
-                                  onClick={() => handleReauthorizeAccount(account.id, account.email)}
-                                  disabled={reauthStatus[account.id] === "authorizing"}
-                                  className="text-xs text-accent hover:text-accent-hover transition-colors disabled:opacity-50"
-                                >
-                                  {reauthStatus[account.id] === "authorizing" && "Waiting..."}
-                                  {reauthStatus[account.id] === "done" && "Done!"}
-                                  {reauthStatus[account.id] === "error" && "Failed"}
-                                  {(!reauthStatus[account.id] || reauthStatus[account.id] === "idle") && "Re-authorize"}
-                                </button>
-                                <button
-                                  onClick={() => handleResyncAccount(account.id)}
-                                  disabled={resyncStatus[account.id] === "syncing"}
-                                  className="text-xs text-accent hover:text-accent-hover transition-colors disabled:opacity-50"
-                                >
-                                  {resyncStatus[account.id] === "syncing" && "Resyncing..."}
-                                  {resyncStatus[account.id] === "done" && "Done!"}
-                                  {resyncStatus[account.id] === "error" && "Failed"}
-                                  {(!resyncStatus[account.id] || resyncStatus[account.id] === "idle") && "Resync"}
-                                </button>
-                                <button
-                                  onClick={() => handleRemoveAccount(account.id)}
-                                  className="text-xs text-danger hover:text-danger/80 transition-colors"
-                                >
-                                  Remove
-                                </button>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </Section>
-
-                  {accounts.some((a) => a.provider === "caldav") && (
-                    <Section title="Calendar Accounts">
-                      <div className="space-y-2">
-                        {accounts.filter((a) => a.provider === "caldav").map((account) => (
-                          <div
-                            key={account.id}
-                            className="flex items-center justify-between py-2.5 px-4 bg-bg-secondary rounded-lg"
-                          >
-                            <div>
-                              <div className="text-sm font-medium text-text-primary flex items-center gap-2">
-                                {account.displayName ?? account.email}
-                                <span className="text-[0.6rem] font-medium px-1.5 py-0.5 rounded-full bg-accent/10 text-accent">
-                                  CalDAV
-                                </span>
-                              </div>
-                              <div className="text-xs text-text-tertiary">
-                                {account.email}
-                              </div>
-                            </div>
-                            <button
+                              {reauthStatus[account.id] === "authorizing" && "Waiting..."}
+                              {reauthStatus[account.id] === "done" && "Done!"}
+                              {reauthStatus[account.id] === "error" && "Failed"}
+                              {(!reauthStatus[account.id] || reauthStatus[account.id] === "idle") && "Re-authorize"}
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="xs"
+                              onClick={() => handleResyncAccount(account.id)}
+                              disabled={resyncStatus[account.id] === "syncing"}
+                              className={ACCENT_LINK}
+                            >
+                              {resyncStatus[account.id] === "syncing" && "Resyncing..."}
+                              {resyncStatus[account.id] === "done" && "Done!"}
+                              {resyncStatus[account.id] === "error" && "Failed"}
+                              {(!resyncStatus[account.id] || resyncStatus[account.id] === "idle") && "Resync"}
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="xs"
                               onClick={() => handleRemoveAccount(account.id)}
-                              className="text-xs text-danger hover:text-danger/80 transition-colors"
+                              className={DANGER_LINK}
                             >
                               Remove
-                            </button>
+                            </Button>
                           </div>
-                        ))}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </Section>
+
+              {accounts.some((a) => a.provider === "caldav") && (
+                <Section title="Calendar Accounts">
+                  <div className="space-y-2">
+                    {accounts.filter((a) => a.provider === "caldav").map((account) => (
+                      <div
+                        key={account.id}
+                        className="flex items-center justify-between py-2.5 px-4 bg-bg-secondary rounded-lg"
+                      >
+                        <div>
+                          <div className="text-sm font-medium text-text-primary flex items-center gap-2">
+                            {account.displayName ?? account.email}
+                            <span className="text-[0.6rem] font-medium px-1.5 py-0.5 rounded-full bg-accent/10 text-accent">
+                              CalDAV
+                            </span>
+                          </div>
+                          <div className="text-xs text-text-tertiary">
+                            {account.email}
+                          </div>
+                        </div>
+                        <Button
+                          variant="ghost"
+                          size="xs"
+                          onClick={() => handleRemoveAccount(account.id)}
+                          className={DANGER_LINK}
+                        >
+                          Remove
+                        </Button>
                       </div>
-                    </Section>
-                  )}
-
-                  <SendAsAliasesSection />
-
-                  <ImapCalDavSection />
-
-                  <Section title="Google API">
-                    <div className="space-y-3">
-                      <TextField
-                        label="Client ID"
-                        size="md"
-                        type="text"
-                        value={clientId}
-                        onChange={(e) => setClientId(e.target.value)}
-                        placeholder="Google OAuth Client ID"
-                      />
-                      <TextField
-                        label="Client Secret"
-                        size="md"
-                        type="password"
-                        value={clientSecret}
-                        onChange={(e) => setClientSecret(e.target.value)}
-                        placeholder="Google OAuth Client Secret"
-                      />
-                      <Button
-                        variant="primary"
-                        size="md"
-                        onClick={handleSaveApiSettings}
-                        disabled={!clientId.trim()}
-                      >
-                        {apiSettingsSaved ? "Saved!" : "Save"}
-                      </Button>
-                    </div>
-                  </Section>
-
-                  <Section title="Google Connections">
-                    <GoogleConnectionsSection />
-                  </Section>
-
-                  <Section title="Sync">
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm text-text-secondary">
-                        Check for new mail
-                      </span>
-                      <Button
-                        variant="primary"
-                        size="md"
-                        icon={<RefreshCw size={14} className={isSyncing ? "animate-spin" : ""} />}
-                        onClick={handleManualSync}
-                        disabled={isSyncing || accounts.length === 0}
-                      >
-                        {isSyncing ? "Syncing..." : "Sync now"}
-                      </Button>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <span className="text-sm text-text-secondary">
-                          Full resync
-                        </span>
-                        <p className="text-xs text-text-tertiary mt-0.5">
-                          Re-download all emails from scratch
-                        </p>
-                      </div>
-                      <Button
-                        variant="secondary"
-                        size="md"
-                        icon={<RefreshCw size={14} className={isSyncing ? "animate-spin" : ""} />}
-                        onClick={handleForceFullSync}
-                        disabled={isSyncing || accounts.length === 0}
-                        className="bg-bg-tertiary text-text-primary border border-border-primary"
-                      >
-                        {isSyncing ? "Syncing..." : "Full resync"}
-                      </Button>
-                    </div>
-                  </Section>
-
-                  <Section title="Sync Period">
-                    <SettingRow label="Sync emails from">
-                      <select
-                        value={syncPeriodDays}
-                        onChange={async (e) => {
-                          const val = e.target.value;
-                          setSyncPeriodDays(val);
-                          await setSetting("sync_period_days", val);
-                        }}
-                        className="w-48 bg-bg-tertiary text-text-primary text-sm px-3 py-1.5 rounded-md border border-border-primary focus:border-accent outline-none"
-                      >
-                        <option value="30">Last 30 days</option>
-                        <option value="90">Last 90 days</option>
-                        <option value="180">Last 180 days</option>
-                        <option value="365">Last 1 year</option>
-                      </select>
-                    </SettingRow>
-                    <p className="text-xs text-text-tertiary">
-                      Changes apply on the next full resync.
-                    </p>
-                  </Section>
-
-                  <SyncOfflineSection />
-                </>
+                    ))}
+                  </div>
+                </Section>
               )}
 
-              {activeTab === "shortcuts" && (
-                <ShortcutsTab />
-              )}
+              <SendAsAliasesSection />
 
-              {activeTab === "ai" && (
-                <>
-                  <Section title="Provider">
-                    <p className="text-xs text-text-tertiary mb-3">
-                      Choose which AI provider to use for summarization, compose assistance, and smart categorization.
+              <ImapCalDavSection />
+
+              <Section title="Google API">
+                <div className="space-y-3">
+                  <TextField
+                    label="Client ID"
+                    size="md"
+                    type="text"
+                    value={clientId}
+                    onChange={(e) => setClientId(e.target.value)}
+                    placeholder="Google OAuth Client ID"
+                  />
+                  <TextField
+                    label="Client Secret"
+                    size="md"
+                    type="password"
+                    value={clientSecret}
+                    onChange={(e) => setClientSecret(e.target.value)}
+                    placeholder="Google OAuth Client Secret"
+                  />
+                  <Button
+                    variant="primary"
+                    size="md"
+                    onClick={handleSaveApiSettings}
+                    disabled={!clientId.trim()}
+                  >
+                    {apiSettingsSaved ? "Saved!" : "Save"}
+                  </Button>
+                </div>
+              </Section>
+
+              <Section title="Google Connections">
+                <GoogleConnectionsSection />
+              </Section>
+
+              <Section title="Sync">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm text-text-secondary">
+                    Check for new mail
+                  </span>
+                  <Button
+                    variant="primary"
+                    size="md"
+                    icon={<RefreshCw size={14} className={isSyncing ? "animate-spin" : ""} />}
+                    onClick={handleManualSync}
+                    disabled={isSyncing || accounts.length === 0}
+                  >
+                    {isSyncing ? "Syncing..." : "Sync now"}
+                  </Button>
+                </div>
+                <div className="flex items-center justify-between">
+                  <div>
+                    <span className="text-sm text-text-secondary">
+                      Full resync
+                    </span>
+                    <p className="text-xs text-text-tertiary mt-0.5">
+                      Re-download all emails from scratch
                     </p>
-                    <SettingRow label="AI Provider">
-                      <select
-                        value={aiProvider}
-                        onChange={async (e) => {
-                          const val = e.target.value as AiProvider;
-                          setAiProvider(val);
-                          setAiTestResult(null);
-                          await setSetting("ai_provider", val);
+                  </div>
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    icon={<RefreshCw size={14} className={isSyncing ? "animate-spin" : ""} />}
+                    onClick={handleForceFullSync}
+                    disabled={isSyncing || accounts.length === 0}
+                    className={OUTLINE_BUTTON}
+                  >
+                    {isSyncing ? "Syncing..." : "Full resync"}
+                  </Button>
+                </div>
+              </Section>
+
+              <Section title="Sync Period">
+                <SettingRow label="Sync emails from">
+                  <Select
+                    aria-label="Sync emails from"
+                    options={SYNC_PERIOD_OPTIONS}
+                    value={syncPeriodDays}
+                    onValueChange={async (val) => {
+                      setSyncPeriodDays(val);
+                      await setSetting("sync_period_days", val);
+                    }}
+                    className="w-48"
+                  />
+                </SettingRow>
+                <p className="text-xs text-text-tertiary">
+                  Changes apply on the next full resync.
+                </p>
+              </Section>
+
+              <SyncOfflineSection />
+            </TabsPanel>
+
+            <TabsPanel value="ai" className="space-y-8">
+              <Section title="Provider">
+                <p className="text-xs text-text-tertiary mb-3">
+                  Choose which AI provider to use for summarization, compose assistance, and smart categorization.
+                </p>
+                <SettingRow label="AI Provider">
+                  <Select
+                    aria-label="AI Provider"
+                    options={AI_PROVIDER_OPTIONS}
+                    value={aiProvider}
+                    onValueChange={async (val) => {
+                      setAiProvider(val);
+                      setAiTestResult(null);
+                      await setSetting("ai_provider", val);
+                      const { clearProviderClients } = await import("@/services/ai/providerManager");
+                      clearProviderClients();
+                    }}
+                    className="w-48"
+                  />
+                </SettingRow>
+                <p className="text-xs text-text-tertiary">
+                  {aiProvider === "claude" && `Uses ${PROVIDER_MODELS.claude.find((m) => m.id === claudeModel)?.label ?? claudeModel}.`}
+                  {aiProvider === "openai" && `Uses ${PROVIDER_MODELS.openai.find((m) => m.id === openaiModel)?.label ?? openaiModel}.`}
+                  {aiProvider === "gemini" && `Uses ${PROVIDER_MODELS.gemini.find((m) => m.id === geminiModel)?.label ?? geminiModel}.`}
+                  {aiProvider === "claude_code" && "Uses your Claude subscription through the Claude Code CLI installed on this Mac. No API key required."}
+                  {aiProvider === "ollama" && "Connect to a local Ollama or LMStudio server. No API key required."}
+                  {aiProvider === "copilot" && `Uses ${PROVIDER_MODELS.copilot.find((m) => m.id === copilotModel)?.label ?? copilotModel}. Requires a GitHub PAT with models:read permission.`}
+                </p>
+              </Section>
+
+              {aiProvider === "claude_code" ? (
+                <Section title="Claude Code">
+                  <div className="space-y-3">
+                    <SettingRow label="Model">
+                      <Select
+                        aria-label="Model"
+                        options={CLAUDE_CODE_MODEL_OPTIONS}
+                        value={claudeCodeModel}
+                        onValueChange={async (val) => {
+                          setClaudeCodeModel(val);
+                          await setSetting("claude_code_model", val);
                           const { clearProviderClients } = await import("@/services/ai/providerManager");
                           clearProviderClients();
                         }}
-                        className="w-48 bg-bg-tertiary text-text-primary text-sm px-3 py-1.5 rounded-md border border-border-primary focus:border-accent outline-none"
-                      >
-                        <option value="claude_code">Claude subscription (Claude Code)</option>
-                        <option value="claude">Claude (Anthropic API key)</option>
-                        <option value="openai">OpenAI</option>
-                        <option value="gemini">Gemini (Google)</option>
-                        <option value="ollama">Local AI (Ollama / LMStudio)</option>
-                        <option value="copilot">GitHub Copilot</option>
-                      </select>
-                    </SettingRow>
-                    <p className="text-xs text-text-tertiary">
-                      {aiProvider === "claude" && `Uses ${PROVIDER_MODELS.claude.find((m) => m.id === claudeModel)?.label ?? claudeModel}.`}
-                      {aiProvider === "openai" && `Uses ${PROVIDER_MODELS.openai.find((m) => m.id === openaiModel)?.label ?? openaiModel}.`}
-                      {aiProvider === "gemini" && `Uses ${PROVIDER_MODELS.gemini.find((m) => m.id === geminiModel)?.label ?? geminiModel}.`}
-                      {aiProvider === "claude_code" && "Uses your Claude subscription through the Claude Code CLI installed on this Mac. No API key required."}
-                      {aiProvider === "ollama" && "Connect to a local Ollama or LMStudio server. No API key required."}
-                      {aiProvider === "copilot" && `Uses ${PROVIDER_MODELS.copilot.find((m) => m.id === copilotModel)?.label ?? copilotModel}. Requires a GitHub PAT with models:read permission.`}
-                    </p>
-                  </Section>
-
-                  {aiProvider === "claude_code" ? (
-                    <Section title="Claude Code">
-                      <div className="space-y-3">
-                        <SettingRow label="Model">
-                          <select
-                            value={claudeCodeModel}
-                            onChange={async (e) => {
-                              const val = e.target.value;
-                              setClaudeCodeModel(val);
-                              await setSetting("claude_code_model", val);
-                              const { clearProviderClients } = await import("@/services/ai/providerManager");
-                              clearProviderClients();
-                            }}
-                            className="w-48 bg-bg-tertiary text-text-primary text-sm px-3 py-1.5 rounded-md border border-border-primary focus:border-accent outline-none"
-                          >
-                            {CLAUDE_CODE_MODELS.map((m) => (
-                              <option key={m.id} value={m.id}>{m.label}</option>
-                            ))}
-                          </select>
-                        </SettingRow>
-                        <div className="flex items-center gap-2">
-                          <Button
-                            variant="secondary"
-                            size="md"
-                            onClick={async () => {
-                              setAiTesting(true);
-                              setAiTestResult(null);
-                              try {
-                                const { testConnection } = await import("@/services/ai/aiService");
-                                const ok = await testConnection();
-                                setAiTestResult(ok ? "success" : "fail");
-                              } catch {
-                                setAiTestResult("fail");
-                              } finally {
-                                setAiTesting(false);
-                              }
-                            }}
-                            disabled={aiTesting}
-                            className="bg-bg-tertiary text-text-primary border border-border-primary"
-                          >
-                            {aiTesting ? "Testing..." : "Test Connection"}
-                          </Button>
-                          {aiTestResult === "success" && (
-                            <span className="text-xs text-success">Connected!</span>
-                          )}
-                          {aiTestResult === "fail" && (
-                            <span className="text-xs text-danger">Connection failed. Run `claude` in a terminal and sign in.</span>
-                          )}
-                        </div>
-                      </div>
-                    </Section>
-                  ) : aiProvider === "ollama" ? (
-                    <Section title="Local Server">
-                      <div className="space-y-3">
-                        <TextField
-                          label="Server URL"
-                          size="md"
-                          value={ollamaServerUrl}
-                          onChange={(e) => setOllamaServerUrl(e.target.value)}
-                          placeholder="http://localhost:11434"
-                        />
-                        <TextField
-                          label="Model Name"
-                          size="md"
-                          value={ollamaModel}
-                          onChange={(e) => setOllamaModel(e.target.value)}
-                          placeholder="llama3.2"
-                        />
-                        <div className="flex items-center gap-2">
-                          <Button
-                            variant="primary"
-                            size="md"
-                            onClick={async () => {
-                              await setSetting("ollama_server_url", ollamaServerUrl.trim());
-                              await setSetting("ollama_model", ollamaModel.trim());
-                              const { clearProviderClients } = await import("@/services/ai/providerManager");
-                              clearProviderClients();
-                              setAiKeySaved(true);
-                              setTimeout(() => setAiKeySaved(false), 2000);
-                            }}
-                            disabled={!ollamaServerUrl.trim() || !ollamaModel.trim()}
-                          >
-                            {aiKeySaved ? "Saved!" : "Save"}
-                          </Button>
-                          <Button
-                            variant="secondary"
-                            size="md"
-                            onClick={async () => {
-                              setAiTesting(true);
-                              setAiTestResult(null);
-                              try {
-                                const { testConnection } = await import("@/services/ai/aiService");
-                                const ok = await testConnection();
-                                setAiTestResult(ok ? "success" : "fail");
-                              } catch {
-                                setAiTestResult("fail");
-                              } finally {
-                                setAiTesting(false);
-                              }
-                            }}
-                            disabled={!ollamaServerUrl.trim() || !ollamaModel.trim() || aiTesting}
-                            className="bg-bg-tertiary text-text-primary border border-border-primary"
-                          >
-                            {aiTesting ? "Testing..." : "Test Connection"}
-                          </Button>
-                          {aiTestResult === "success" && (
-                            <span className="text-xs text-success">Connected!</span>
-                          )}
-                          {aiTestResult === "fail" && (
-                            <span className="text-xs text-danger">Connection failed</span>
-                          )}
-                        </div>
-                      </div>
-                    </Section>
-                  ) : (
-                    <Section title="API Key">
-                      <div className="space-y-3">
-                        <TextField
-                          label={
-                            aiProvider === "claude" ? "Anthropic API Key"
-                            : aiProvider === "openai" ? "OpenAI API Key"
-                            : aiProvider === "copilot" ? "GitHub Personal Access Token"
-                            : "Google AI API Key"
-                          }
-                          size="md"
-                          type="password"
-                          value={
-                            aiProvider === "claude" ? claudeApiKey
-                            : aiProvider === "openai" ? openaiApiKey
-                            : aiProvider === "copilot" ? copilotApiKey
-                            : geminiApiKey
-                          }
-                          onChange={(e) => {
-                            if (aiProvider === "claude") setClaudeApiKey(e.target.value);
-                            else if (aiProvider === "openai") setOpenaiApiKey(e.target.value);
-                            else if (aiProvider === "copilot") setCopilotApiKey(e.target.value);
-                            else setGeminiApiKey(e.target.value);
-                          }}
-                          placeholder={
-                            aiProvider === "claude" ? "sk-ant-..."
-                            : aiProvider === "openai" ? "sk-..."
-                            : aiProvider === "copilot" ? "ghp_..."
-                            : "AI..."
-                          }
-                        />
-                        <SettingRow label="Model">
-                          <select
-                            value={
-                              aiProvider === "claude" ? claudeModel
-                              : aiProvider === "openai" ? openaiModel
-                              : aiProvider === "copilot" ? copilotModel
-                              : geminiModel
-                            }
-                            onChange={async (e) => {
-                              const val = e.target.value;
-                              const modelSettingMap = {
-                                claude: "claude_model",
-                                openai: "openai_model",
-                                gemini: "gemini_model",
-                                copilot: "copilot_model",
-                              } as const;
-                              if (aiProvider === "claude") setClaudeModel(val);
-                              else if (aiProvider === "openai") setOpenaiModel(val);
-                              else if (aiProvider === "copilot") setCopilotModel(val);
-                              else setGeminiModel(val);
-                              await setSetting(modelSettingMap[aiProvider], val);
-                              const { clearProviderClients } = await import("@/services/ai/providerManager");
-                              clearProviderClients();
-                            }}
-                            className="w-48 bg-bg-tertiary text-text-primary text-sm px-3 py-1.5 rounded-md border border-border-primary focus:border-accent outline-none"
-                          >
-                            {PROVIDER_MODELS[aiProvider].map((m) => (
-                              <option key={m.id} value={m.id}>{m.label}</option>
-                            ))}
-                          </select>
-                        </SettingRow>
-                        <div className="flex items-center gap-2">
-                          <Button
-                            variant="primary"
-                            size="md"
-                            onClick={async () => {
-                              const keySettingMap = {
-                                claude: "claude_api_key",
-                                openai: "openai_api_key",
-                                gemini: "gemini_api_key",
-                                copilot: "copilot_api_key",
-                              } as const;
-                              const keyValue =
-                                aiProvider === "claude" ? claudeApiKey.trim()
-                                : aiProvider === "openai" ? openaiApiKey.trim()
-                                : aiProvider === "copilot" ? copilotApiKey.trim()
-                                : geminiApiKey.trim();
-                              if (keyValue) {
-                                await setSecureSetting(keySettingMap[aiProvider], keyValue);
-                                const { clearProviderClients } = await import("@/services/ai/providerManager");
-                                clearProviderClients();
-                              }
-                              setAiKeySaved(true);
-                              setTimeout(() => setAiKeySaved(false), 2000);
-                            }}
-                            disabled={
-                              !(aiProvider === "claude" ? claudeApiKey.trim()
-                              : aiProvider === "openai" ? openaiApiKey.trim()
-                              : aiProvider === "copilot" ? copilotApiKey.trim()
-                              : geminiApiKey.trim())
-                            }
-                          >
-                            {aiKeySaved ? "Saved!" : "Save Key"}
-                          </Button>
-                          <Button
-                            variant="secondary"
-                            size="md"
-                            onClick={async () => {
-                              setAiTesting(true);
-                              setAiTestResult(null);
-                              try {
-                                const { testConnection } = await import("@/services/ai/aiService");
-                                const ok = await testConnection();
-                                setAiTestResult(ok ? "success" : "fail");
-                              } catch {
-                                setAiTestResult("fail");
-                              } finally {
-                                setAiTesting(false);
-                              }
-                            }}
-                            disabled={
-                              !(aiProvider === "claude" ? claudeApiKey.trim()
-                              : aiProvider === "openai" ? openaiApiKey.trim()
-                              : aiProvider === "copilot" ? copilotApiKey.trim()
-                              : geminiApiKey.trim()) || aiTesting
-                            }
-                            className="bg-bg-tertiary text-text-primary border border-border-primary"
-                          >
-                            {aiTesting ? "Testing..." : "Test Connection"}
-                          </Button>
-                          {aiTestResult === "success" && (
-                            <span className="text-xs text-success">Connected!</span>
-                          )}
-                          {aiTestResult === "fail" && (
-                            <span className="text-xs text-danger">Connection failed</span>
-                          )}
-                        </div>
-                      </div>
-                    </Section>
-                  )}
-
-                  <Section title="Features">
-                    <ToggleRow
-                      label="Enable AI features"
-                      description="Master toggle for all AI functionality"
-                      checked={aiEnabled}
-                      onToggle={async () => {
-                        const newVal = !aiEnabled;
-                        setAiEnabled(newVal);
-                        await setSetting("ai_enabled", newVal ? "true" : "false");
-                      }}
-                    />
-                    <ToggleRow
-                      label="Auto-categorize inbox"
-                      description="Use AI to refine rule-based categorization"
-                      checked={aiAutoCategorize}
-                      onToggle={async () => {
-                        const newVal = !aiAutoCategorize;
-                        setAiAutoCategorize(newVal);
-                        await setSetting("ai_auto_categorize", newVal ? "true" : "false");
-                      }}
-                    />
-                    <ToggleRow
-                      label="Auto-summarize threads"
-                      description="Show AI summaries on multi-message threads"
-                      checked={aiAutoSummarize}
-                      onToggle={async () => {
-                        const newVal = !aiAutoSummarize;
-                        setAiAutoSummarize(newVal);
-                        await setSetting("ai_auto_summarize", newVal ? "true" : "false");
-                      }}
-                    />
-                  </Section>
-
-                  <Section title="Auto-Draft Replies">
-                    <ToggleRow
-                      label="Auto-draft replies"
-                      description="Pre-populate the reply editor with an AI-generated draft"
-                      checked={aiAutoDraftEnabled}
-                      onToggle={async () => {
-                        const newVal = !aiAutoDraftEnabled;
-                        setAiAutoDraftEnabled(newVal);
-                        await setSetting("ai_auto_draft_enabled", newVal ? "true" : "false");
-                      }}
-                    />
-                    <ToggleRow
-                      label="Learn writing style"
-                      description="Analyze your sent emails to match your tone and voice"
-                      checked={aiWritingStyleEnabled}
-                      onToggle={async () => {
-                        const newVal = !aiWritingStyleEnabled;
-                        setAiWritingStyleEnabled(newVal);
-                        await setSetting("ai_writing_style_enabled", newVal ? "true" : "false");
-                      }}
-                    />
-                    {aiWritingStyleEnabled && (
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <span className="text-sm text-text-secondary">Writing style profile</span>
-                          <p className="text-xs text-text-tertiary mt-0.5">
-                            Reanalyze your writing style from recent sent emails
-                          </p>
-                        </div>
-                        <Button
-                          variant="secondary"
-                          size="md"
-                          onClick={async () => {
-                            setStyleAnalyzing(true);
-                            setStyleAnalyzeDone(false);
-                            try {
-                              const activeId = accounts.find((a) => a.isActive)?.id;
-                              if (activeId) {
-                                const { refreshWritingStyle } = await import("@/services/ai/writingStyleService");
-                                await refreshWritingStyle(activeId);
-                                setStyleAnalyzeDone(true);
-                                setTimeout(() => setStyleAnalyzeDone(false), 3000);
-                              }
-                            } catch (err) {
-                              console.error("Style analysis failed:", err);
-                            } finally {
-                              setStyleAnalyzing(false);
-                            }
-                          }}
-                          disabled={styleAnalyzing}
-                          className="bg-bg-tertiary text-text-primary border border-border-primary"
-                        >
-                          {styleAnalyzing ? "Analyzing..." : styleAnalyzeDone ? "Done!" : "Reanalyze"}
-                        </Button>
-                      </div>
-                    )}
-                  </Section>
-
-                  <Section title="Categories">
-                    <p className="text-xs text-text-tertiary mb-1">
-                      Incoming emails are automatically sorted using rule-based heuristics (Gmail labels, sender domain, headers). When AI is enabled, it refines results for better accuracy.
-                    </p>
-                    <p className="text-xs text-text-tertiary mb-3">
-                      Enable auto-archive to skip the inbox for specific categories.
-                    </p>
-                    {(["Updates", "Promotions", "Social", "Newsletters"] as const).map((cat) => (
-                      <ToggleRow
-                        key={cat}
-                        label={`Auto-archive ${cat}`}
-                        description={`Skip inbox for ${cat.toLowerCase()} emails`}
-                        checked={autoArchiveCategories.has(cat)}
-                        onToggle={async () => {
-                          const next = new Set(autoArchiveCategories);
-                          if (next.has(cat)) next.delete(cat);
-                          else next.add(cat);
-                          setAutoArchiveCategories(next);
-                          await setSetting("auto_archive_categories", [...next].join(","));
-                        }}
+                        className="w-48"
                       />
-                    ))}
-                  </Section>
-
-                  <Section title="Bundling & Delivery Schedules">
-                    <p className="text-xs text-text-tertiary mb-3">
-                      Collapse categories into a single row in the inbox. Optionally set a delivery schedule to batch emails.
-                    </p>
-                    <BundleSettings />
-                  </Section>
-                </>
+                    </SettingRow>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        variant="secondary"
+                        size="md"
+                        onClick={async () => {
+                          setAiTesting(true);
+                          setAiTestResult(null);
+                          try {
+                            const { testConnection } = await import("@/services/ai/aiService");
+                            const ok = await testConnection();
+                            setAiTestResult(ok ? "success" : "fail");
+                          } catch {
+                            setAiTestResult("fail");
+                          } finally {
+                            setAiTesting(false);
+                          }
+                        }}
+                        disabled={aiTesting}
+                        className={OUTLINE_BUTTON}
+                      >
+                        {aiTesting ? "Testing..." : "Test Connection"}
+                      </Button>
+                      {aiTestResult === "success" && (
+                        <span className="text-xs text-success">Connected!</span>
+                      )}
+                      {aiTestResult === "fail" && (
+                        <span className="text-xs text-danger">Connection failed. Run `claude` in a terminal and sign in.</span>
+                      )}
+                    </div>
+                  </div>
+                </Section>
+              ) : aiProvider === "ollama" ? (
+                <Section title="Local Server">
+                  <div className="space-y-3">
+                    <TextField
+                      label="Server URL"
+                      size="md"
+                      value={ollamaServerUrl}
+                      onChange={(e) => setOllamaServerUrl(e.target.value)}
+                      placeholder="http://localhost:11434"
+                    />
+                    <TextField
+                      label="Model Name"
+                      size="md"
+                      value={ollamaModel}
+                      onChange={(e) => setOllamaModel(e.target.value)}
+                      placeholder="llama3.2"
+                    />
+                    <div className="flex items-center gap-2">
+                      <Button
+                        variant="primary"
+                        size="md"
+                        onClick={async () => {
+                          await setSetting("ollama_server_url", ollamaServerUrl.trim());
+                          await setSetting("ollama_model", ollamaModel.trim());
+                          const { clearProviderClients } = await import("@/services/ai/providerManager");
+                          clearProviderClients();
+                          setAiKeySaved(true);
+                          setTimeout(() => setAiKeySaved(false), 2000);
+                        }}
+                        disabled={!ollamaServerUrl.trim() || !ollamaModel.trim()}
+                      >
+                        {aiKeySaved ? "Saved!" : "Save"}
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        size="md"
+                        onClick={async () => {
+                          setAiTesting(true);
+                          setAiTestResult(null);
+                          try {
+                            const { testConnection } = await import("@/services/ai/aiService");
+                            const ok = await testConnection();
+                            setAiTestResult(ok ? "success" : "fail");
+                          } catch {
+                            setAiTestResult("fail");
+                          } finally {
+                            setAiTesting(false);
+                          }
+                        }}
+                        disabled={!ollamaServerUrl.trim() || !ollamaModel.trim() || aiTesting}
+                        className={OUTLINE_BUTTON}
+                      >
+                        {aiTesting ? "Testing..." : "Test Connection"}
+                      </Button>
+                      {aiTestResult === "success" && (
+                        <span className="text-xs text-success">Connected!</span>
+                      )}
+                      {aiTestResult === "fail" && (
+                        <span className="text-xs text-danger">Connection failed</span>
+                      )}
+                    </div>
+                  </div>
+                </Section>
+              ) : (
+                <Section title="API Key">
+                  <div className="space-y-3">
+                    <TextField
+                      label={
+                        aiProvider === "claude" ? "Anthropic API Key"
+                        : aiProvider === "openai" ? "OpenAI API Key"
+                        : aiProvider === "copilot" ? "GitHub Personal Access Token"
+                        : "Google AI API Key"
+                      }
+                      size="md"
+                      type="password"
+                      value={
+                        aiProvider === "claude" ? claudeApiKey
+                        : aiProvider === "openai" ? openaiApiKey
+                        : aiProvider === "copilot" ? copilotApiKey
+                        : geminiApiKey
+                      }
+                      onChange={(e) => {
+                        if (aiProvider === "claude") setClaudeApiKey(e.target.value);
+                        else if (aiProvider === "openai") setOpenaiApiKey(e.target.value);
+                        else if (aiProvider === "copilot") setCopilotApiKey(e.target.value);
+                        else setGeminiApiKey(e.target.value);
+                      }}
+                      placeholder={
+                        aiProvider === "claude" ? "sk-ant-..."
+                        : aiProvider === "openai" ? "sk-..."
+                        : aiProvider === "copilot" ? "ghp_..."
+                        : "AI..."
+                      }
+                    />
+                    <SettingRow label="Model">
+                      <Select
+                        aria-label="Model"
+                        options={PROVIDER_MODEL_OPTIONS[aiProvider]}
+                        value={
+                          aiProvider === "claude" ? claudeModel
+                          : aiProvider === "openai" ? openaiModel
+                          : aiProvider === "copilot" ? copilotModel
+                          : geminiModel
+                        }
+                        onValueChange={async (val) => {
+                          const modelSettingMap = {
+                            claude: "claude_model",
+                            openai: "openai_model",
+                            gemini: "gemini_model",
+                            copilot: "copilot_model",
+                          } as const;
+                          if (aiProvider === "claude") setClaudeModel(val);
+                          else if (aiProvider === "openai") setOpenaiModel(val);
+                          else if (aiProvider === "copilot") setCopilotModel(val);
+                          else setGeminiModel(val);
+                          await setSetting(modelSettingMap[aiProvider], val);
+                          const { clearProviderClients } = await import("@/services/ai/providerManager");
+                          clearProviderClients();
+                        }}
+                        className="w-48"
+                      />
+                    </SettingRow>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        variant="primary"
+                        size="md"
+                        onClick={async () => {
+                          const keySettingMap = {
+                            claude: "claude_api_key",
+                            openai: "openai_api_key",
+                            gemini: "gemini_api_key",
+                            copilot: "copilot_api_key",
+                          } as const;
+                          const keyValue =
+                            aiProvider === "claude" ? claudeApiKey.trim()
+                            : aiProvider === "openai" ? openaiApiKey.trim()
+                            : aiProvider === "copilot" ? copilotApiKey.trim()
+                            : geminiApiKey.trim();
+                          if (keyValue) {
+                            await setSecureSetting(keySettingMap[aiProvider], keyValue);
+                            const { clearProviderClients } = await import("@/services/ai/providerManager");
+                            clearProviderClients();
+                          }
+                          setAiKeySaved(true);
+                          setTimeout(() => setAiKeySaved(false), 2000);
+                        }}
+                        disabled={
+                          !(aiProvider === "claude" ? claudeApiKey.trim()
+                          : aiProvider === "openai" ? openaiApiKey.trim()
+                          : aiProvider === "copilot" ? copilotApiKey.trim()
+                          : geminiApiKey.trim())
+                        }
+                      >
+                        {aiKeySaved ? "Saved!" : "Save Key"}
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        size="md"
+                        onClick={async () => {
+                          setAiTesting(true);
+                          setAiTestResult(null);
+                          try {
+                            const { testConnection } = await import("@/services/ai/aiService");
+                            const ok = await testConnection();
+                            setAiTestResult(ok ? "success" : "fail");
+                          } catch {
+                            setAiTestResult("fail");
+                          } finally {
+                            setAiTesting(false);
+                          }
+                        }}
+                        disabled={
+                          !(aiProvider === "claude" ? claudeApiKey.trim()
+                          : aiProvider === "openai" ? openaiApiKey.trim()
+                          : aiProvider === "copilot" ? copilotApiKey.trim()
+                          : geminiApiKey.trim()) || aiTesting
+                        }
+                        className={OUTLINE_BUTTON}
+                      >
+                        {aiTesting ? "Testing..." : "Test Connection"}
+                      </Button>
+                      {aiTestResult === "success" && (
+                        <span className="text-xs text-success">Connected!</span>
+                      )}
+                      {aiTestResult === "fail" && (
+                        <span className="text-xs text-danger">Connection failed</span>
+                      )}
+                    </div>
+                  </div>
+                </Section>
               )}
 
-              {activeTab === "about" && (
-                <>
-                  <DeveloperTab />
-                  <AboutTab />
-                </>
-              )}
-            </div>
+              <Section title="Features">
+                <ToggleRow
+                  label="Enable AI features"
+                  description="Master toggle for all AI functionality"
+                  checked={aiEnabled}
+                  onToggle={async () => {
+                    const newVal = !aiEnabled;
+                    setAiEnabled(newVal);
+                    await setSetting("ai_enabled", newVal ? "true" : "false");
+                  }}
+                />
+                <ToggleRow
+                  label="Auto-categorize inbox"
+                  description="Use AI to refine rule-based categorization"
+                  checked={aiAutoCategorize}
+                  onToggle={async () => {
+                    const newVal = !aiAutoCategorize;
+                    setAiAutoCategorize(newVal);
+                    await setSetting("ai_auto_categorize", newVal ? "true" : "false");
+                  }}
+                />
+                <ToggleRow
+                  label="Auto-summarize threads"
+                  description="Show AI summaries on multi-message threads"
+                  checked={aiAutoSummarize}
+                  onToggle={async () => {
+                    const newVal = !aiAutoSummarize;
+                    setAiAutoSummarize(newVal);
+                    await setSetting("ai_auto_summarize", newVal ? "true" : "false");
+                  }}
+                />
+              </Section>
+
+              <Section title="Auto-Draft Replies">
+                <ToggleRow
+                  label="Auto-draft replies"
+                  description="Pre-populate the reply editor with an AI-generated draft"
+                  checked={aiAutoDraftEnabled}
+                  onToggle={async () => {
+                    const newVal = !aiAutoDraftEnabled;
+                    setAiAutoDraftEnabled(newVal);
+                    await setSetting("ai_auto_draft_enabled", newVal ? "true" : "false");
+                  }}
+                />
+                <ToggleRow
+                  label="Learn writing style"
+                  description="Analyze your sent emails to match your tone and voice"
+                  checked={aiWritingStyleEnabled}
+                  onToggle={async () => {
+                    const newVal = !aiWritingStyleEnabled;
+                    setAiWritingStyleEnabled(newVal);
+                    await setSetting("ai_writing_style_enabled", newVal ? "true" : "false");
+                  }}
+                />
+                {aiWritingStyleEnabled && (
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <span className="text-sm text-text-secondary">Writing style profile</span>
+                      <p className="text-xs text-text-tertiary mt-0.5">
+                        Reanalyze your writing style from recent sent emails
+                      </p>
+                    </div>
+                    <Button
+                      variant="secondary"
+                      size="md"
+                      onClick={async () => {
+                        setStyleAnalyzing(true);
+                        setStyleAnalyzeDone(false);
+                        try {
+                          const activeId = accounts.find((a) => a.isActive)?.id;
+                          if (activeId) {
+                            const { refreshWritingStyle } = await import("@/services/ai/writingStyleService");
+                            await refreshWritingStyle(activeId);
+                            setStyleAnalyzeDone(true);
+                            setTimeout(() => setStyleAnalyzeDone(false), 3000);
+                          }
+                        } catch (err) {
+                          console.error("Style analysis failed:", err);
+                        } finally {
+                          setStyleAnalyzing(false);
+                        }
+                      }}
+                      disabled={styleAnalyzing}
+                      className={OUTLINE_BUTTON}
+                    >
+                      {styleAnalyzing ? "Analyzing..." : styleAnalyzeDone ? "Done!" : "Reanalyze"}
+                    </Button>
+                  </div>
+                )}
+              </Section>
+
+              <Section title="Categories">
+                <p className="text-xs text-text-tertiary mb-1">
+                  Incoming emails are automatically sorted using rule-based heuristics (Gmail labels, sender domain, headers). When AI is enabled, it refines results for better accuracy.
+                </p>
+                <p className="text-xs text-text-tertiary mb-3">
+                  Enable auto-archive to skip the inbox for specific categories.
+                </p>
+                {(["Updates", "Promotions", "Social", "Newsletters"] as const).map((cat) => (
+                  <ToggleRow
+                    key={cat}
+                    label={`Auto-archive ${cat}`}
+                    description={`Skip inbox for ${cat.toLowerCase()} emails`}
+                    checked={autoArchiveCategories.has(cat)}
+                    onToggle={async () => {
+                      const next = new Set(autoArchiveCategories);
+                      if (next.has(cat)) next.delete(cat);
+                      else next.add(cat);
+                      setAutoArchiveCategories(next);
+                      await setSetting("auto_archive_categories", [...next].join(","));
+                    }}
+                  />
+                ))}
+              </Section>
+
+              <Section title="Bundling & Delivery Schedules">
+                <p className="text-xs text-text-tertiary mb-3">
+                  Collapse categories into a single row in the inbox. Optionally set a delivery schedule to batch emails.
+                </p>
+                <BundleSettings />
+              </Section>
+            </TabsPanel>
+
+            <TabsPanel value="about" className="space-y-8">
+              <DeveloperTab />
+              <AboutTab />
+            </TabsPanel>
+
+            <TabsPanel value="shortcuts" className="space-y-8">
+              <ShortcutsTab />
+            </TabsPanel>
           </div>
         </div>
-      </div>
+      </Tabs>
     </div>
   );
 }
@@ -1536,12 +1589,14 @@ function SendAsAliasesSection() {
                 </div>
               </div>
               {!alias.isDefault && (
-                <button
+                <Button
+                  variant="ghost"
+                  size="xs"
                   onClick={() => handleSetDefault(alias)}
-                  className="text-xs text-accent hover:text-accent-hover transition-colors shrink-0 ml-3"
+                  className={cx(ACCENT_LINK, "ml-3")}
                 >
                   Set as default
-                </button>
+                </Button>
               )}
             </div>
           ))}
@@ -1612,20 +1667,12 @@ function SyncOfflineSection() {
             <span className="text-sm font-mono text-text-primary">{failedCount}</span>
             {failedCount > 0 && (
               <>
-                <button
-                  onClick={handleRetryFailed}
-                  disabled={loading}
-                  className="text-xs text-accent hover:text-accent-hover transition-colors disabled:opacity-50"
-                >
+                <Button variant="ghost" size="xs" onClick={handleRetryFailed} disabled={loading} className={ACCENT_LINK}>
                   Retry
-                </button>
-                <button
-                  onClick={handleClearFailed}
-                  disabled={loading}
-                  className="text-xs text-danger hover:opacity-80 transition-colors disabled:opacity-50"
-                >
+                </Button>
+                <Button variant="ghost" size="xs" onClick={handleClearFailed} disabled={loading} className={DANGER_LINK}>
                   Clear
-                </button>
+                </Button>
               </>
             )}
           </div>
@@ -1752,7 +1799,7 @@ function DeveloperTab() {
                 icon={<RefreshCw size={14} className={checkingForUpdate ? "animate-spin" : ""} />}
                 onClick={handleCheckForUpdate}
                 disabled={checkingForUpdate}
-                className="bg-bg-tertiary text-text-primary border border-border-primary"
+                className={OUTLINE_BUTTON}
               >
                 {checkingForUpdate ? "Checking..." : "Check for Updates"}
               </Button>
@@ -1776,7 +1823,7 @@ function DeveloperTab() {
               const { invoke } = await import("@tauri-apps/api/core");
               await invoke("open_devtools");
             }}
-            className="bg-bg-tertiary text-text-primary border border-border-primary"
+            className={OUTLINE_BUTTON}
           >
             Open DevTools
           </Button>
@@ -1819,41 +1866,44 @@ function AboutTab() {
 
       <Section title="Links">
         <div className="space-y-1">
-          <button
+          <Button
+            variant="ghost"
             onClick={() => openExternal("https://velomail.app")}
-            className="flex items-center gap-3 w-full px-4 py-2.5 rounded-lg bg-bg-secondary hover:bg-bg-hover transition-colors text-left"
+            className={LINK_CARD}
           >
-            <Globe size={16} className="text-text-tertiary shrink-0" />
+            <Globe className="size-4 text-text-tertiary shrink-0" />
             <div className="min-w-0 flex-1">
               <span className="text-sm text-text-primary">Website</span>
               <p className="text-xs text-text-tertiary">velomail.app</p>
             </div>
             <ExternalLink size={14} className="text-text-tertiary shrink-0" />
-          </button>
+          </Button>
 
-          <button
+          <Button
+            variant="ghost"
             onClick={() => openExternal("https://github.com/avihaymenahem/velo")}
-            className="flex items-center gap-3 w-full px-4 py-2.5 rounded-lg bg-bg-secondary hover:bg-bg-hover transition-colors text-left"
+            className={LINK_CARD}
           >
-            <Github size={16} className="text-text-tertiary shrink-0" />
+            <Github className="size-4 text-text-tertiary shrink-0" />
             <div className="min-w-0 flex-1">
               <span className="text-sm text-text-primary">GitHub Repository</span>
               <p className="text-xs text-text-tertiary">avihaymenahem/velo</p>
             </div>
             <ExternalLink size={14} className="text-text-tertiary shrink-0" />
-          </button>
+          </Button>
 
-          <button
+          <Button
+            variant="ghost"
             onClick={() => openExternal("mailto:info@velomail.app")}
-            className="flex items-center gap-3 w-full px-4 py-2.5 rounded-lg bg-bg-secondary hover:bg-bg-hover transition-colors text-left"
+            className={LINK_CARD}
           >
-            <Mail size={16} className="text-text-tertiary shrink-0" />
+            <Mail className="size-4 text-text-tertiary shrink-0" />
             <div className="min-w-0 flex-1">
               <span className="text-sm text-text-primary">Contact</span>
               <p className="text-xs text-text-tertiary">info@velomail.app</p>
             </div>
             <ExternalLink size={14} className="text-text-tertiary shrink-0" />
-          </button>
+          </Button>
         </div>
       </Section>
 
@@ -1865,12 +1915,14 @@ function AboutTab() {
           </div>
           <p className="text-xs text-text-secondary leading-relaxed mb-3">
             Licensed under the Apache License, Version 2.0. You may obtain a copy of the License at{" "}
-            <button
+            <Button
+              variant="ghost"
+              size="xs"
               onClick={() => openExternal("https://www.apache.org/licenses/LICENSE-2.0")}
-              className="text-accent hover:text-accent-hover transition-colors"
+              className={cx(ACCENT_LINK, "font-normal")}
             >
               apache.org/licenses/LICENSE-2.0
-            </button>
+            </Button>
           </p>
           <p className="text-xs text-text-tertiary leading-relaxed">
             Copyright 2025 Velo Mail. You may use, distribute, and modify this software under the terms of the Apache 2.0 license. This software is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND.
@@ -1900,7 +1952,6 @@ function ShortcutsTab() {
   const [recordingId, setRecordingId] = useState<string | null>(null);
   const [composeShortcut, setComposeShortcut] = useState(DEFAULT_SHORTCUT);
   const [recordingGlobal, setRecordingGlobal] = useState(false);
-  const globalRecorderRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     const current = getCurrentShortcut();
@@ -1967,19 +2018,16 @@ function ShortcutsTab() {
             <kbd className="text-xs bg-bg-tertiary px-2 py-1 rounded border border-border-primary font-mono">
               {composeShortcut}
             </kbd>
-            <button
-              ref={globalRecorderRef}
+            <Button
+              variant={recordingGlobal ? "primary" : "secondary"}
+              size="xs"
               onClick={() => setRecordingGlobal(true)}
               onKeyDown={handleGlobalRecord}
               onBlur={() => setRecordingGlobal(false)}
-              className={`text-xs px-2.5 py-1 rounded-md transition-colors ${
-                recordingGlobal
-                  ? "bg-accent text-white"
-                  : "bg-bg-tertiary text-text-secondary hover:text-text-primary border border-border-primary"
-              }`}
+              className={cx("px-2.5 font-normal", !recordingGlobal && "bg-bg-tertiary! border border-border-primary")}
             >
               {recordingGlobal ? "Press keys..." : "Change"}
-            </button>
+            </Button>
           </div>
         </div>
       </Section>
@@ -1989,12 +2037,9 @@ function ShortcutsTab() {
           Click a shortcut to rebind it. Press any key or key combination to set.
         </p>
         {hasCustom && (
-          <button
-            onClick={resetAll}
-            className="text-xs text-accent hover:text-accent-hover transition-colors shrink-0 ml-4"
-          >
+          <Button variant="ghost" size="xs" onClick={resetAll} className={cx(ACCENT_LINK, "ml-4")}>
             Reset all
-          </button>
+          </Button>
         )}
       </div>
       {SHORTCUTS.map((section) => (
@@ -2014,28 +2059,25 @@ function ShortcutsTab() {
                     {item.desc}
                   </span>
                   <div className="flex items-center gap-2 ml-4 shrink-0">
-                    <button
+                    <Button
+                      variant={isRecording ? "primary" : "ghost"}
+                      size="xs"
                       onClick={() => setRecordingId(isRecording ? null : item.id)}
                       onKeyDown={(e) => {
                         if (isRecording) handleKeyRecord(e, item.id);
                       }}
                       onBlur={() => { if (isRecording) setRecordingId(null); }}
-                      className={`text-xs px-2.5 py-1 rounded-md font-mono transition-colors ${
-                        isRecording
-                          ? "bg-accent text-white"
-                          : "bg-bg-tertiary text-text-tertiary hover:text-text-primary border border-border-primary"
-                      }`}
+                      className={cx("px-2.5 font-mono font-normal", !isRecording && "bg-bg-tertiary! border border-border-primary")}
                     >
                       {isRecording ? "Press key..." : currentKey}
-                    </button>
+                    </Button>
                     {!isDefault && (
-                      <button
+                      <IconButton
+                        label={`Reset to ${defaults[item.id]}`}
+                        icon={<X className="size-3" />}
+                        size="xs"
                         onClick={() => resetKey(item.id)}
-                        className="text-xs text-text-tertiary hover:text-text-primary"
-                        title={`Reset to ${defaults[item.id]}`}
-                      >
-                        ×
-                      </button>
+                      />
                     )}
                   </div>
                 </div>
@@ -2147,54 +2189,46 @@ function SidebarNavEditor() {
                 item.visible ? "text-text-primary" : "text-text-tertiary"
               }`}
             >
-              <button
+              <IconButton
+                label={`Move ${nav.label} up`}
+                icon={<ChevronUp className="size-3.5" />}
+                size="xs"
                 onClick={() => moveItem(index, -1)}
-                disabled={index === 0}
-                className="p-0.5 rounded text-text-tertiary hover:text-text-primary disabled:opacity-25 disabled:cursor-not-allowed transition-colors"
-                title="Move up"
-              >
-                <ChevronUp size={14} />
-              </button>
-              <button
+                aria-disabled={index === 0}
+                className={index === 0 ? "opacity-25 cursor-not-allowed" : undefined}
+              />
+              <IconButton
+                label={`Move ${nav.label} down`}
+                icon={<ChevronDown className="size-3.5" />}
+                size="xs"
                 onClick={() => moveItem(index, 1)}
-                disabled={index === items.length - 1}
-                className="p-0.5 rounded text-text-tertiary hover:text-text-primary disabled:opacity-25 disabled:cursor-not-allowed transition-colors"
-                title="Move down"
-              >
-                <ChevronDown size={14} />
-              </button>
+                aria-disabled={index === items.length - 1}
+                className={index === items.length - 1 ? "opacity-25 cursor-not-allowed" : undefined}
+              />
               <Icon size={16} className="shrink-0 ml-1" />
               <span className="flex-1 truncate">{nav.label}</span>
-              <button
-                onClick={() => toggleItem(index)}
+              <Switch
+                size="md"
+                aria-label={isInbox ? "Inbox is always visible" : `Show ${nav.label} in sidebar`}
+                checked={item.visible}
+                onCheckedChange={() => toggleItem(index)}
                 disabled={isInbox}
-                className={`relative w-10 h-5 rounded-full transition-colors shrink-0 ${
-                  isInbox
-                    ? "bg-accent/40 cursor-not-allowed"
-                    : item.visible
-                      ? "bg-accent cursor-pointer"
-                      : "bg-bg-tertiary cursor-pointer"
-                }`}
-                title={isInbox ? "Inbox is always visible" : item.visible ? "Hide" : "Show"}
-              >
-                <span
-                  className={`absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${
-                    item.visible ? "translate-x-5" : ""
-                  }`}
-                />
-              </button>
+                className={isInbox ? "opacity-40 cursor-not-allowed" : undefined}
+              />
             </div>
           );
         })}
       </div>
       {!isDefault && (
-        <button
+        <Button
+          variant="ghost"
+          size="xs"
+          icon={<RotateCcw className="size-3" />}
           onClick={resetToDefaults}
-          className="flex items-center gap-1.5 text-xs text-accent hover:text-accent-hover mt-2 transition-colors"
+          className={cx(ACCENT_LINK, "mt-2")}
         >
-          <RotateCcw size={12} />
           Reset to defaults
-        </button>
+        </Button>
       )}
     </Section>
   );
@@ -2226,13 +2260,15 @@ function SettingRow({
 }) {
   return (
     <div className="flex items-center justify-between">
-      <label className="text-sm text-text-secondary">{label}</label>
+      <span className="text-sm text-text-secondary">{label}</span>
       {children}
     </div>
   );
 }
 
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const DAY_TOGGLE =
+  "w-8 h-7 p-0 text-[0.625rem] rounded border transition-colors bg-bg-tertiary text-text-tertiary border-border-primary data-pressed:bg-accent data-pressed:text-white data-pressed:border-accent";
 
 function BundleSettings() {
   const accounts = useAccountStore((s) => s.accounts);
@@ -2285,57 +2321,44 @@ function BundleSettings() {
             <div className="flex items-center justify-between">
               <span className="text-sm font-medium text-text-primary">{cat}</span>
               <div className="flex items-center gap-3">
-                <label className="flex items-center gap-1.5 text-xs text-text-secondary">
-                  <input
-                    type="checkbox"
-                    checked={rule?.bundled ?? false}
-                    onChange={() => saveRule(cat, { bundled: !(rule?.bundled ?? false) })}
-                    className="accent-accent"
-                  />
-                  Bundle
-                </label>
-                <label className="flex items-center gap-1.5 text-xs text-text-secondary">
-                  <input
-                    type="checkbox"
-                    checked={rule?.delivery ?? false}
-                    onChange={() => saveRule(cat, { delivery: !(rule?.delivery ?? false) })}
-                    className="accent-accent"
-                  />
-                  Schedule
-                </label>
+                <Checkbox
+                  label="Bundle"
+                  checked={rule?.bundled ?? false}
+                  onCheckedChange={(bundled) => saveRule(cat, { bundled })}
+                />
+                <Checkbox
+                  label="Schedule"
+                  checked={rule?.delivery ?? false}
+                  onCheckedChange={(delivery) => saveRule(cat, { delivery })}
+                />
               </div>
             </div>
             {rule?.delivery && (
               <div className="space-y-2 pt-1">
-                <div className="flex gap-1">
+                <ToggleGroup
+                  multiple
+                  aria-label={`${cat} delivery days`}
+                  value={rule.days.map(String)}
+                  onValueChange={(values) => saveRule(cat, { days: values.map(Number).sort() })}
+                  className="flex gap-1"
+                >
                   {DAY_NAMES.map((name, idx) => (
-                    <button
-                      key={name}
-                      onClick={() => {
-                        const days = rule.days.includes(idx)
-                          ? rule.days.filter((d) => d !== idx)
-                          : [...rule.days, idx].sort();
-                        saveRule(cat, { days });
-                      }}
-                      className={`w-8 h-7 text-[0.625rem] rounded transition-colors ${
-                        rule.days.includes(idx)
-                          ? "bg-accent text-white"
-                          : "bg-bg-tertiary text-text-tertiary border border-border-primary"
-                      }`}
-                    >
+                    <Toggle key={name} value={String(idx)} className={DAY_TOGGLE}>
                       {name}
-                    </button>
+                    </Toggle>
                   ))}
-                </div>
+                </ToggleGroup>
                 <div className="flex items-center gap-2">
                   <span className="text-xs text-text-tertiary">at</span>
-                  <input
-                    type="time"
+                  <TimeInput
+                    aria-label={`${cat} delivery time`}
                     value={`${String(rule.hour).padStart(2, "0")}:${String(rule.minute).padStart(2, "0")}`}
-                    onChange={(e) => {
-                      const [h, m] = e.target.value.split(":").map(Number);
+                    onValueChange={(value) => {
+                      if (!value) return;
+                      const [h, m] = value.split(":").map(Number);
                       saveRule(cat, { hour: h ?? 9, minute: m ?? 0 });
                     }}
+                    onKeyDown={isolatePopupKeys}
                     className="bg-bg-tertiary text-text-primary text-xs px-2 py-1 rounded border border-border-primary"
                   />
                 </div>
@@ -2367,18 +2390,7 @@ function ToggleRow({
           <p className="text-xs text-text-tertiary mt-0.5">{description}</p>
         )}
       </div>
-      <button
-        onClick={onToggle}
-        className={`w-10 h-5 rounded-full transition-colors relative shrink-0 ml-4 ${
-          checked ? "bg-accent" : "bg-bg-tertiary"
-        }`}
-      >
-        <span
-          className={`absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full transition-transform shadow ${
-            checked ? "translate-x-5" : ""
-          }`}
-        />
-      </button>
+      <Switch size="md" aria-label={label} checked={checked} onCheckedChange={onToggle} className="ml-4" />
     </div>
   );
 }

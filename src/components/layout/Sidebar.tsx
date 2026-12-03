@@ -1,5 +1,10 @@
-import { useEffect, useState, useCallback, useMemo } from "react";
+import { useEffect, useState, useCallback, useMemo, type ReactElement, type ReactNode } from "react";
 import { useDroppable } from "@dnd-kit/core";
+import { Button as UiButton } from "@ui-sdk/react/button";
+import { Toggle } from "@ui-sdk/react/toggle";
+import { Button } from "../ui/Button";
+import { IconButton } from "../ui/IconButton";
+import { Tooltip } from "../ui/Tooltip";
 import { AccountSwitcher } from "../accounts/AccountSwitcher";
 import { LabelForm } from "../labels/LabelForm";
 import { InputDialog } from "../ui/InputDialog";
@@ -73,6 +78,28 @@ const CATEGORY_ITEMS: { id: string; label: string; icon: LucideIcon }[] = [
   { id: "Newsletters", label: "Newsletters", icon: Newspaper },
 ];
 
+// ui-sdk's default look gives every button a height, border, radius, background and weight; sidebar rows set their own.
+const ROW_RESET = "h-auto border-0 rounded-none";
+
+function rowStateClasses(isOver: boolean, isActive: boolean): string {
+  if (isOver) return "bg-accent/20 ring-1 ring-accent text-sidebar-text font-normal";
+  if (isActive) return "bg-accent/10 text-accent font-medium";
+  return "bg-transparent font-normal hover:bg-sidebar-hover text-sidebar-text";
+}
+
+function rowLayoutClasses(collapsed: boolean): string {
+  return collapsed ? "justify-center px-0" : "justify-start gap-3 px-3 text-left";
+}
+
+function withTooltip(tooltip: string | undefined, element: ReactElement): ReactElement {
+  if (!tooltip) return element;
+  return (
+    <Tooltip content={tooltip} side="right" type="label">
+      {element}
+    </Tooltip>
+  );
+}
+
 function DroppableNavItem({
   id,
   isActive,
@@ -80,6 +107,7 @@ function DroppableNavItem({
   onClick,
   onContextMenu,
   title,
+  trailing,
   children,
 }: {
   id: string;
@@ -88,28 +116,30 @@ function DroppableNavItem({
   onClick: () => void;
   onContextMenu?: (e: React.MouseEvent) => void;
   title?: string;
+  // Rendered beside the row button, not inside it: a button can't contain another control.
+  trailing?: ReactNode;
   children: (isOver: boolean) => React.ReactNode;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id });
 
   return (
-    <button
-      ref={setNodeRef}
-      onClick={onClick}
-      onContextMenu={onContextMenu}
-      title={title}
-      className={`flex items-center w-full py-2 text-sm transition-colors press-scale ${
-        collapsed ? "justify-center px-0" : "gap-3 px-3 text-left"
-      } ${
-        isOver
-          ? "bg-accent/20 ring-1 ring-accent"
-          : isActive
-            ? "bg-accent/10 text-accent font-medium"
-            : "hover:bg-sidebar-hover text-sidebar-text"
-      }`}
-    >
-      {children(isOver)}
-    </button>
+    <div ref={setNodeRef} className="relative">
+      {withTooltip(
+        title,
+        <UiButton
+          onClick={onClick}
+          onContextMenu={onContextMenu}
+          className={`${ROW_RESET} flex items-center w-full py-2 text-sm transition-colors press-scale ${rowLayoutClasses(collapsed)} ${
+            trailing ? "pr-10" : ""
+          } ${rowStateClasses(isOver, isActive)}`}
+        >
+          {children(isOver)}
+        </UiButton>,
+      )}
+      {trailing && (
+        <div className="absolute right-2 top-1/2 -translate-y-1/2 flex">{trailing}</div>
+      )}
+    </div>
   );
 }
 
@@ -132,59 +162,57 @@ function DroppableLabelItem({
   const initial = (label.name[0] ?? "?").toUpperCase();
 
   return (
-    <button
-      ref={setNodeRef}
-      onClick={onClick}
-      onContextMenu={onContextMenu}
-      title={collapsed ? label.name : undefined}
-      className={`group flex items-center w-full py-2 text-sm transition-colors ${
-        collapsed ? "justify-center px-0" : "gap-3 px-3 text-left"
-      } ${
-        isOver
-          ? "bg-accent/20 ring-1 ring-accent"
-          : isActive
-            ? "bg-accent/10 text-accent font-medium"
-            : "hover:bg-sidebar-hover text-sidebar-text"
-      }`}
-    >
-      {collapsed ? (
-        <span
-          className="w-7 h-7 rounded-md flex items-center justify-center text-xs font-semibold shrink-0"
-          style={label.colorBg
-            ? { backgroundColor: label.colorBg, color: label.colorFg ?? "#ffffff" }
-            : undefined
-          }
+    <div ref={setNodeRef} className="group relative">
+      {withTooltip(
+        collapsed ? label.name : undefined,
+        <UiButton
+          onClick={onClick}
+          onContextMenu={onContextMenu}
+          className={`${ROW_RESET} flex items-center w-full py-2 text-sm transition-colors ${rowLayoutClasses(collapsed)} ${
+            collapsed ? "" : "pr-10"
+          } ${rowStateClasses(isOver, isActive)}`}
         >
-          {label.colorBg ? (
-            initial
-          ) : (
-            <Tag size={14} />
-          )}
-        </span>
-      ) : (
-        <>
-          {label.colorBg ? (
+          {collapsed ? (
             <span
-              className="w-3 h-3 rounded-full shrink-0"
-              style={{ backgroundColor: label.colorBg }}
-            />
+              className="w-7 h-7 rounded-md flex items-center justify-center text-xs font-semibold shrink-0"
+              style={label.colorBg
+                ? { backgroundColor: label.colorBg, color: label.colorFg ?? "#ffffff" }
+                : undefined
+              }
+            >
+              {label.colorBg ? (
+                initial
+              ) : (
+                <Tag size={14} />
+              )}
+            </span>
           ) : (
-            <Tag size={14} className="shrink-0" />
+            <>
+              {label.colorBg ? (
+                <span
+                  className="w-3 h-3 rounded-full shrink-0"
+                  style={{ backgroundColor: label.colorBg }}
+                />
+              ) : (
+                <Tag size={14} className="shrink-0" />
+              )}
+              <span className="flex-1 truncate">{label.name}</span>
+            </>
           )}
-          <span className="flex-1 truncate">{label.name}</span>
-          <span
-            role="button"
-            tabIndex={0}
-            onClick={(e) => { e.stopPropagation(); onEditClick(); }}
-            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); onEditClick(); } }}
-            className="opacity-0 group-hover:opacity-100 p-0.5 text-sidebar-text/40 hover:text-sidebar-text transition-opacity"
-            title="Edit label"
-          >
-            <Pencil size={12} />
-          </span>
-        </>
+        </UiButton>,
       )}
-    </button>
+      {!collapsed && (
+        <div className="absolute right-2 top-1/2 -translate-y-1/2 flex">
+          <IconButton
+            label="Edit label"
+            icon={<Pencil className="size-3" />}
+            size="xs"
+            onClick={onEditClick}
+            className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
+          />
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -351,12 +379,17 @@ export function Sidebar({ collapsed, onAddAccount }: SidebarProps) {
 
       {/* Compose button */}
       <div className="px-3 py-2">
-        <button
-          onClick={() => openComposer()}
-          className="w-full flex items-center justify-center gap-2 bg-accent hover:bg-accent-hover text-white rounded-lg py-2 text-sm font-medium interactive-btn"
-        >
-          {collapsed ? <Plus size={16} /> : "Compose"}
-        </button>
+        {collapsed ? (
+          <Tooltip content="Compose" shortcut="c" side="right" type="label">
+            <Button variant="primary" size="md" onClick={() => openComposer()} className="w-full interactive-btn">
+              <Plus className="size-4" aria-hidden="true" />
+            </Button>
+          </Tooltip>
+        ) : (
+          <Button variant="primary" size="md" onClick={() => openComposer()} className="w-full interactive-btn">
+            Compose
+          </Button>
+        )}
       </div>
 
       <nav className="flex-1 overflow-y-auto py-2">
@@ -378,13 +411,33 @@ export function Sidebar({ collapsed, onAddAccount }: SidebarProps) {
                 }}
                 onContextMenu={(e) => handleNavContextMenu(e, item.id)}
                 title={collapsed ? item.label : undefined}
+                trailing={isInbox && !collapsed ? (
+                  <Tooltip
+                    content={inboxViewMode === "split" ? "Switch to unified inbox" : "Switch to split inbox"}
+                    side="right"
+                    type="description"
+                  >
+                    <Toggle
+                      aria-label="Split inbox"
+                      pressed={inboxViewMode === "split"}
+                      onPressedChange={(pressed) => setInboxViewMode(pressed ? "split" : "unified")}
+                      className={`size-6 h-6 p-0 border-0 rounded transition-colors ${
+                        inboxViewMode === "split"
+                          ? "bg-transparent text-accent hover:bg-accent/10"
+                          : "bg-transparent text-sidebar-text/40 hover:text-sidebar-text hover:bg-sidebar-hover"
+                      }`}
+                    >
+                      <Columns2 className="size-3.5" aria-hidden="true" />
+                    </Toggle>
+                  </Tooltip>
+                ) : undefined}
               >
                 {() => (
                   <>
                     {isSyncingFolder === item.id ? (
-                      <Loader2 size={18} className="shrink-0 animate-spin text-accent" />
+                      <Loader2 className="size-4.5 shrink-0 animate-spin text-accent" />
                     ) : (
-                      <Icon size={18} className="shrink-0" />
+                      <Icon className="size-4.5 shrink-0" />
                     )}
                     {!collapsed && (
                       <span className="flex-1 truncate">{item.label}</span>
@@ -392,31 +445,6 @@ export function Sidebar({ collapsed, onAddAccount }: SidebarProps) {
                     {item.id === "tasks" && taskIncompleteCount > 0 && !collapsed && (
                       <span className="text-[0.625rem] bg-accent/15 text-accent px-1.5 rounded-full leading-normal">
                         {taskIncompleteCount}
-                      </span>
-                    )}
-                    {isInbox && !collapsed && (
-                      <span
-                        role="button"
-                        tabIndex={0}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setInboxViewMode(inboxViewMode === "split" ? "unified" : "split");
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            setInboxViewMode(inboxViewMode === "split" ? "unified" : "split");
-                          }
-                        }}
-                        title={inboxViewMode === "split" ? "Switch to unified inbox" : "Switch to split inbox"}
-                        className={`p-1 rounded transition-colors ${
-                          inboxViewMode === "split"
-                            ? "text-accent hover:bg-accent/10"
-                            : "text-sidebar-text/40 hover:text-sidebar-text hover:bg-sidebar-hover"
-                        }`}
-                      >
-                        <Columns2 size={14} />
                       </span>
                     )}
                   </>
@@ -429,20 +457,20 @@ export function Sidebar({ collapsed, onAddAccount }: SidebarProps) {
                     const CatIcon = cat.icon;
                     const isCatActive = activeLabel === "inbox" && activeCategory === cat.id;
                     return (
-                      <button
+                      <UiButton
                         key={cat.id}
                         onClick={() => {
                           navigateToLabel("inbox", { category: cat.id });
                         }}
-                        className={`flex items-center gap-2 w-full py-1.5 pl-7 pr-3 text-left text-[0.8125rem] transition-colors ${
+                        className={`${ROW_RESET} flex items-center justify-start gap-2 w-full py-1.5 pl-7 pr-3 text-left text-[0.8125rem] bg-transparent transition-colors ${
                           isCatActive
                             ? "text-accent font-medium"
-                            : "text-sidebar-text/70 hover:text-sidebar-text hover:bg-sidebar-hover"
+                            : "font-normal text-sidebar-text/70 hover:text-sidebar-text hover:bg-sidebar-hover"
                         }`}
                       >
                         <CatIcon size={14} className="shrink-0" />
                         <span className="flex-1 truncate">{cat.label}</span>
-                      </button>
+                      </UiButton>
                     );
                   })}
                 </div>
@@ -459,13 +487,12 @@ export function Sidebar({ collapsed, onAddAccount }: SidebarProps) {
                 <span className="text-xs font-medium text-sidebar-text/60 uppercase tracking-wider">
                   Smart Folders
                 </span>
-                <button
+                <IconButton
+                  label="Add smart folder"
+                  icon={<Plus className="size-3.5" />}
+                  size="xs"
                   onClick={handleAddSmartFolder}
-                  className="p-0.5 text-sidebar-text/40 hover:text-sidebar-text transition-colors"
-                  title="Add smart folder"
-                >
-                  <Plus size={14} />
-                </button>
+                />
               </div>
             )}
             {smartFolders.map((folder) => {
@@ -473,34 +500,30 @@ export function Sidebar({ collapsed, onAddAccount }: SidebarProps) {
               const isActive = activeLabel === `smart-folder:${folder.id}`;
               const count = smartFolderCounts[folder.id] ?? 0;
               return (
-                <button
-                  key={folder.id}
-                  onClick={() => navigateToLabel(`smart-folder:${folder.id}`)}
-                  title={collapsed ? folder.name : undefined}
-                  className={`flex items-center w-full py-2 text-sm transition-colors press-scale ${
-                    collapsed ? "justify-center px-0" : "gap-3 px-3 text-left"
-                  } ${
-                    isActive
-                      ? "bg-accent/10 text-accent font-medium"
-                      : "hover:bg-sidebar-hover text-sidebar-text"
-                  }`}
-                >
-                  <Icon
-                    size={18}
-                    className="shrink-0"
-                    style={folder.color ? { color: folder.color } : undefined}
-                  />
-                  {!collapsed && (
-                    <>
-                      <span className="flex-1 truncate">{folder.name}</span>
-                      {count > 0 && (
-                        <span className="text-[0.625rem] bg-accent/15 text-accent px-1.5 rounded-full leading-normal">
-                          {count}
-                        </span>
+                <div key={folder.id}>
+                  {withTooltip(
+                    collapsed ? folder.name : undefined,
+                    <UiButton
+                      onClick={() => navigateToLabel(`smart-folder:${folder.id}`)}
+                      className={`${ROW_RESET} flex items-center w-full py-2 text-sm transition-colors press-scale ${rowLayoutClasses(collapsed)} ${rowStateClasses(false, isActive)}`}
+                    >
+                      <Icon
+                        className="size-4.5 shrink-0"
+                        style={folder.color ? { color: folder.color } : undefined}
+                      />
+                      {!collapsed && (
+                        <>
+                          <span className="flex-1 truncate">{folder.name}</span>
+                          {count > 0 && (
+                            <span className="text-[0.625rem] bg-accent/15 text-accent px-1.5 rounded-full leading-normal">
+                              {count}
+                            </span>
+                          )}
+                        </>
                       )}
-                    </>
+                    </UiButton>,
                   )}
-                </button>
+                </div>
               );
             })}
           </>
@@ -514,13 +537,12 @@ export function Sidebar({ collapsed, onAddAccount }: SidebarProps) {
                 <span className="text-xs font-medium text-sidebar-text/60 uppercase tracking-wider">
                   Labels
                 </span>
-                <button
+                <IconButton
+                  label="Add label"
+                  icon={<Plus className="size-3.5" />}
+                  size="xs"
                   onClick={handleAddLabel}
-                  className="p-0.5 text-sidebar-text/40 hover:text-sidebar-text transition-colors"
-                  title="Add label"
-                >
-                  <Plus size={14} />
-                </button>
+                />
               </div>
             )}
             {/* Always-visible labels */}
@@ -572,22 +594,23 @@ export function Sidebar({ collapsed, onAddAccount }: SidebarProps) {
               </div>
             )}
             {!collapsed && labels.length > LABELS_COLLAPSED_COUNT && (
-              <button
+              <UiButton
                 onClick={() => setLabelsExpanded((v) => !v)}
-                className="flex items-center gap-2 w-full px-3 py-1.5 text-xs text-sidebar-text/60 hover:text-sidebar-text transition-colors"
+                aria-expanded={labelsExpanded}
+                className={`${ROW_RESET} flex items-center justify-start gap-2 w-full px-3 py-1.5 text-xs font-normal bg-transparent text-sidebar-text/60 hover:bg-transparent hover:text-sidebar-text transition-colors`}
               >
                 {labelsExpanded ? (
                   <>
-                    <ChevronUp size={12} />
+                    <ChevronUp className="size-3" />
                     <span>Show less</span>
                   </>
                 ) : (
                   <>
-                    <ChevronDown size={12} />
+                    <ChevronDown className="size-3" />
                     <span>{labels.length - LABELS_COLLAPSED_COUNT} more</span>
                   </>
                 )}
-              </button>
+              </UiButton>
             )}
             {/* New label form at bottom of list */}
             {showNewLabelForm && activeAccountId && !collapsed && (
@@ -603,40 +626,34 @@ export function Sidebar({ collapsed, onAddAccount }: SidebarProps) {
 
       {/* Bottom bar: Settings + collapse toggle */}
       <div className={`py-2 border-t border-border-primary flex ${collapsed ? "flex-col items-center gap-1 px-2" : "items-center gap-1 px-3"}`}>
-        <button
-          onClick={() => navigateToLabel("settings")}
-          className={`flex items-center text-sm rounded-md transition-colors ${
-            collapsed ? "p-2 justify-center" : "gap-3 flex-1 px-3 py-2 text-left"
-          } ${
-            activeLabel === "settings"
-              ? "bg-accent/10 text-accent font-medium"
-              : "text-sidebar-text hover:bg-sidebar-hover"
-          }`}
-          title="Settings"
-        >
-          <Settings size={18} className="shrink-0" />
-          {!collapsed && <span>Settings</span>}
-        </button>
-        <button
-          onClick={() => navigateToLabel("help")}
-          className={`flex items-center text-sm rounded-md transition-colors ${
-            collapsed ? "p-2 justify-center" : "p-2"
-          } ${
-            activeLabel === "help"
-              ? "bg-accent/10 text-accent font-medium"
-              : "text-sidebar-text hover:bg-sidebar-hover"
-          }`}
-          title="Help"
-        >
-          <HelpCircle size={18} className="shrink-0" />
-        </button>
-        <button
+        {withTooltip(
+          collapsed ? "Settings" : undefined,
+          <UiButton
+            onClick={() => navigateToLabel("settings")}
+            className={`h-auto border-0 flex items-center text-sm rounded-md transition-colors ${
+              collapsed ? "p-2 justify-center" : "justify-start gap-3 flex-1 px-3 py-2 text-left"
+            } ${rowStateClasses(false, activeLabel === "settings")}`}
+          >
+            <Settings className="size-4.5 shrink-0" />
+            {!collapsed && <span>Settings</span>}
+          </UiButton>,
+        )}
+        {withTooltip(
+          "Help",
+          <UiButton
+            onClick={() => navigateToLabel("help")}
+            className={`h-auto border-0 flex items-center justify-center text-sm rounded-md p-2 transition-colors ${rowStateClasses(false, activeLabel === "help")}`}
+          >
+            <HelpCircle className="size-4.5 shrink-0" />
+          </UiButton>,
+        )}
+        <IconButton
+          label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          icon={collapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
+          size="md"
+          tooltipSide={collapsed ? "right" : "top"}
           onClick={toggleSidebar}
-          className="p-2 text-sidebar-text/60 hover:text-sidebar-text hover:bg-sidebar-hover rounded-md transition-colors"
-          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-        >
-          {collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
-        </button>
+        />
       </div>
 
       <InputDialog

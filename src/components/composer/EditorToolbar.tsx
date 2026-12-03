@@ -1,7 +1,10 @@
-import { useRef, useState } from "react";
-import type { Editor } from "@tiptap/react";
-import { InputDialog } from "@/components/ui/InputDialog";
+import { useRef, useState, type ReactNode } from "react";
+import { useEditorState, type Editor } from "@tiptap/react";
+import { Toggle } from "@ui-sdk/react/toggle";
+import { Toolbar, ToolbarButton, ToolbarSeparator } from "@ui-sdk/react/toolbar";
 import { Sparkles } from "lucide-react";
+import { InputDialog } from "@/components/ui/InputDialog";
+import { Tooltip } from "@/components/ui/Tooltip";
 
 interface EditorToolbarProps {
   editor: Editor | null;
@@ -9,11 +12,66 @@ interface EditorToolbarProps {
   aiAssistOpen?: boolean;
 }
 
+const ITEM =
+  "h-auto min-w-0 px-1.5 py-1 gap-1 text-xs font-normal rounded border-0 bg-transparent text-text-secondary hover:bg-bg-hover transition-colors";
+const TOGGLE = `${ITEM} data-pressed:bg-bg-hover data-pressed:text-accent data-pressed:font-semibold`;
+const SEPARATOR = "w-px h-4 self-center bg-border-primary mx-1 my-0";
+const LINK_FIELDS = [{ key: "url", label: "URL", placeholder: "https://..." }];
+
+function selectFormatting({ editor }: { editor: Editor | null }) {
+  if (!editor) return null;
+  return {
+    bold: editor.isActive("bold"),
+    italic: editor.isActive("italic"),
+    underline: editor.isActive("underline"),
+    strike: editor.isActive("strike"),
+    h1: editor.isActive("heading", { level: 1 }),
+    h2: editor.isActive("heading", { level: 2 }),
+    h3: editor.isActive("heading", { level: 3 }),
+    bulletList: editor.isActive("bulletList"),
+    orderedList: editor.isActive("orderedList"),
+    blockquote: editor.isActive("blockquote"),
+    codeBlock: editor.isActive("codeBlock"),
+    link: editor.isActive("link"),
+  };
+}
+
+function FormatToggle({
+  label,
+  pressed,
+  onPress,
+  tooltip,
+  shortcut,
+  children,
+  className = TOGGLE,
+}: {
+  label?: string;
+  pressed: boolean;
+  onPress: () => void;
+  tooltip?: string;
+  shortcut?: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  const toggle = (
+    <Toggle aria-label={label} pressed={pressed} onPressedChange={onPress} className={className}>
+      {children}
+    </Toggle>
+  );
+  if (!tooltip) return toggle;
+  return (
+    <Tooltip content={tooltip} shortcut={shortcut} type="label">
+      {toggle}
+    </Tooltip>
+  );
+}
+
 export function EditorToolbar({ editor, onToggleAiAssist, aiAssistOpen }: EditorToolbarProps) {
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const [showLinkDialog, setShowLinkDialog] = useState(false);
+  const active = useEditorState({ editor, selector: selectFormatting });
 
-  if (!editor) return null;
+  if (!editor || !active) return null;
 
   const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -27,54 +85,70 @@ export function EditorToolbar({ editor, onToggleAiAssist, aiAssistOpen }: Editor
     if (imageInputRef.current) imageInputRef.current.value = "";
   };
 
-  const btn = (
-    label: string,
-    isActive: boolean,
-    onClick: () => void,
-    title?: string,
-  ) => (
-    <button
-      type="button"
-      onClick={onClick}
-      title={title ?? label}
-      className={`px-1.5 py-1 text-xs rounded hover:bg-bg-hover transition-colors ${
-        isActive ? "bg-bg-hover text-accent font-semibold" : "text-text-secondary"
-      }`}
-    >
-      {label}
-    </button>
-  );
+  const chain = () => editor.chain().focus();
 
   return (
-    <div className="flex items-center gap-0.5 px-3 py-1.5 border-b border-border-secondary bg-bg-secondary flex-wrap">
-      {btn("B", editor.isActive("bold"), () => editor.chain().focus().toggleBold().run(), "Bold (Ctrl+B)")}
-      {btn("I", editor.isActive("italic"), () => editor.chain().focus().toggleItalic().run(), "Italic (Ctrl+I)")}
-      {btn("U", editor.isActive("underline"), () => editor.chain().focus().toggleUnderline().run(), "Underline (Ctrl+U)")}
-      {btn("S̶", editor.isActive("strike"), () => editor.chain().focus().toggleStrike().run(), "Strikethrough")}
+    <>
+      <Toolbar
+        aria-label="Formatting"
+        className="flex w-full max-w-none items-center gap-0.5 px-3 py-1.5 rounded-none border-0 border-b border-border-secondary bg-bg-secondary flex-wrap"
+      >
+        <FormatToggle label="Bold" tooltip="Bold" shortcut="Ctrl+B" pressed={active.bold} onPress={() => chain().toggleBold().run()}>B</FormatToggle>
+        <FormatToggle label="Italic" tooltip="Italic" shortcut="Ctrl+I" pressed={active.italic} onPress={() => chain().toggleItalic().run()}>I</FormatToggle>
+        <FormatToggle label="Underline" tooltip="Underline" shortcut="Ctrl+U" pressed={active.underline} onPress={() => chain().toggleUnderline().run()}>U</FormatToggle>
+        <FormatToggle label="Strikethrough" tooltip="Strikethrough" pressed={active.strike} onPress={() => chain().toggleStrike().run()}>S̶</FormatToggle>
 
-      <div className="w-px h-4 bg-border-primary mx-1" />
+        <ToolbarSeparator className={SEPARATOR} />
 
-      {btn("H1", editor.isActive("heading", { level: 1 }), () => editor.chain().focus().toggleHeading({ level: 1 }).run())}
-      {btn("H2", editor.isActive("heading", { level: 2 }), () => editor.chain().focus().toggleHeading({ level: 2 }).run())}
-      {btn("H3", editor.isActive("heading", { level: 3 }), () => editor.chain().focus().toggleHeading({ level: 3 }).run())}
+        <FormatToggle pressed={active.h1} onPress={() => chain().toggleHeading({ level: 1 }).run()}>H1</FormatToggle>
+        <FormatToggle pressed={active.h2} onPress={() => chain().toggleHeading({ level: 2 }).run()}>H2</FormatToggle>
+        <FormatToggle pressed={active.h3} onPress={() => chain().toggleHeading({ level: 3 }).run()}>H3</FormatToggle>
 
-      <div className="w-px h-4 bg-border-primary mx-1" />
+        <ToolbarSeparator className={SEPARATOR} />
 
-      {btn("• List", editor.isActive("bulletList"), () => editor.chain().focus().toggleBulletList().run())}
-      {btn("1. List", editor.isActive("orderedList"), () => editor.chain().focus().toggleOrderedList().run())}
-      {btn("Quote", editor.isActive("blockquote"), () => editor.chain().focus().toggleBlockquote().run())}
-      {btn("< > Code", editor.isActive("codeBlock"), () => editor.chain().focus().toggleCodeBlock().run())}
+        <FormatToggle pressed={active.bulletList} onPress={() => chain().toggleBulletList().run()}>• List</FormatToggle>
+        <FormatToggle pressed={active.orderedList} onPress={() => chain().toggleOrderedList().run()}>1. List</FormatToggle>
+        <FormatToggle pressed={active.blockquote} onPress={() => chain().toggleBlockquote().run()}>Quote</FormatToggle>
+        <FormatToggle pressed={active.codeBlock} onPress={() => chain().toggleCodeBlock().run()}>{"< > Code"}</FormatToggle>
 
-      <div className="w-px h-4 bg-border-primary mx-1" />
+        <ToolbarSeparator className={SEPARATOR} />
 
-      {btn("— Rule", false, () => editor.chain().focus().setHorizontalRule().run())}
-      {btn("Link", editor.isActive("link"), () => {
-        if (editor.isActive("link")) {
-          editor.chain().focus().unsetLink().run();
-        } else {
-          setShowLinkDialog(true);
-        }
-      })}
+        <ToolbarButton className={ITEM} onClick={() => chain().setHorizontalRule().run()}>
+          — Rule
+        </ToolbarButton>
+        <FormatToggle
+          pressed={active.link}
+          onPress={() => {
+            if (editor.isActive("link")) chain().unsetLink().run();
+            else setShowLinkDialog(true);
+          }}
+        >
+          Link
+        </FormatToggle>
+        <Tooltip content="Insert image" type="description">
+          <ToolbarButton className={ITEM} onClick={() => imageInputRef.current?.click()}>
+            Image
+          </ToolbarButton>
+        </Tooltip>
+
+        <div className="flex-1" />
+
+        {onToggleAiAssist && (
+          <FormatToggle
+            label="AI Assist"
+            tooltip="AI Assist"
+            pressed={!!aiAssistOpen}
+            onPress={onToggleAiAssist}
+            className={`${ITEM} data-pressed:bg-accent/10 data-pressed:text-accent data-pressed:font-semibold`}
+          >
+            <Sparkles className="size-3" aria-hidden="true" />
+            AI
+          </FormatToggle>
+        )}
+
+        <ToolbarButton className={ITEM} onClick={() => chain().undo().run()}>Undo</ToolbarButton>
+        <ToolbarButton className={ITEM} onClick={() => chain().redo().run()}>Redo</ToolbarButton>
+      </Toolbar>
       <input
         ref={imageInputRef}
         type="file"
@@ -82,26 +156,6 @@ export function EditorToolbar({ editor, onToggleAiAssist, aiAssistOpen }: Editor
         className="hidden"
         onChange={handleImageSelect}
       />
-      {btn("Image", false, () => imageInputRef.current?.click(), "Insert image")}
-
-      <div className="flex-1" />
-
-      {onToggleAiAssist && (
-        <button
-          type="button"
-          onClick={onToggleAiAssist}
-          title="AI Assist"
-          className={`px-1.5 py-1 text-xs rounded hover:bg-bg-hover transition-colors flex items-center gap-1 ${
-            aiAssistOpen ? "bg-accent/10 text-accent font-semibold" : "text-text-secondary"
-          }`}
-        >
-          <Sparkles size={12} />
-          AI
-        </button>
-      )}
-
-      {btn("Undo", false, () => editor.chain().focus().undo().run())}
-      {btn("Redo", false, () => editor.chain().focus().redo().run())}
       <InputDialog
         isOpen={showLinkDialog}
         onClose={() => setShowLinkDialog(false)}
@@ -111,9 +165,9 @@ export function EditorToolbar({ editor, onToggleAiAssist, aiAssistOpen }: Editor
           }
         }}
         title="Insert Link"
-        fields={[{ key: "url", label: "URL", placeholder: "https://..." }]}
+        fields={LINK_FIELDS}
         submitLabel="Insert"
       />
-    </div>
+    </>
   );
 }

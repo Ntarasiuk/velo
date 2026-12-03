@@ -1,5 +1,12 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { Trash2, Pencil, ChevronDown, ChevronUp, Loader2 } from "lucide-react";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
+import { Button } from "@/components/ui/Button";
+import { Checkbox } from "@/components/ui/Checkbox";
+import { IconButton } from "@/components/ui/IconButton";
+import { Select } from "@/components/ui/Select";
+import { Switch } from "@/components/ui/Switch";
+import { Textarea } from "@/components/ui/Textarea";
 import { TextField } from "@/components/ui/TextField";
 import { useAccountStore } from "@/stores/accountStore";
 import { getLabelsForAccount, type DbLabel } from "@/services/db/labels";
@@ -143,17 +150,21 @@ export function SmartLabelEditor() {
     [labels],
   );
 
+  const labelOptions = useMemo(() => labels.map((l) => ({ value: l.id, label: l.name })), [labels]);
+
   return (
     <div className="space-y-3">
       {rules.length > 0 && (
-        <button
+        <Button
+          variant="ghost"
+          size="xs"
           onClick={handleBackfill}
           disabled={backfilling}
-          className="text-xs text-accent hover:text-accent-hover disabled:opacity-50 flex items-center gap-1.5"
+          icon={backfilling ? <Loader2 className="size-3 animate-spin" /> : undefined}
+          className="-ml-2"
         >
-          {backfilling && <Loader2 size={12} className="animate-spin" />}
           {backfilling ? "Applying to existing emails..." : "Apply to existing emails"}
-        </button>
+        </Button>
       )}
 
       {backfillResult && (
@@ -179,31 +190,23 @@ export function SmartLabelEditor() {
             </div>
           </div>
           <div className="flex items-center gap-1">
-            <button
-              onClick={() => handleToggleEnabled(rule)}
-              className={`w-8 h-4 rounded-full transition-colors relative ${
-                rule.is_enabled === 1 ? "bg-accent" : "bg-bg-tertiary"
-              }`}
-              title={rule.is_enabled === 1 ? "Disable" : "Enable"}
-            >
-              <span
-                className={`absolute top-0.5 left-0.5 w-3 h-3 bg-white rounded-full transition-transform shadow ${
-                  rule.is_enabled === 1 ? "translate-x-4" : ""
-                }`}
-              />
-            </button>
-            <button
+            <Switch
+              checked={rule.is_enabled === 1}
+              onCheckedChange={() => handleToggleEnabled(rule)}
+              aria-label={`Enable ${getLabelName(rule.label_id)}`}
+            />
+            <IconButton
+              label="Edit smart label"
+              size="xs"
+              icon={<Pencil className="size-3.5" />}
               onClick={() => handleEdit(rule)}
-              className="p-1 text-text-tertiary hover:text-text-primary"
-            >
-              <Pencil size={13} />
-            </button>
-            <button
+            />
+            <IconButton
+              label="Delete smart label"
+              size="xs"
+              icon={<Trash2 className="size-3.5" />}
               onClick={() => handleDelete(rule.id)}
-              className="p-1 text-text-tertiary hover:text-danger"
-            >
-              <Trash2 size={13} />
-            </button>
+            />
           </div>
         </div>
       ))}
@@ -213,16 +216,14 @@ export function SmartLabelEditor() {
           {labels.length > 0 ? (
             <div>
               <div className="text-xs font-medium text-text-secondary mb-1.5">Label</div>
-              <select
-                value={labelId}
-                onChange={(e) => setLabelId(e.target.value)}
-                className="w-full bg-bg-tertiary text-text-primary text-xs px-2 py-1.5 rounded border border-border-primary"
-              >
-                <option value="">Select a label...</option>
-                {labels.map((l) => (
-                  <option key={l.id} value={l.id}>{l.name}</option>
-                ))}
-              </select>
+              <Select
+                aria-label="Label"
+                options={labelOptions}
+                value={labelId || null}
+                placeholder="Select a label..."
+                onValueChange={setLabelId}
+                className="w-full"
+              />
             </div>
           ) : (
             <div className="text-xs text-text-tertiary">
@@ -232,86 +233,73 @@ export function SmartLabelEditor() {
 
           <div>
             <div className="text-xs font-medium text-text-secondary mb-1.5">AI Description</div>
-            <textarea
+            <Textarea
               value={aiDescription}
               onChange={(e) => setAiDescription(e.target.value)}
               placeholder="e.g., Job applications and career opportunities"
+              aria-label="AI Description"
               rows={2}
-              className="w-full bg-bg-tertiary text-text-primary text-xs px-2 py-1.5 rounded border border-border-primary resize-none placeholder:text-text-tertiary"
             />
           </div>
 
-          <div>
-            <button
-              onClick={() => setShowCriteria(!showCriteria)}
-              className="flex items-center gap-1 text-xs text-text-secondary hover:text-text-primary"
-            >
-              {showCriteria ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+          <Collapsible open={showCriteria} onOpenChange={setShowCriteria}>
+            <CollapsibleTrigger className="min-h-0 h-6 gap-1 text-xs text-text-secondary hover:text-text-primary">
+              {showCriteria ? <ChevronUp className="size-3" /> : <ChevronDown className="size-3" />}
               Optional filter criteria
-            </button>
+            </CollapsibleTrigger>
 
-            {showCriteria && (
+            <CollapsiblePanel>
               <div className="mt-2 space-y-1.5">
                 <TextField
                   type="text"
                   value={criteriaFrom}
                   onChange={(e) => setCriteriaFrom(e.target.value)}
                   placeholder="From contains..."
+                  aria-label="From contains"
                 />
                 <TextField
                   type="text"
                   value={criteriaTo}
                   onChange={(e) => setCriteriaTo(e.target.value)}
                   placeholder="To contains..."
+                  aria-label="To contains"
                 />
                 <TextField
                   type="text"
                   value={criteriaSubject}
                   onChange={(e) => setCriteriaSubject(e.target.value)}
                   placeholder="Subject contains..."
+                  aria-label="Subject contains"
                 />
                 <TextField
                   type="text"
                   value={criteriaBody}
                   onChange={(e) => setCriteriaBody(e.target.value)}
                   placeholder="Body contains..."
+                  aria-label="Body contains"
                 />
-                <label className="flex items-center gap-1.5 text-xs text-text-secondary">
-                  <input
-                    type="checkbox"
-                    checked={criteriaHasAttachment}
-                    onChange={(e) => setCriteriaHasAttachment(e.target.checked)}
-                    className="rounded"
-                  />
-                  Has attachment
-                </label>
+                <Checkbox
+                  checked={criteriaHasAttachment}
+                  onCheckedChange={setCriteriaHasAttachment}
+                  label="Has attachment"
+                />
               </div>
-            )}
-          </div>
+            </CollapsiblePanel>
+          </Collapsible>
 
           <div className="flex items-center gap-2">
-            <button
-              onClick={handleSave}
-              disabled={!labelId || !aiDescription.trim()}
-              className="px-3 py-1.5 text-xs font-medium text-white bg-accent hover:bg-accent-hover rounded-md transition-colors disabled:opacity-50"
-            >
+            <Button variant="primary" onClick={handleSave} disabled={!labelId || !aiDescription.trim()}>
               {editingId ? "Update" : "Save"}
-            </button>
-            <button
-              onClick={resetForm}
-              className="px-3 py-1.5 text-xs text-text-secondary hover:text-text-primary rounded-md transition-colors"
-            >
+            </Button>
+            <Button variant="secondary" onClick={resetForm}>
               Cancel
-            </button>
+            </Button>
           </div>
         </div>
       ) : (
-        <button
-          onClick={() => setShowForm(true)}
-          className="text-xs text-accent hover:text-accent-hover"
-        >
+        <Button variant="ghost" size="xs" onClick={() => setShowForm(true)} className="-ml-2">
           + Add smart label
-        </button>
+        </Button>
       )}
     </div>
   );

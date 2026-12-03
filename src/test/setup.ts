@@ -19,3 +19,10 @@ document.head.append(
     textContent: "[popover] { display: block !important }",
   }),
 );
+
+// jsdom has no CSS.supports; ui-sdk's dialog scroll lock calls it.
+if (typeof globalThis.CSS === "undefined") {
+  (globalThis as { CSS?: unknown }).CSS = { supports: () => false, escape: (s: string) => s };
+} else if (typeof globalThis.CSS.supports !== "function") {
+  globalThis.CSS.supports = () => false;
+}

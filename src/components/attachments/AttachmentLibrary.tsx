@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { useState, useEffect, useMemo, useCallback, type ReactNode } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeFile } from "@tauri-apps/plugin-fs";
 import { Paperclip, Search, LayoutGrid, List } from "lucide-react";
@@ -14,6 +14,9 @@ import { AttachmentPreview } from "@/components/email/AttachmentList";
 import { AttachmentGridItem } from "./AttachmentGridItem";
 import { AttachmentListItem } from "./AttachmentListItem";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { Select } from "@/components/ui/Select";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { TextField } from "@/components/ui/TextField";
 import { isImage, isPdf, isDocument, isSpreadsheet, isArchive } from "@/utils/fileTypeHelpers";
 import { navigateToLabel } from "@/router/navigate";
 
@@ -45,6 +48,11 @@ const SIZE_OPTIONS: { value: SizeFilter; label: string }[] = [
   { value: "small", label: "< 1 MB" },
   { value: "medium", label: "1–10 MB" },
   { value: "large", label: "> 10 MB" },
+];
+
+const VIEW_OPTIONS: { value: ViewMode; label: ReactNode; "aria-label": string }[] = [
+  { value: "grid", label: <LayoutGrid />, "aria-label": "Grid view" },
+  { value: "list", label: <List />, "aria-label": "List view" },
 ];
 
 function matchesType(att: AttachmentWithContext, filter: TypeFilter): boolean {
@@ -137,6 +145,17 @@ export function AttachmentLibrary() {
     return () => window.removeEventListener("velo-sync-done", handler);
   }, [accountId, loadData]);
 
+  const senderOptions = useMemo(
+    () => [
+      { value: "all", label: "All senders" },
+      ...senders.map((sndr) => ({
+        value: sndr.from_address,
+        label: `${sndr.from_name || sndr.from_address} (${sndr.count})`,
+      })),
+    ],
+    [senders],
+  );
+
   const filtered = useMemo(() => {
     const q = searchQuery.toLowerCase();
     return attachments.filter((att) => {
@@ -183,9 +202,6 @@ export function AttachmentLibrary() {
     }
   }, []);
 
-  // Track search input ref to avoid autofocus stealing
-  const searchRef = useRef<HTMLInputElement>(null);
-
   return (
     <div className="flex-1 flex flex-col h-full overflow-hidden">
       {/* Header */}
@@ -201,78 +217,25 @@ export function AttachmentLibrary() {
 
           {/* Search */}
           <div className="relative">
-            <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-text-tertiary" />
-            <input
-              ref={searchRef}
+            <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-text-tertiary pointer-events-none z-10" />
+            <TextField
               type="text"
+              aria-label="Search attachments"
               placeholder="Search attachments..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-8 pr-3 py-1.5 text-xs rounded-md border border-border-primary bg-bg-secondary text-text-primary placeholder:text-text-tertiary focus:outline-none focus:ring-1 focus:ring-accent w-48"
+              inputClassName="h-7 pl-8 pr-3 py-1.5 text-xs w-48"
             />
           </div>
 
           {/* Filters */}
-          <select
-            value={typeFilter}
-            onChange={(e) => setTypeFilter(e.target.value as TypeFilter)}
-            className="text-xs rounded-md border border-border-primary bg-bg-secondary text-text-primary px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-accent"
-          >
-            {TYPE_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>{o.label}</option>
-            ))}
-          </select>
-
-          <select
-            value={senderFilter}
-            onChange={(e) => setSenderFilter(e.target.value)}
-            className="text-xs rounded-md border border-border-primary bg-bg-secondary text-text-primary px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-accent max-w-40"
-          >
-            <option value="all">All senders</option>
-            {senders.map((s) => (
-              <option key={s.from_address} value={s.from_address}>
-                {s.from_name || s.from_address} ({s.count})
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={dateFilter}
-            onChange={(e) => setDateFilter(e.target.value as DateFilter)}
-            className="text-xs rounded-md border border-border-primary bg-bg-secondary text-text-primary px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-accent"
-          >
-            {DATE_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>{o.label}</option>
-            ))}
-          </select>
-
-          <select
-            value={sizeFilter}
-            onChange={(e) => setSizeFilter(e.target.value as SizeFilter)}
-            className="text-xs rounded-md border border-border-primary bg-bg-secondary text-text-primary px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-accent"
-          >
-            {SIZE_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>{o.label}</option>
-            ))}
-          </select>
+          <Select aria-label="Type" options={TYPE_OPTIONS} value={typeFilter} onValueChange={setTypeFilter} />
+          <Select aria-label="Sender" options={senderOptions} value={senderFilter} onValueChange={setSenderFilter} className="max-w-40" />
+          <Select aria-label="Date" options={DATE_OPTIONS} value={dateFilter} onValueChange={setDateFilter} />
+          <Select aria-label="Size" options={SIZE_OPTIONS} value={sizeFilter} onValueChange={setSizeFilter} />
 
           {/* View toggle */}
-          <div className="flex border border-border-primary rounded-md overflow-hidden">
-            <button
-              onClick={() => setViewMode("grid")}
-              className={`p-1.5 ${viewMode === "grid" ? "bg-accent/10 text-accent" : "text-text-tertiary hover:text-text-primary"}`}
-              title="Grid view"
-            >
-              <LayoutGrid size={14} />
-            </button>
-            <button
-              onClick={() => setViewMode("list")}
-              className={`p-1.5 ${viewMode === "list" ? "bg-accent/10 text-accent" : "text-text-tertiary hover:text-text-primary"}`}
-              title="List view"
-            >
-              <List size={14} />
-            </button>
-          </div>
+          <SegmentedControl aria-label="View" options={VIEW_OPTIONS} value={viewMode} onValueChange={setViewMode} />
         </div>
       </div>
 

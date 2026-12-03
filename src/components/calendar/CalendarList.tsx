@@ -1,3 +1,6 @@
+import type { CSSProperties } from "react";
+import { Checkbox, CheckboxIndicator } from "@ui-sdk/react/checkbox";
+import { Check } from "lucide-react";
 import type { DbCalendar } from "@/services/db/calendars";
 
 interface CalendarListProps {
@@ -17,26 +20,16 @@ export function CalendarList({ calendars, onVisibilityChange }: CalendarListProp
             key={cal.id}
             className="flex items-center gap-2 px-2 py-1.5 rounded hover:bg-bg-hover cursor-pointer transition-colors"
           >
-            <input
-              type="checkbox"
+            <Checkbox
               checked={!!cal.is_visible}
-              onChange={(e) => onVisibilityChange(cal.id, e.target.checked)}
-              className="sr-only"
-            />
-            <span
-              className={`w-3 h-3 rounded-sm border-2 flex items-center justify-center shrink-0 transition-colors ${
-                cal.is_visible
-                  ? "border-transparent"
-                  : "border-border-primary bg-transparent"
-              }`}
-              style={cal.is_visible ? { backgroundColor: cal.color ?? "var(--color-accent)" } : undefined}
+              onCheckedChange={(checked) => onVisibilityChange(cal.id, checked === true)}
+              style={{ "--cal-color": cal.color ?? "var(--color-accent)" } as CSSProperties}
+              className="size-3 shrink-0 rounded-sm border-2 border-border-primary bg-transparent p-0 text-white transition-colors data-checked:border-transparent data-checked:bg-(--cal-color)"
             >
-              {!!cal.is_visible && (
-                <svg width="8" height="8" viewBox="0 0 8 8" fill="none">
-                  <path d="M1.5 4L3 5.5L6.5 2" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              )}
-            </span>
+              <CheckboxIndicator className="flex">
+                <Check className="size-2" strokeWidth={3} aria-hidden="true" />
+              </CheckboxIndicator>
+            </Checkbox>
             <span className="text-sm text-text-primary truncate">
               {cal.display_name ?? "Calendar"}
             </span>

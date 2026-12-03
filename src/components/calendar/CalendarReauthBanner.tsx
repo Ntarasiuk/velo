@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { AlertTriangle, Loader2 } from "lucide-react";
 import { reauthorizeAccount } from "@/services/gmail/tokenManager";
+import { Button } from "@/components/ui/Button";
 
 interface CalendarReauthBannerProps {
   accountId: string;
@@ -36,14 +37,15 @@ export function CalendarReauthBanner({ accountId, email, onReauthSuccess }: Cale
         {error && (
           <p className="text-xs text-danger mt-1.5">{error}</p>
         )}
-        <button
+        <Button
+          variant="primary"
+          className="mt-2.5"
           onClick={handleReauthorize}
           disabled={status === "authorizing"}
-          className="mt-2.5 px-3 py-1.5 text-xs font-medium bg-accent text-white rounded-md hover:bg-accent-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
+          icon={status === "authorizing" ? <Loader2 className="size-3 animate-spin" /> : undefined}
         >
-          {status === "authorizing" && <Loader2 size={12} className="animate-spin" />}
           {status === "authorizing" ? "Waiting for authorization..." : "Re-authorize"}
-        </button>
+        </Button>
       </div>
     </div>
   );

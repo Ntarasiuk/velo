@@ -1,4 +1,6 @@
 import { Search, X } from "lucide-react";
+import { TextField } from "@/components/ui/TextField";
+import { IconButton } from "@/components/ui/IconButton";
 
 interface HelpSearchBarProps {
   query: string;
@@ -10,22 +12,25 @@ export function HelpSearchBar({ query, onChange }: HelpSearchBarProps) {
     <div className="relative mb-5">
       <Search
         size={15}
-        className="absolute left-3 top-1/2 -translate-y-1/2 text-text-tertiary pointer-events-none"
+        className="absolute left-3 top-1/2 -translate-y-1/2 z-10 text-text-tertiary pointer-events-none"
       />
-      <input
+      <TextField
         type="text"
+        size="md"
+        aria-label="Search help topics"
         value={query}
         onChange={(e) => onChange(e.target.value)}
         placeholder="Search help topics..."
-        className="w-full pl-9 pr-9 py-2 text-sm rounded-lg bg-bg-secondary border border-border-secondary text-text-primary placeholder:text-text-tertiary focus:outline-none focus:border-accent transition-colors"
+        inputClassName="pl-9 pr-9"
       />
       {query && (
-        <button
+        <IconButton
+          label="Clear search"
+          icon={<X />}
+          size="xs"
           onClick={() => onChange("")}
-          className="absolute right-3 top-1/2 -translate-y-1/2 text-text-tertiary hover:text-text-secondary transition-colors"
-        >
-          <X size={14} />
-        </button>
+          className="absolute right-1.5 top-1/2 -translate-y-1/2"
+        />
       )}
     </div>
   );
