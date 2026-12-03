@@ -1,5 +1,17 @@
 import { getDb } from "./connection";
 
+/**
+ * The message whose sender represents a thread in a list: the newest one from
+ * someone else. A thread you replied to last still shows who you are talking
+ * to; only a thread with no one else in it falls back to your own message.
+ */
+const DISPLAY_MESSAGE = `(SELECT m2.id FROM messages m2
+  WHERE m2.account_id = t.account_id AND m2.thread_id = t.id
+  ORDER BY (LOWER(COALESCE(m2.from_address, '')) IN (
+    SELECT LOWER(email) FROM accounts UNION SELECT LOWER(email) FROM send_as_aliases
+  )) ASC, m2.date DESC
+  LIMIT 1)`;
+
 export interface DbThread {
   id: string;
   account_id: string;
@@ -31,7 +43,7 @@ export async function getThreadsForAccount(
       `SELECT t.*, m.from_name, m.from_address FROM threads t
        INNER JOIN thread_labels tl ON tl.account_id = t.account_id AND tl.thread_id = t.id
        LEFT JOIN messages m ON m.account_id = t.account_id AND m.thread_id = t.id
-         AND m.date = (SELECT MAX(m2.date) FROM messages m2 WHERE m2.account_id = t.account_id AND m2.thread_id = t.id)
+         AND m.id = ${DISPLAY_MESSAGE}
        WHERE ($1 IS NULL OR t.account_id = $1) AND tl.label_id = $2
        GROUP BY t.account_id, t.id
        ORDER BY t.is_pinned DESC, t.last_message_at DESC
@@ -42,7 +54,7 @@ export async function getThreadsForAccount(
   return db.select<DbThread[]>(
     `SELECT t.*, m.from_name, m.from_address FROM threads t
      LEFT JOIN messages m ON m.account_id = t.account_id AND m.thread_id = t.id
-       AND m.date = (SELECT MAX(m2.date) FROM messages m2 WHERE m2.account_id = t.account_id AND m2.thread_id = t.id)
+       AND m.id = ${DISPLAY_MESSAGE}
      WHERE ($1 IS NULL OR t.account_id = $1)
      ORDER BY t.is_pinned DESC, t.last_message_at DESC LIMIT $2 OFFSET $3`,
     [accountId, limit, offset],
@@ -63,7 +75,7 @@ export async function getThreadsForCategory(
        INNER JOIN thread_labels tl ON tl.account_id = t.account_id AND tl.thread_id = t.id
        LEFT JOIN thread_categories tc ON tc.account_id = t.account_id AND tc.thread_id = t.id
        LEFT JOIN messages m ON m.account_id = t.account_id AND m.thread_id = t.id
-         AND m.date = (SELECT MAX(m2.date) FROM messages m2 WHERE m2.account_id = t.account_id AND m2.thread_id = t.id)
+         AND m.id = ${DISPLAY_MESSAGE}
        WHERE ($1 IS NULL OR t.account_id = $1) AND tl.label_id = 'INBOX' AND (tc.category IS NULL OR tc.category = 'Primary')
        GROUP BY t.account_id, t.id
        ORDER BY t.is_pinned DESC, t.last_message_at DESC
@@ -76,7 +88,7 @@ export async function getThreadsForCategory(
      INNER JOIN thread_labels tl ON tl.account_id = t.account_id AND tl.thread_id = t.id
      INNER JOIN thread_categories tc ON tc.account_id = t.account_id AND tc.thread_id = t.id
      LEFT JOIN messages m ON m.account_id = t.account_id AND m.thread_id = t.id
-       AND m.date = (SELECT MAX(m2.date) FROM messages m2 WHERE m2.account_id = t.account_id AND m2.thread_id = t.id)
+       AND m.id = ${DISPLAY_MESSAGE}
      WHERE ($1 IS NULL OR t.account_id = $1) AND tl.label_id = 'INBOX' AND tc.category = $2
      GROUP BY t.account_id, t.id
      ORDER BY t.is_pinned DESC, t.last_message_at DESC
@@ -159,7 +171,7 @@ export async function getThreadById(
   const rows = await db.select<DbThread[]>(
     `SELECT t.*, m.from_name, m.from_address FROM threads t
      LEFT JOIN messages m ON m.account_id = t.account_id AND m.thread_id = t.id
-       AND m.date = (SELECT MAX(m2.date) FROM messages m2 WHERE m2.account_id = t.account_id AND m2.thread_id = t.id)
+       AND m.id = ${DISPLAY_MESSAGE}
      WHERE t.account_id = $1 AND t.id = $2
      LIMIT 1`,
     [accountId, threadId],
