@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, act } from "@testing-library/react";
 import { Modal } from "./Modal";
 
 describe("Modal", () => {
@@ -42,10 +42,14 @@ describe("Modal", () => {
         <p>Content</p>
       </Modal>,
     );
-    // The backdrop has the glass-backdrop class
-    const backdrop = document.querySelector(".glass-backdrop");
+    // ui-sdk counts an outside press only once it's released outside too
+    const backdrop = document.querySelector(".glass-backdrop")!;
     expect(backdrop).not.toBeNull();
-    fireEvent.click(backdrop!);
+    fireEvent.pointerDown(backdrop);
+    fireEvent.mouseDown(backdrop);
+    fireEvent.pointerUp(backdrop);
+    fireEvent.mouseUp(backdrop);
+    fireEvent.click(backdrop);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
@@ -112,5 +116,39 @@ describe("Modal", () => {
     expect(screen.getByText("Custom Header")).toBeInTheDocument();
     // Default header title should NOT be rendered
     expect(screen.queryByText("Ignored")).not.toBeInTheDocument();
+  });
+
+  it("is a dialog named by its title and focuses its first field", async () => {
+    render(
+      <Modal isOpen={true} onClose={() => {}} title="Rename">
+        <input aria-label="Name" />
+      </Modal>,
+    );
+    await act(async () => {});
+    expect(screen.getByRole("dialog", { name: "Rename" })).toBeInTheDocument();
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Name" }));
+  });
+
+  it("is named by title when renderHeader replaces the header", () => {
+    render(
+      <Modal isOpen={true} onClose={() => {}} title="Raw source" renderHeader={<div>Custom</div>}>
+        <p>Content</p>
+      </Modal>,
+    );
+    expect(screen.getByRole("dialog", { name: "Raw source" })).toBeInTheDocument();
+  });
+
+  it("keeps keys typed inside from reaching app shortcuts on window", async () => {
+    const windowKeys = vi.fn();
+    window.addEventListener("keydown", windowKeys);
+    render(
+      <Modal isOpen={true} onClose={() => {}} title="Keys">
+        <input aria-label="Field" />
+      </Modal>,
+    );
+    await act(async () => {});
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Field" }), { key: "e" });
+    window.removeEventListener("keydown", windowKeys);
+    expect(windowKeys).not.toHaveBeenCalled();
   });
 });

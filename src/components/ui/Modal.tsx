@@ -1,19 +1,40 @@
-import { type ReactNode, useEffect, useRef } from "react";
-import { createPortal } from "react-dom";
-import { CSSTransition } from "react-transition-group";
+import { type MouseEvent, type ReactNode, useCallback } from "react";
+import {
+  Dialog,
+  DialogBackdrop,
+  DialogClose,
+  DialogContent,
+  DialogTitle,
+  type DialogInitialFocus,
+} from "@ui-sdk/react/dialog";
+import { X } from "lucide-react";
+import { cx, dialogContainer, isolatePopupKeys } from "./utils";
 
 interface ModalProps {
   isOpen: boolean;
   onClose: () => void;
+  /** Names the dialog. Shown in the default header; with `renderHeader` it becomes the aria-label. */
   title: string;
   children: ReactNode;
+  /** Width classes for the panel (default "w-72"). */
   width?: string;
-  /** Custom z-index class (default: "z-50") */
+  /** Kept for compatibility. Dialogs open in the browser's top layer, above every z-index. */
   zIndex?: string;
-  /** Additional classes on the panel container */
+  /** Additional classes on the panel. */
   panelClassName?: string;
-  /** Replace the default header entirely */
+  /** Replace the default header entirely. */
   renderHeader?: ReactNode;
+  /** Where focus lands on open: a CSS selector, an element, "content" or "none". */
+  initialFocus?: DialogInitialFocus;
+  /** False keeps Escape and backdrop presses from closing it (the close button still does). */
+  dismissible?: boolean;
+}
+
+const DEFAULT_INITIAL_FOCUS =
+  "[data-autofocus], input:not([type=hidden]):not([disabled]), textarea:not([disabled]), [data-slot=select-trigger]";
+
+function stopContextMenu(event: MouseEvent) {
+  event.stopPropagation();
 }
 
 export function Modal({
@@ -25,42 +46,51 @@ export function Modal({
   zIndex = "z-50",
   panelClassName,
   renderHeader,
+  initialFocus = DEFAULT_INITIAL_FOCUS,
+  dismissible,
 }: ModalProps) {
-  const nodeRef = useRef<HTMLDivElement>(null);
+  const handleOpenChange = useCallback(
+    (open: boolean) => {
+      if (!open) onClose();
+    },
+    [onClose],
+  );
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
-
-  return createPortal(
-    <CSSTransition in={isOpen} timeout={150} classNames="modal" unmountOnExit nodeRef={nodeRef}>
-      <div ref={nodeRef} className={`fixed inset-0 ${zIndex} flex items-center justify-center`} onContextMenu={(e) => e.stopPropagation()}>
-        <div className="absolute inset-0 bg-black/20 glass-backdrop" onClick={onClose} />
-        <div
-          className={`relative bg-bg-primary border border-border-primary rounded-lg glass-modal ${width}${panelClassName ? ` ${panelClassName}` : ""}`}
-        >
-          {renderHeader !== undefined ? (
-            renderHeader
-          ) : (
-            <div className="px-4 py-3 border-b border-border-primary flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-text-primary">{title}</h3>
-              <button
-                onClick={onClose}
-                className="text-text-tertiary hover:text-text-primary text-lg leading-none"
-              >
-                ×
-              </button>
-            </div>
-          )}
-          {children}
-        </div>
-      </div>
-    </CSSTransition>,
-    document.body,
+  return (
+    <Dialog
+      open={isOpen}
+      onOpenChange={handleOpenChange}
+      container={dialogContainer()}
+      dismissible={dismissible}
+    >
+      <DialogBackdrop className={cx("fixed inset-0 bg-black/20 glass-backdrop", zIndex)} />
+      <DialogContent
+        className={cx(
+          "max-w-[calc(100vw-2rem)] bg-bg-primary border border-border-primary rounded-lg glass-modal text-text-primary",
+          zIndex,
+          width,
+          panelClassName,
+        )}
+        aria-label={renderHeader !== undefined ? title : undefined}
+        initialFocus={initialFocus}
+        onKeyDown={isolatePopupKeys}
+        onContextMenu={stopContextMenu}
+      >
+        {renderHeader !== undefined ? (
+          renderHeader
+        ) : (
+          <div className="px-4 py-3 border-b border-border-primary flex items-center justify-between gap-2 shrink-0">
+            <DialogTitle className="m-0 text-sm font-semibold text-text-primary">{title}</DialogTitle>
+            <DialogClose
+              aria-label="Close"
+              className="size-6 h-6 p-0 border-0 bg-transparent rounded text-text-tertiary hover:text-text-primary hover:bg-bg-hover"
+            >
+              <X className="size-3.5" aria-hidden="true" />
+            </DialogClose>
+          </div>
+        )}
+        {children}
+      </DialogContent>
+    </Dialog>
   );
 }

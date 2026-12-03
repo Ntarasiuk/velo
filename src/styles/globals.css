@@ -1,4 +1,6 @@
+@import "@ui-sdk/core/layer.css";
 @import "tailwindcss";
+@import "@ui-sdk/core/web.css" layer(components);
 
 @theme {
   --color-bg-primary: rgba(250, 250, 249, 0.92);
@@ -67,6 +69,241 @@
   --glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
   --glass-shadow-elevated: 0 16px 48px rgba(0, 0, 0, 0.3);
   --glass-highlight: inset 0 1px 0 0 rgba(255, 255, 255, 0.06);
+}
+
+/*
+ * ui-sdk theme: its default look (web.css) reads these tokens. They point at
+ * Velo's own, so light/dark and the accent presets carry over.
+ */
+:root {
+  color-scheme: light;
+  --ui-background: var(--color-bg-primary);
+  --ui-foreground: var(--color-text-primary);
+  --ui-muted: var(--color-bg-hover);
+  --ui-muted-foreground: var(--color-text-secondary);
+  --ui-border: var(--color-border-primary);
+  --ui-input: var(--color-text-tertiary);
+  --ui-primary: var(--color-accent);
+  --ui-primary-foreground: #ffffff;
+  --ui-destructive: var(--color-danger);
+  --ui-ring: var(--color-accent);
+  --ui-ring-border: var(--color-accent);
+  --ui-radius: 0.5rem;
+  --ui-font-sans: inherit;
+}
+
+.dark {
+  color-scheme: dark;
+  /* Dark accents are light tints, so text on them is dark. */
+  --ui-primary-foreground: #0f172a;
+}
+
+/* Desktop density: web.css sizes everything from these, so 0.21875rem makes its 8-unit controls 28px. */
+:root {
+  --ui-spacing: 0.21875rem;
+  --ui-font-size: 0.75rem;
+  --ui-overlay: rgb(0 0 0 / 0.2);
+  --ui-shadow: var(--glass-shadow), var(--glass-highlight);
+}
+
+/*
+ * Velo look for ui-sdk parts. Unlayered rules inside `components` beat web.css
+ * (components.ui-sdk) but still lose to Tailwind utilities, so a className on a part wins.
+ */
+@layer components {
+  /* web.css styles bare elements; put back what Tailwind's preflight gave the app. */
+  a {
+    color: inherit;
+    text-decoration: inherit;
+  }
+  hr {
+    height: 0;
+    margin: 0;
+    border: 0;
+    border-top: 1px solid;
+    background: none;
+    color: inherit;
+  }
+  code,
+  kbd {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    font-size: 1em;
+  }
+
+  :where([data-slot]):focus-visible,
+  :is(a, summary):focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 1px;
+  }
+
+  /* web.css forces 1rem on direct svg children; a Tailwind size-* class on the icon overrides this. */
+  [data-slot] > svg {
+    width: 0.875rem;
+    height: 0.875rem;
+  }
+
+  :is(
+    [data-slot="menu-content"],
+    [data-slot="select-content"],
+    [data-slot="combobox-content"],
+    [data-slot="autocomplete-content"],
+    [data-slot="popover-content"],
+    [data-slot="hover-card-content"]
+  ) {
+    border-color: var(--color-border-primary);
+    border-radius: 0.5rem;
+    background: var(--color-bg-primary);
+    box-shadow: var(--glass-shadow), var(--glass-highlight);
+    backdrop-filter: blur(var(--glass-blur));
+    -webkit-backdrop-filter: blur(var(--glass-blur));
+    color: var(--color-text-primary);
+    font-size: 0.75rem;
+  }
+
+  :is(
+    [data-slot="menu-content"],
+    [data-slot="select-content"],
+    [data-slot="combobox-content"],
+    [data-slot="autocomplete-content"],
+    [data-slot="popover-content"],
+    [data-slot="hover-card-content"],
+    [data-slot="tooltip-content"]
+  ) {
+    transform-origin: var(--transform-origin);
+    transition:
+      opacity var(--anim-fast) ease-out,
+      scale var(--anim-fast) ease-out;
+
+    &:is([data-starting-style], [data-ending-style]) {
+      opacity: 0;
+      scale: 0.97;
+    }
+
+    &[data-instant] {
+      transition: none;
+    }
+  }
+
+  :is(
+    [data-slot="menu-item"],
+    [data-slot="menu-checkbox-item"],
+    [data-slot="menu-radio-item"],
+    [data-slot="select-item"],
+    [data-slot="combobox-item"],
+    [data-slot="autocomplete-item"],
+    [data-slot="command-item"],
+    [data-slot="listbox-item"],
+    :where([data-slot="menu-content"]) [data-slot="menu-trigger"]
+  ) {
+    min-height: 1.625rem;
+    padding-inline: 0.5rem;
+    border-radius: 0.25rem;
+    color: var(--color-text-primary);
+
+    &[data-highlighted],
+    &[data-open] {
+      background: var(--color-bg-hover);
+    }
+
+    &[data-disabled] {
+      opacity: 1;
+      color: var(--color-text-tertiary);
+    }
+
+    &[data-destructive] {
+      color: var(--color-danger);
+    }
+  }
+
+  /* The Menu wrappers put the check in the leading icon column instead of web.css's absolute gutter. */
+  [data-slot="menu-item-indicator"] {
+    position: static;
+  }
+
+  :is([data-slot="menu-group-label"], [data-slot="select-group-label"]) {
+    color: var(--color-text-tertiary);
+    font-size: 0.6875rem;
+    font-weight: 500;
+  }
+
+  :is([data-slot="menu-separator"], [data-slot="select-separator"]) {
+    background: var(--color-border-secondary);
+  }
+
+  [data-slot="tooltip-content"] {
+    max-width: 16rem;
+    padding: 0.25rem 0.5rem;
+    border-radius: 0.375rem;
+    background: var(--color-text-primary);
+    color: var(--color-bg-secondary);
+    font-size: 0.6875rem;
+    font-weight: 500;
+    line-height: 1.4;
+  }
+
+  :is([data-slot="dialog-backdrop"], [data-slot="alert-dialog-backdrop"]) {
+    background: rgb(0 0 0 / 0.2);
+    backdrop-filter: blur(var(--backdrop-blur-overlay));
+    -webkit-backdrop-filter: blur(var(--backdrop-blur-overlay));
+    transition: opacity var(--anim-normal) ease-out;
+
+    &:is([data-starting-style], [data-ending-style]) {
+      opacity: 0;
+    }
+
+    &[data-ending-style] {
+      transition-duration: var(--anim-fast);
+    }
+  }
+
+  :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"]) {
+    gap: 0;
+    padding: 0;
+    border-color: var(--color-border-primary);
+    border-radius: 0.5rem;
+    background: var(--color-bg-primary);
+    box-shadow: var(--glass-shadow-elevated), var(--glass-highlight);
+    backdrop-filter: blur(var(--glass-blur-heavy));
+    -webkit-backdrop-filter: blur(var(--glass-blur-heavy));
+    color: var(--color-text-primary);
+    font-size: 0.875rem;
+    transition:
+      opacity var(--anim-normal) ease-out,
+      scale var(--anim-normal) ease-out;
+
+    &:is([data-starting-style], [data-ending-style]) {
+      opacity: 0;
+      scale: 0.95;
+    }
+
+    &[data-ending-style] {
+      transition-duration: var(--anim-fast);
+    }
+  }
+
+  [data-slot="toast-region"] {
+    width: 20rem;
+  }
+
+  [data-slot="toast"] {
+    border-color: var(--color-border-primary);
+    border-radius: 0.5rem;
+    background: var(--color-bg-primary);
+    box-shadow: var(--glass-shadow), var(--glass-highlight);
+    backdrop-filter: blur(var(--glass-blur));
+    -webkit-backdrop-filter: blur(var(--glass-blur));
+    transition:
+      opacity var(--anim-normal) ease-out,
+      translate var(--anim-normal) ease-out;
+
+    &:is([data-starting-style], [data-ending-style]) {
+      opacity: 0;
+      translate: 0 1rem;
+    }
+  }
 }
 
 /* Font scale — set on <html> like .dark */

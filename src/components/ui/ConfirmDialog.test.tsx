@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, act } from "@testing-library/react";
 import { ConfirmDialog } from "./ConfirmDialog";
 
 describe("ConfirmDialog", () => {
@@ -29,12 +29,27 @@ describe("ConfirmDialog", () => {
     render(<ConfirmDialog {...baseProps} />);
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
     expect(baseProps.onConfirm).toHaveBeenCalledTimes(1);
+    expect(baseProps.onClose).not.toHaveBeenCalled();
   });
 
   it("calls onClose when cancel button is clicked", () => {
     render(<ConfirmDialog {...baseProps} />);
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(baseProps.onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("is an alert dialog named by its title, with focus on the confirm button", async () => {
+    render(<ConfirmDialog {...baseProps} />);
+    await act(async () => {});
+    expect(screen.getByRole("alertdialog", { name: "Delete item?" })).toBeInTheDocument();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Confirm" }));
+  });
+
+  it("confirms on Enter", async () => {
+    render(<ConfirmDialog {...baseProps} />);
+    await act(async () => {});
+    fireEvent.keyDown(document.activeElement!, { key: "Enter" });
+    expect(baseProps.onConfirm).toHaveBeenCalledTimes(1);
   });
 
   it("calls onClose when Escape key is pressed", () => {

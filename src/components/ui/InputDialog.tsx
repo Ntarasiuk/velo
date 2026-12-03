@@ -1,6 +1,9 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useCallback, type KeyboardEvent } from "react";
+import { Field, FieldLabel } from "@ui-sdk/react/field";
+import { Input } from "@ui-sdk/react/input";
 import { Modal } from "./Modal";
 import { Button } from "./Button";
+import { inputClasses } from "./TextField";
 
 interface InputField {
   key: string;
@@ -28,23 +31,14 @@ export function InputDialog({
   submitLabel = "Save",
 }: InputDialogProps) {
   const buildInitial = useCallback(
-    () =>
-      Object.fromEntries(
-        fields.map((f) => [f.key, f.defaultValue ?? ""]),
-      ),
+    () => Object.fromEntries(fields.map((f) => [f.key, f.defaultValue ?? ""])),
     [fields],
   );
 
   const [values, setValues] = useState<Record<string, string>>(buildInitial);
-  const firstInputRef = useRef<HTMLInputElement>(null);
 
-  // Reset values when the dialog opens or fields change
   useEffect(() => {
-    if (isOpen) {
-      setValues(buildInitial());
-      const id = setTimeout(() => firstInputRef.current?.focus(), 50);
-      return () => clearTimeout(id);
-    }
+    if (isOpen) setValues(buildInitial());
   }, [isOpen, buildInitial]);
 
   const isValid = fields.every((f) => {
@@ -58,7 +52,7 @@ export function InputDialog({
     onClose();
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent) => {
+  const handleKeyDown = (e: KeyboardEvent) => {
     if (e.key === "Enter" && fields.length === 1 && isValid) {
       e.preventDefault();
       handleSubmit();
@@ -68,22 +62,20 @@ export function InputDialog({
   return (
     <Modal isOpen={isOpen} onClose={onClose} title={title} width="w-96">
       <div className="p-4 space-y-3" onKeyDown={handleKeyDown}>
-        {fields.map((field, i) => (
-          <div key={field.key}>
-            <label className="block text-xs font-medium text-text-secondary mb-1">
-              {field.label}
-            </label>
-            <input
-              ref={i === 0 ? firstInputRef : undefined}
+        {fields.map((field) => (
+          <Field key={field.key} className="gap-1">
+            <FieldLabel className="text-xs font-medium text-text-secondary">{field.label}</FieldLabel>
+            <Input
               type="text"
               value={values[field.key] ?? ""}
-              onChange={(e) =>
-                setValues((prev) => ({ ...prev, [field.key]: e.target.value }))
-              }
+              onChange={(e) => {
+                const value = e.target.value;
+                setValues((prev) => ({ ...prev, [field.key]: value }));
+              }}
               placeholder={field.placeholder}
-              className="w-full bg-bg-tertiary text-text-primary text-sm px-3 py-1.5 rounded-md border border-border-primary focus:border-accent focus:outline-none placeholder:text-text-tertiary"
+              className={`${inputClasses} border-border-primary h-8 px-3 text-sm`}
             />
-          </div>
+          </Field>
         ))}
         <div className="flex justify-end gap-2 pt-1">
           <Button variant="secondary" onClick={onClose}>

@@ -218,3 +218,7 @@ Key tables (37 total): `accounts` (with `provider` "gmail_api"|"imap", IMAP/SMTP
 - **Quick steps**: Custom action chains with 18 action types. Executor in `services/quickSteps/executor.ts`
 - **Split inbox**: Category tabs (Primary/Updates/Promotions/Social/Newsletters) with backfill service for existing threads
 - **Help page**: In-app help at `/help/$topic` with 13 categories, searchable cards, and contextual `HelpTooltip` component. All content in `src/constants/helpContent.ts`. After adding a new feature, run `/document-feature` to add its help card
+
+## UI components (ui-sdk)
+
+Controls come from `@ui-sdk/react` (one entry per component, e.g. `@ui-sdk/react/select`), wrapped where shared in `src/components/ui/`. Before using one, read `node_modules/@ui-sdk/react/docs/llms.txt` and that component's page in `docs/components/`. `@ui-sdk/core/web.css` gives the default look; `src/styles/globals.css` maps its `--ui-*` tokens to Velo's color tokens. Don't hand-roll a `role=` widget that ui-sdk ships.

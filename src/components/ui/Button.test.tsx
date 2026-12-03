@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, act } from "@testing-library/react";
 import { Button } from "./Button";
 
 describe("Button", () => {
@@ -97,5 +97,23 @@ describe("Button", () => {
     const ref = { current: null } as React.RefObject<HTMLButtonElement | null>;
     render(<Button ref={ref}>Ref</Button>);
     expect(ref.current).toBeInstanceOf(HTMLButtonElement);
+  });
+
+  it("stays pending while an async onClick runs", async () => {
+    let finish!: () => void;
+    const onClick = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+    render(<Button onClick={onClick}>Send</Button>);
+    const btn = screen.getByRole("button", { name: "Send" });
+    fireEvent.click(btn);
+    fireEvent.click(btn);
+    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(btn).toHaveAttribute("aria-busy", "true");
+    await act(async () => finish());
+    expect(btn).not.toHaveAttribute("aria-busy");
+  });
+
+  it("defaults to type=button so it never submits a form by accident", () => {
+    render(<Button>Plain</Button>);
+    expect(screen.getByRole("button")).toHaveAttribute("type", "button");
   });
 });

@@ -1,36 +1,49 @@
-import { type InputHTMLAttributes, forwardRef } from "react";
+import type { InputHTMLAttributes, Ref } from "react";
+import { Field, FieldError, FieldLabel } from "@ui-sdk/react/field";
+import { Input } from "@ui-sdk/react/input";
+import { cx, toText } from "./utils";
 
-interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "size"> {
+export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "size"> {
   label?: string;
   size?: "sm" | "md";
   error?: string;
+  /** Classes for the input itself; `className` goes on the wrapper. */
+  inputClassName?: string;
+  ref?: Ref<HTMLInputElement>;
 }
 
-export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function TextField(
-  { label, size = "sm", error, className = "", id, ...rest },
-  ref,
-) {
+const SIZES = {
+  sm: "h-8 px-3 py-1.5 text-sm",
+  md: "h-9 px-3 py-2 text-sm",
+};
+
+export const inputClasses =
+  "w-full bg-bg-tertiary rounded-md border text-text-primary outline-none placeholder:text-text-tertiary focus-visible:outline-none focus:border-accent data-disabled:opacity-50";
+
+export function TextField({
+  label,
+  size = "sm",
+  error,
+  className,
+  inputClassName,
+  id,
+  value,
+  defaultValue,
+  ...rest
+}: TextFieldProps) {
   const inputId = id ?? (label ? label.toLowerCase().replace(/\s+/g, "-") : undefined);
 
-  const sizes = {
-    sm: "px-3 py-1.5 text-sm",
-    md: "px-3 py-2 text-sm",
-  };
-
   return (
-    <div className={className}>
-      {label && (
-        <label htmlFor={inputId} className="text-sm text-text-secondary block mb-1.5">
-          {label}
-        </label>
-      )}
-      <input
-        ref={ref}
+    <Field className={cx("gap-1.5", className)} invalid={error ? true : undefined}>
+      {label && <FieldLabel className="text-sm font-normal text-text-secondary">{label}</FieldLabel>}
+      <Input
         id={inputId}
-        className={`w-full ${sizes[size]} bg-bg-tertiary border ${error ? "border-danger" : "border-border-primary"} rounded text-text-primary outline-none focus:border-accent`}
+        value={toText(value)}
+        defaultValue={toText(defaultValue)}
+        className={cx(inputClasses, SIZES[size], error ? "border-danger" : "border-border-primary", inputClassName)}
         {...rest}
       />
-      {error && <p className="text-xs text-danger mt-1">{error}</p>}
-    </div>
+      {error && <FieldError className="text-xs text-danger">{error}</FieldError>}
+    </Field>
   );
-});
+}

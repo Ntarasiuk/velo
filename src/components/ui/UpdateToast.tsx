@@ -1,73 +1,70 @@
-import { useState, useEffect, useRef, useCallback } from "react";
-import { CSSTransition } from "react-transition-group";
+import { useEffect } from "react";
+import {
+  Toast,
+  ToastAction,
+  ToastClose,
+  ToastRegion,
+  ToastTitle,
+  createToaster,
+} from "@ui-sdk/react/toast";
 import {
   setUpdateCallback,
   installUpdate,
   getAvailableUpdate,
 } from "@/services/updateManager";
 
+const updateToaster = createToaster({ duration: Infinity });
+const TOAST_ID = "app-update";
+
+async function install() {
+  try {
+    await installUpdate();
+  } catch (err) {
+    console.error("Update install failed:", err);
+    throw err;
+  }
+}
+
+function showUpdate(version: string) {
+  updateToaster({
+    id: TOAST_ID,
+    title: `Velo v${version} is available`,
+    action: { label: "Update Now", onAction: install },
+    cancel: { label: "Later" },
+  });
+}
+
+const ANSWER = "h-auto border-0 bg-transparent p-0 text-xs transition-colors";
+
 export function UpdateToast() {
-  const [version, setVersion] = useState<string | null>(null);
-  const [installing, setInstalling] = useState(false);
-  const toastRef = useRef<HTMLDivElement>(null);
-
   useEffect(() => {
-    // Pick up any update found before this component mounted
     const existing = getAvailableUpdate();
-    if (existing) setVersion(existing.version);
+    if (existing) showUpdate(existing.version);
 
-    setUpdateCallback((update) => setVersion(update.version));
-    return () => setUpdateCallback(null);
-  }, []);
-
-  const handleInstall = useCallback(async () => {
-    setInstalling(true);
-    try {
-      await installUpdate();
-    } catch (err) {
-      console.error("Update install failed:", err);
-      setInstalling(false);
-    }
-  }, []);
-
-  const handleDismiss = useCallback(() => {
-    setVersion(null);
+    setUpdateCallback((update) => showUpdate(update.version));
+    return () => {
+      setUpdateCallback(null);
+      updateToaster.dismiss(TOAST_ID);
+    };
   }, []);
 
   return (
-    <CSSTransition
-      nodeRef={toastRef}
-      in={version !== null}
-      timeout={200}
-      classNames="toast"
-      unmountOnExit
-    >
-      <div
-        ref={toastRef}
-        className="fixed bottom-4 right-4 z-50 glass-panel rounded-lg shadow-lg overflow-hidden max-w-xs"
-      >
-        <div className="px-4 py-3 space-y-2">
-          <p className="text-sm font-medium text-text-primary">
-            Velo v{version} is available
-          </p>
+    <ToastRegion toaster={updateToaster} side="bottom" align="end" className="max-w-xs">
+      {(item) => (
+        <Toast className="glass-panel flex-col items-start gap-2 px-4 py-3">
+          <ToastTitle className="text-sm font-medium text-text-primary" />
           <div className="flex items-center gap-2">
-            <button
-              onClick={handleDismiss}
-              disabled={installing}
-              className="text-xs text-text-secondary hover:text-text-primary transition-colors disabled:opacity-50"
+            <ToastClose
+              className={`${ANSWER} text-text-secondary hover:text-text-primary data-disabled:opacity-50`}
             >
-              Later
-            </button>
-            <button
-              onClick={handleInstall}
-              disabled={installing}
-              className="text-xs font-medium text-accent hover:text-accent-hover transition-colors disabled:opacity-50"
-            >
-              {installing ? "Updating..." : "Update Now"}
-            </button>
+              {item.cancel?.label}
+            </ToastClose>
+            <ToastAction className={`${ANSWER} font-medium text-accent hover:text-accent-hover`}>
+              {(state) => (state.pending ? "Updating..." : "Update Now")}
+            </ToastAction>
           </div>
-        </div>
-      </div>
-    </CSSTransition>
+        </Toast>
+      )}
+    </ToastRegion>
   );
 }

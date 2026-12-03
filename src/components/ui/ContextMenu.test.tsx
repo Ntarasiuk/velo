@@ -1,12 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, act } from "@testing-library/react";
 import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
 import { Archive, Trash2, Star } from "lucide-react";
-
-// Mock useClickOutside since it relies on document event listeners
-vi.mock("@/hooks/useClickOutside", () => ({
-  useClickOutside: vi.fn(),
-}));
 
 vi.mock("@/stores/contextMenuStore", () => ({
   useContextMenuStore: Object.assign(
@@ -87,8 +82,9 @@ describe("ContextMenu", () => {
       <ContextMenu items={baseItems} position={{ x: 100, y: 100 }} onClose={onClose} />,
     );
 
-    const deleteBtn = screen.getByText("Delete").closest("button");
-    expect(deleteBtn?.className).toContain("text-danger");
+    const deleteItem = screen.getByRole("menuitem", { name: "Delete" });
+    expect(deleteItem).toHaveAttribute("data-destructive");
+    expect(deleteItem.className).toContain("text-danger");
   });
 
   it("should apply disabled styling", () => {
@@ -96,42 +92,69 @@ describe("ContextMenu", () => {
       <ContextMenu items={baseItems} position={{ x: 100, y: 100 }} onClose={onClose} />,
     );
 
-    const starBtn = screen.getByText("Star").closest("button");
-    expect(starBtn?.className).toContain("text-text-tertiary");
-    expect(starBtn?.className).toContain("cursor-default");
+    const starItem = screen.getByRole("menuitem", { name: "Star" });
+    expect(starItem).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("menuitem", { name: "Archive" })).not.toHaveAttribute("aria-disabled");
   });
 
-  it("should navigate with keyboard ArrowDown", () => {
+  it("should take focus on open and navigate with keyboard ArrowDown", async () => {
     render(
       <ContextMenu items={baseItems} position={{ x: 100, y: 100 }} onClose={onClose} />,
     );
+    await act(async () => {});
 
-    // First ArrowDown should focus "Archive" (index 0)
-    fireEvent.keyDown(window, { key: "ArrowDown" });
-    const archiveBtn = screen.getByText("Archive").closest("button");
-    expect(archiveBtn?.className).toContain("bg-bg-hover");
+    expect(document.activeElement).toBe(screen.getByRole("menu"));
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    expect(screen.getByRole("menuitem", { name: "Archive" })).toHaveAttribute("data-highlighted");
   });
 
-  it("should select focused item with Enter", () => {
+  it("should select focused item with Enter", async () => {
     render(
       <ContextMenu items={baseItems} position={{ x: 100, y: 100 }} onClose={onClose} />,
     );
+    await act(async () => {});
 
-    // Navigate to Archive
-    fireEvent.keyDown(window, { key: "ArrowDown" });
-    // Select
-    fireEvent.keyDown(window, { key: "Enter" });
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    fireEvent.keyDown(document.activeElement!, { key: "Enter" });
     expect(baseItems[0]!.action).toHaveBeenCalled();
     expect(onClose).toHaveBeenCalled();
   });
 
-  it("should close on Escape", () => {
+  it("should close on Escape without the key reaching app shortcuts on window", async () => {
+    const windowKeys = vi.fn();
+    window.addEventListener("keydown", windowKeys);
     render(
       <ContextMenu items={baseItems} position={{ x: 100, y: 100 }} onClose={onClose} />,
     );
+    await act(async () => {});
 
-    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.keyDown(document.activeElement!, { key: "e" });
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    window.removeEventListener("keydown", windowKeys);
     expect(onClose).toHaveBeenCalled();
+    expect(windowKeys).not.toHaveBeenCalled();
+  });
+
+  it("should open a submenu with ArrowRight and toggle checked items without closing", async () => {
+    const work = vi.fn();
+    const items: ContextMenuItem[] = [
+      {
+        id: "label",
+        label: "Apply Label",
+        children: [{ id: "label-1", label: "Work", checked: false, action: work }],
+      },
+    ];
+    render(<ContextMenu items={items} position={{ x: 0, y: 0 }} onClose={onClose} />);
+    await act(async () => {});
+
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
+    await act(async () => {});
+    const workItem = screen.getByRole("menuitemcheckbox", { name: "Work" });
+    expect(workItem).toHaveAttribute("aria-checked", "false");
+    fireEvent.click(workItem);
+    expect(work).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it("should render with role=menu", () => {
@@ -148,7 +171,9 @@ describe("ContextMenu", () => {
     );
 
     const menuItems = screen.getAllByRole("menuitem");
-    // 3 items (separator doesn't count as menuitem)
+    // 3 items (separator doesn't count as menuitem); names exclude the shortcut hint
+    expect(menuItems.map((item) => item.textContent)).toEqual(["Archivee", "Delete", "Stars"]);
+    expect(screen.getByRole("menuitem", { name: "Archive" })).toBeInTheDocument();
     expect(menuItems).toHaveLength(3);
   });
 
@@ -181,7 +206,7 @@ describe("ContextMenu", () => {
       <ContextMenu items={checkedItems} position={{ x: 100, y: 100 }} onClose={onClose} />,
     );
 
-    expect(screen.getByText("Checked Item")).toBeInTheDocument();
-    expect(screen.getByText("Unchecked Item")).toBeInTheDocument();
+    expect(screen.getByRole("menuitemcheckbox", { name: "Checked Item" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("menuitemcheckbox", { name: "Unchecked Item" })).toHaveAttribute("aria-checked", "false");
   });
 });

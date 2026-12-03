@@ -1,6 +1,9 @@
 import { useState } from "react";
+import { Button as UiButton } from "@ui-sdk/react/button";
+import { Input } from "@ui-sdk/react/input";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
+import { inputClasses } from "./TextField";
 
 interface Preset {
   label: string;
@@ -21,6 +24,8 @@ interface DateTimePickerDialogProps {
   zIndex?: string;
 }
 
+const DATE_INPUT = `${inputClasses} border-border-primary h-7 px-2 text-xs`;
+
 export function DateTimePickerDialog({
   isOpen,
   onClose,
@@ -33,10 +38,6 @@ export function DateTimePickerDialog({
   const [customDate, setCustomDate] = useState("");
   const [customTime, setCustomTime] = useState("09:00");
 
-  const handlePresetClick = (timestamp: number) => {
-    onSelect(timestamp);
-  };
-
   const handleCustomSubmit = () => {
     if (!customDate) return;
     const dt = new Date(`${customDate}T${customTime}`);
@@ -44,50 +45,46 @@ export function DateTimePickerDialog({
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title={title} zIndex={zIndex}>
+    <Modal isOpen={isOpen} onClose={onClose} title={title} zIndex={zIndex} initialFocus="content">
       <div className="py-1">
         {presets.map((preset) => (
-          <button
+          <UiButton
             key={preset.label}
-            onClick={() => handlePresetClick(preset.timestamp)}
-            className="w-full text-left px-4 py-2 text-sm text-text-primary hover:bg-bg-hover transition-colors flex items-center justify-between"
+            onClick={() => onSelect(preset.timestamp)}
+            className="flex w-full h-auto items-center justify-between rounded-none border-0 bg-transparent px-4 py-2 text-left text-sm font-normal text-text-primary transition-colors hover:bg-bg-hover"
           >
             <span>{preset.label}</span>
             <span className="text-xs text-text-tertiary">
               {preset.detail ??
-                new Date(preset.timestamp * 1000).toLocaleDateString(
-                  undefined,
-                  { weekday: "short", month: "short", day: "numeric" },
-                )}
+                new Date(preset.timestamp * 1000).toLocaleDateString(undefined, {
+                  weekday: "short",
+                  month: "short",
+                  day: "numeric",
+                })}
             </span>
-          </button>
+          </UiButton>
         ))}
       </div>
 
       <div className="border-t border-border-secondary px-4 py-3 space-y-2">
-        <div className="text-xs text-text-tertiary font-medium">
-          Custom date & time
-        </div>
+        <div className="text-xs text-text-tertiary font-medium">Custom date & time</div>
         <div className="flex gap-2">
-          <input
+          <Input
             type="date"
+            aria-label="Date"
             value={customDate}
             onChange={(e) => setCustomDate(e.target.value)}
-            className="flex-1 bg-bg-tertiary text-text-primary text-xs px-2 py-1.5 rounded border border-border-primary"
+            className={`${DATE_INPUT} flex-1`}
           />
-          <input
+          <Input
             type="time"
+            aria-label="Time"
             value={customTime}
             onChange={(e) => setCustomTime(e.target.value)}
-            className="w-20 bg-bg-tertiary text-text-primary text-xs px-2 py-1.5 rounded border border-border-primary"
+            className={`${DATE_INPUT} w-24`}
           />
         </div>
-        <Button
-          variant="primary"
-          onClick={handleCustomSubmit}
-          disabled={!customDate}
-          className="w-full"
-        >
+        <Button variant="primary" onClick={handleCustomSubmit} disabled={!customDate} className="w-full">
           {submitLabel}
         </Button>
       </div>

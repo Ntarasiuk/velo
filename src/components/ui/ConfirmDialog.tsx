@@ -1,6 +1,14 @@
-import { type ReactNode, useEffect, useRef } from "react";
-import { Modal } from "./Modal";
-import { Button } from "./Button";
+import { type KeyboardEvent, type ReactNode, useCallback } from "react";
+import {
+  AlertDialog,
+  AlertDialogBackdrop,
+  AlertDialogClose,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+} from "@ui-sdk/react/alert-dialog";
+import { buttonVariants } from "./Button";
+import { cx, dialogContainer, isolatePopupKeys } from "./utils";
 
 interface ConfirmDialogProps {
   isOpen: boolean;
@@ -12,7 +20,11 @@ interface ConfirmDialogProps {
   cancelLabel?: string;
   variant?: "primary" | "danger";
   loading?: boolean;
+  /** Shown to a person before an agent may confirm, like "Deletes the label from every thread". */
+  agentConfirm?: string;
 }
+
+const ANSWER = "inline-flex h-7 items-center justify-center rounded-md border-0 px-3 text-xs font-medium transition-colors data-disabled:opacity-50";
 
 export function ConfirmDialog({
   isOpen,
@@ -24,42 +36,56 @@ export function ConfirmDialog({
   cancelLabel = "Cancel",
   variant = "primary",
   loading = false,
+  agentConfirm,
 }: ConfirmDialogProps) {
-  const confirmRef = useRef<HTMLButtonElement>(null);
+  const handleOpenChange = useCallback(
+    (open: boolean, details: { reason: string; returnValue?: unknown }) => {
+      // Confirming reports through onConfirm only; the caller decides when to close.
+      if (open || details.returnValue === "confirm" || details.reason === "action") return;
+      onClose();
+    },
+    [onClose],
+  );
 
-  useEffect(() => {
-    if (isOpen) {
-      // Delay focus to allow modal transition
-      const id = setTimeout(() => confirmRef.current?.focus(), 50);
-      return () => clearTimeout(id);
-    }
-  }, [isOpen]);
-
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter") {
+  const handleKeyDown = (e: KeyboardEvent) => {
+    isolatePopupKeys(e);
+    if (e.key === "Enter" && !loading) {
       e.preventDefault();
       onConfirm();
     }
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title={title} width="w-80">
-      <div className="p-4" onKeyDown={handleKeyDown}>
-        <div className="text-sm text-text-secondary mb-4">{message}</div>
+    <AlertDialog open={isOpen} onOpenChange={handleOpenChange} container={dialogContainer()}>
+      <AlertDialogBackdrop className="fixed inset-0 bg-black/20 glass-backdrop" />
+      <AlertDialogContent
+        className="w-80 max-w-[calc(100vw-2rem)] p-4 gap-0 bg-bg-primary border border-border-primary rounded-lg glass-modal"
+        initialFocus="[data-confirm]"
+        onKeyDown={handleKeyDown}
+      >
+        <AlertDialogTitle className="m-0 mb-2 text-sm font-semibold text-text-primary">{title}</AlertDialogTitle>
+        <AlertDialogDescription render={<div />} className="m-0 mb-4 text-sm text-text-secondary">
+          {message}
+        </AlertDialogDescription>
         <div className="flex justify-end gap-2">
-          <Button variant="secondary" onClick={onClose} disabled={loading}>
-            {cancelLabel}
-          </Button>
-          <Button
-            ref={confirmRef}
-            variant={variant === "danger" ? "danger" : "primary"}
-            onClick={onConfirm}
+          <AlertDialogClose
+            className={cx(ANSWER, buttonVariants.secondary)}
             disabled={loading}
           >
+            {cancelLabel}
+          </AlertDialogClose>
+          <AlertDialogClose
+            value="confirm"
+            data-confirm=""
+            data-agent-confirm={agentConfirm ?? title}
+            className={cx(ANSWER, buttonVariants[variant === "danger" ? "danger" : "primary"])}
+            disabled={loading}
+            action={onConfirm}
+          >
             {loading ? "..." : confirmLabel}
-          </Button>
+          </AlertDialogClose>
         </div>
-      </div>
-    </Modal>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
