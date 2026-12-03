@@ -31,20 +31,29 @@ export interface DbThread {
   from_address: string | null;
 }
 
+export type ReadFilter = "all" | "read" | "unread";
+
+// Filtering by read state has to happen here, not on the loaded page: the
+// newest 50 threads can all be read while hundreds of older ones are not.
+const readClause = (filter: ReadFilter) =>
+  filter === "unread" ? " AND t.is_read = 0" : filter === "read" ? " AND t.is_read = 1" : "";
+
 export async function getThreadsForAccount(
   accountId: string | null,
   labelId?: string,
   limit = 50,
   offset = 0,
+  readFilter: ReadFilter = "all",
 ): Promise<DbThread[]> {
   const db = await getDb();
+  const read = readClause(readFilter);
   if (labelId) {
     return db.select<DbThread[]>(
       `SELECT t.*, m.from_name, m.from_address FROM threads t
        INNER JOIN thread_labels tl ON tl.account_id = t.account_id AND tl.thread_id = t.id
        LEFT JOIN messages m ON m.account_id = t.account_id AND m.thread_id = t.id
          AND m.id = ${DISPLAY_MESSAGE}
-       WHERE ($1 IS NULL OR t.account_id = $1) AND tl.label_id = $2
+       WHERE ($1 IS NULL OR t.account_id = $1) AND tl.label_id = $2${read}
        GROUP BY t.account_id, t.id
        ORDER BY t.is_pinned DESC, t.last_message_at DESC
        LIMIT $3 OFFSET $4`,
@@ -55,7 +64,7 @@ export async function getThreadsForAccount(
     `SELECT t.*, m.from_name, m.from_address FROM threads t
      LEFT JOIN messages m ON m.account_id = t.account_id AND m.thread_id = t.id
        AND m.id = ${DISPLAY_MESSAGE}
-     WHERE ($1 IS NULL OR t.account_id = $1)
+     WHERE ($1 IS NULL OR t.account_id = $1)${read}
      ORDER BY t.is_pinned DESC, t.last_message_at DESC LIMIT $2 OFFSET $3`,
     [accountId, limit, offset],
   );
@@ -66,8 +75,10 @@ export async function getThreadsForCategory(
   category: string,
   limit = 50,
   offset = 0,
+  readFilter: ReadFilter = "all",
 ): Promise<DbThread[]> {
   const db = await getDb();
+  const read = readClause(readFilter);
   if (category === "Primary") {
     // Primary includes threads with NULL category (uncategorized)
     return db.select<DbThread[]>(
@@ -76,7 +87,7 @@ export async function getThreadsForCategory(
        LEFT JOIN thread_categories tc ON tc.account_id = t.account_id AND tc.thread_id = t.id
        LEFT JOIN messages m ON m.account_id = t.account_id AND m.thread_id = t.id
          AND m.id = ${DISPLAY_MESSAGE}
-       WHERE ($1 IS NULL OR t.account_id = $1) AND tl.label_id = 'INBOX' AND (tc.category IS NULL OR tc.category = 'Primary')
+       WHERE ($1 IS NULL OR t.account_id = $1) AND tl.label_id = 'INBOX' AND (tc.category IS NULL OR tc.category = 'Primary')${read}
        GROUP BY t.account_id, t.id
        ORDER BY t.is_pinned DESC, t.last_message_at DESC
        LIMIT $2 OFFSET $3`,
@@ -89,7 +100,7 @@ export async function getThreadsForCategory(
      INNER JOIN thread_categories tc ON tc.account_id = t.account_id AND tc.thread_id = t.id
      LEFT JOIN messages m ON m.account_id = t.account_id AND m.thread_id = t.id
        AND m.id = ${DISPLAY_MESSAGE}
-     WHERE ($1 IS NULL OR t.account_id = $1) AND tl.label_id = 'INBOX' AND tc.category = $2
+     WHERE ($1 IS NULL OR t.account_id = $1) AND tl.label_id = 'INBOX' AND tc.category = $2${read}
      GROUP BY t.account_id, t.id
      ORDER BY t.is_pinned DESC, t.last_message_at DESC
      LIMIT $3 OFFSET $4`,

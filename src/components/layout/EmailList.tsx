@@ -350,7 +350,7 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
         let dbThreads;
         // Server-side category filtering for inbox
         if (activeLabel === "inbox" && activeCategory !== "All") {
-          dbThreads = await getThreadsForCategory(listAccountId, activeCategory, pageSize, 0);
+          dbThreads = await getThreadsForCategory(listAccountId, activeCategory, pageSize, 0, readFilter);
         } else {
           const gmailLabelId = LABEL_MAP[activeLabel] ?? activeLabel;
           dbThreads = await getThreadsForAccount(
@@ -358,6 +358,7 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
             gmailLabelId || undefined,
             pageSize,
             0,
+            readFilter,
           );
         }
 
@@ -370,7 +371,7 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
     } finally {
       setLoading(false);
     }
-  }, [hasAccount, listAccountId, activeLabel, activeCategory, isSmartFolder, activeSmartFolder, isGrouped, pageSize, setThreads, setLoading, mapDbThreads, clearSearch]);
+  }, [hasAccount, listAccountId, activeLabel, activeCategory, readFilter, isSmartFolder, activeSmartFolder, isGrouped, pageSize, setThreads, setLoading, mapDbThreads, clearSearch]);
 
   const loadMore = useCallback(async () => {
     if (!hasAccount || loadingMore || !hasMore) return;
@@ -380,7 +381,7 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
       const offset = threads.length;
       let dbThreads;
       if (activeLabel === "inbox" && activeCategory !== "All") {
-        dbThreads = await getThreadsForCategory(listAccountId, activeCategory, PAGE_SIZE, offset);
+        dbThreads = await getThreadsForCategory(listAccountId, activeCategory, PAGE_SIZE, offset, readFilter);
       } else {
         const gmailLabelId = LABEL_MAP[activeLabel] ?? activeLabel;
         dbThreads = await getThreadsForAccount(
@@ -388,6 +389,7 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
           gmailLabelId || undefined,
           PAGE_SIZE,
           offset,
+          readFilter,
         );
       }
 
@@ -401,7 +403,7 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
     } finally {
       setLoadingMore(false);
     }
-  }, [hasAccount, listAccountId, activeLabel, activeCategory, threads, loadingMore, hasMore, setThreads, mapDbThreads]);
+  }, [hasAccount, listAccountId, activeLabel, activeCategory, readFilter, threads, loadingMore, hasMore, setThreads, mapDbThreads]);
 
   useEffect(() => {
     loadThreads();
