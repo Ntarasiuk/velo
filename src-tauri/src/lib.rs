@@ -6,6 +6,7 @@ use tauri::{
 use tauri::{Emitter, Manager};
 use tauri_plugin_autostart::MacosLauncher;
 
+mod agent_bridge;
 mod claude_cli;
 mod commands;
 mod imap;
@@ -92,6 +93,7 @@ pub fn run() {
             oauth::oauth_exchange_token,
             oauth::oauth_refresh_token,
             claude_cli::claude_cli_complete,
+            agent_bridge::agent_bridge_respond,
             set_tray_tooltip,
             close_splashscreen,
             open_devtools,
@@ -116,6 +118,7 @@ pub fn run() {
             commands::smtp_test_connection,
         ])
         .setup(|app| {
+            agent_bridge::start(app.handle().clone());
             {
                 let level = if cfg!(debug_assertions) {
                     log::LevelFilter::Debug

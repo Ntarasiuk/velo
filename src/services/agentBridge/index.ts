@@ -1,0 +1,34 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { TOOLS } from "./tools";
+
+interface AgentCommand {
+  id: number;
+  tool: string | null;
+  args: Record<string, unknown>;
+}
+
+export async function runAgentCommand(tool: string | null, args: Record<string, unknown>): Promise<unknown> {
+  if (tool === "list_tools") {
+    return { result: TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) };
+  }
+  const found = TOOLS.find((t) => t.name === tool);
+  if (!found) return { error: `Unknown tool: ${tool}` };
+  try {
+    return { result: await found.run(args ?? {}) };
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/**
+ * Answer commands from the local agent endpoint (see src-tauri/src/agent_bridge.rs).
+ * Only the main window listens, so a command runs once.
+ */
+export async function startAgentBridge(): Promise<UnlistenFn> {
+  return listen<AgentCommand>("agent-command", async (event) => {
+    const { id, tool, args } = event.payload;
+    const result = await runAgentCommand(tool, args);
+    await invoke("agent_bridge_respond", { id, result });
+  });
+}

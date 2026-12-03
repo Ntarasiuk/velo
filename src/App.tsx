@@ -371,6 +371,7 @@ export default function App() {
         console.error("Failed to initialize:", err);
       }
       setInitialized(true);
+      void import("@/services/agentBridge").then((m) => m.startAgentBridge()).catch(() => {});
       invoke("close_splashscreen").catch(() => {});
     }
 
