@@ -222,3 +222,7 @@ Key tables (37 total): `accounts` (with `provider` "gmail_api"|"imap", IMAP/SMTP
 ## UI components (ui-sdk)
 
 Controls come from `@ui-sdk/react` (one entry per component, e.g. `@ui-sdk/react/select`), wrapped where shared in `src/components/ui/`. Before using one, read `node_modules/@ui-sdk/react/docs/llms.txt` and that component's page in `docs/components/`. `@ui-sdk/core/web.css` gives the default look; `src/styles/globals.css` maps its `--ui-*` tokens to Velo's color tokens. Don't hand-roll a `role=` widget that ui-sdk ships.
+
+## Running with hot reload
+
+`~/.velo/velo-dev start|stop|status|log` runs this checkout with `npm run tauri dev` against the real mail database (it quits the installed Velo first; only one can run). Component and CSS edits hot-swap in place; any other change under `src/` reloads the window (see `reloadOnLogicChange` in `vite.config.ts`); Rust edits rebuild and relaunch. The agent bridge (`src/services/agentBridge`, MCP server `velo`) works in this mode too, so a change can be checked through it right away.
