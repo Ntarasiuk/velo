@@ -138,6 +138,8 @@ export function EmailRenderer({
 <html>
 <head>
   <style>
+    /* Must match the app's color scheme when the body is transparent: a frame whose scheme differs from its host gets an opaque white canvas, which hid light text. */
+    :root { color-scheme: ${plainTextDark ? "dark" : "light"}; }
     body {
       margin: 0;
       padding: 16px;
