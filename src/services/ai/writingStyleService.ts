@@ -151,7 +151,8 @@ export async function regenerateAutoDraft(
  */
 export async function isAutoDraftEnabled(): Promise<boolean> {
   const enabled = await getSetting("ai_auto_draft_enabled");
-  if (enabled === "false") return false;
+  // Off unless the user turns it on: nothing writes a reply for them by default.
+  if (enabled !== "true") return false;
 
   try {
     const provider = await getActiveProvider();

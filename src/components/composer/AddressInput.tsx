@@ -117,17 +117,17 @@ export function AddressInput({
       itemToLabel={identity}
     >
       <div className="flex items-start gap-2">
-        <ComboboxLabel className="text-xs font-normal text-text-tertiary pt-1.5 w-8 shrink-0">
+        <ComboboxLabel className="text-xs font-normal text-text-tertiary pt-3 w-14 shrink-0">
           {label}
         </ComboboxLabel>
-        <ComboboxChips className="flex-1 flex flex-wrap items-center gap-1 min-h-[32px] min-w-0 p-0 border-0 bg-transparent shadow-none">
+        <ComboboxChips className="flex-1 flex flex-wrap items-center gap-1 min-h-10 py-1.5 min-w-0 px-0 border-0 bg-transparent shadow-none">
           <ComboboxValue>
             {(state) =>
               (state.value as string[]).map((addr) => (
                 <ComboboxChip
                   key={addr}
                   value={addr}
-                  className="inline-flex items-center gap-1 h-auto bg-accent-light text-accent text-xs px-2 py-0.5 rounded-full border-0"
+                  className="inline-flex items-center gap-1 h-auto bg-bg-tertiary text-text-primary text-xs px-2 py-0.5 rounded-full border-0"
                 >
                   {addr}
                   <ComboboxChipRemove

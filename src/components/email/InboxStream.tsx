@@ -122,7 +122,7 @@ const SectionHeader = memo(function SectionHeader({
       {canSweep && (
         <IconButton
           label={`Archive all ${section.threads.length} in ${section.title}`}
-          icon={<CheckCheck />}
+          icon={<CheckCheck className="size-4" />}
           size="xs"
           onClick={() => onSweep(section.threads)}
         />
@@ -176,7 +176,7 @@ const BundleRow = memo(function BundleRow({
         <span className="pr-3 opacity-0 group-hover/bundle:opacity-100 group-focus-within/bundle:opacity-100">
           <IconButton
             label={`Archive all ${item.threads.length} in ${style.label}`}
-            icon={<CheckCheck />}
+            icon={<CheckCheck className="size-4" />}
             size="xs"
             onClick={() => onSweep(item.threads)}
           />

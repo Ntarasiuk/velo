@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef , type RefObject } from "react";
 import { Paperclip, X } from "lucide-react";
 import { useComposerStore, type ComposerAttachment } from "@/stores/composerStore";
 import { readFileAsBase64 } from "@/utils/fileUtils";
@@ -9,8 +9,10 @@ import { Tooltip } from "@/components/ui/Tooltip";
 
 const MAX_TOTAL_SIZE = 24 * 1024 * 1024; // 24MB
 
-export function AttachmentPicker() {
-  const inputRef = useRef<HTMLInputElement | null>(null);
+export function AttachmentPicker({ inputRef: externalRef }: { inputRef?: RefObject<HTMLInputElement | null> } = {}) {
+  const ownRef = useRef<HTMLInputElement | null>(null);
+  // With an outside ref, the caller renders the attach button (e.g. in its footer).
+  const inputRef = externalRef ?? ownRef;
   const attachments = useComposerStore((s) => s.attachments);
   const addAttachment = useComposerStore((s) => s.addAttachment);
   const removeAttachment = useComposerStore((s) => s.removeAttachment);
@@ -39,7 +41,7 @@ export function AttachmentPicker() {
   };
 
   return (
-    <div className="px-4">
+    <div className="px-4 shrink-0">
       <input
         ref={inputRef}
         type="file"
@@ -50,19 +52,20 @@ export function AttachmentPicker() {
         }}
       />
 
-      <div className="flex items-center gap-2 flex-wrap">
-        <Tooltip content="Attach files" type="description">
-          <Button
-            variant="ghost"
-            size="xs"
-            icon={<Paperclip />}
-            onClick={() => inputRef.current?.click()}
-            className="-ml-2 my-0.5"
-          >
-            Attach
-          </Button>
-        </Tooltip>
-
+      <div className={`flex items-center gap-2 flex-wrap ${attachments.length > 0 ? "py-2" : ""}`}>
+        {!externalRef && (
+          <Tooltip content="Attach files" type="description">
+            <Button
+              variant="ghost"
+              size="xs"
+              icon={<Paperclip />}
+              onClick={() => inputRef.current?.click()}
+              className="-ml-2 my-0.5"
+            >
+              Attach
+            </Button>
+          </Tooltip>
+        )}
         {attachments.map((att) => (
           <div
             key={att.id}

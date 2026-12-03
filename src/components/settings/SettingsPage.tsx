@@ -229,7 +229,8 @@ export function SettingsPage() {
   const [aiKeySaved, setAiKeySaved] = useState(false);
   const [aiTesting, setAiTesting] = useState(false);
   const [aiTestResult, setAiTestResult] = useState<"success" | "fail" | null>(null);
-  const [aiAutoDraftEnabled, setAiAutoDraftEnabled] = useState(true);
+  const [aiAutoDraftEnabled, setAiAutoDraftEnabled] = useState(false);
+  const [aiSmartRepliesEnabled, setAiSmartRepliesEnabled] = useState(false);
   const [aiWritingStyleEnabled, setAiWritingStyleEnabled] = useState(true);
   const [styleAnalyzing, setStyleAnalyzing] = useState(false);
   const [styleAnalyzeDone, setStyleAnalyzeDone] = useState(false);
@@ -304,7 +305,8 @@ export function SettingsPage() {
       const aiSum = await getSetting("ai_auto_summarize");
       setAiAutoSummarize(aiSum !== "false");
       const aiDraft = await getSetting("ai_auto_draft_enabled");
-      setAiAutoDraftEnabled(aiDraft !== "false");
+      setAiAutoDraftEnabled(aiDraft === "true");
+      setAiSmartRepliesEnabled((await getSetting("ai_smart_replies_enabled")) === "true");
       const aiStyle = await getSetting("ai_writing_style_enabled");
       setAiWritingStyleEnabled(aiStyle !== "false");
 
@@ -1415,6 +1417,16 @@ export function SettingsPage() {
               </Section>
 
               <Section title="Auto-Draft Replies">
+                <ToggleRow
+                  label="Suggested replies"
+                  description="Show AI-written quick replies under a thread"
+                  checked={aiSmartRepliesEnabled}
+                  onToggle={async () => {
+                    const newVal = !aiSmartRepliesEnabled;
+                    setAiSmartRepliesEnabled(newVal);
+                    await setSetting("ai_smart_replies_enabled", newVal ? "true" : "false");
+                  }}
+                />
                 <ToggleRow
                   label="Auto-draft replies"
                   description="Pre-populate the reply editor with an AI-generated draft"

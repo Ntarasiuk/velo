@@ -3,7 +3,7 @@ import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
 import Image from "@tiptap/extension-image";
-import { Clock, Maximize2, Minimize2, ExternalLink, X } from "lucide-react";
+import { Clock, Maximize2, Minimize2, ExternalLink, Paperclip, Trash2, X } from "lucide-react";
 
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
@@ -71,6 +71,7 @@ export function Composer() {
   const templateShortcutsRef = useRef<DbTemplate[]>([]);
   const dragCounterRef = useRef(0);
 
+  const attachInputRef = useRef<HTMLInputElement | null>(null);
   const editor = useEditor({
     extensions: [
       StarterKit.configure({
@@ -127,7 +128,7 @@ export function Composer() {
     editorProps: {
       attributes: {
         class:
-          "prose prose-sm max-w-none px-4 py-3 min-h-[200px] focus:outline-none text-text-primary",
+          "prose max-w-none px-4 py-3 min-h-40 focus:outline-none",
       },
       handleKeyDown: (_view, event) => {
         // Mod-Enter sends; returning true keeps StarterKit's hard break from inserting a line first.
@@ -460,29 +461,29 @@ export function Composer() {
       title={modeLabel}
       width={isFullpage ? "w-[min(64rem,calc(100%-2rem))]" : "w-[min(42rem,calc(100%-2rem))]"}
       panelClassName={`overflow-hidden ${
-        isFullpage ? "h-[calc(100dvh-2rem)] max-h-none" : "max-h-[80vh] mt-auto mb-4"
+        isFullpage ? "h-[calc(100dvh-2rem)] max-h-none" : "h-[min(40rem,85vh)]"
       } ${isDragging ? "border-accent border-2" : ""}`}
       renderHeader={
-        <div className="flex items-center justify-between px-4 py-2.5 border-b border-border-primary bg-bg-secondary rounded-t-lg shrink-0">
+        <div className="flex items-center justify-between pl-4 pr-2 h-10 border-b border-border-primary shrink-0">
           <span className="text-sm font-medium text-text-primary">
             {modeLabel}
           </span>
           <div className="flex items-center gap-1">
             <IconButton
               label={isFullpage ? "Collapse" : "Expand"}
-              icon={isFullpage ? <Minimize2 /> : <Maximize2 />}
+              icon={isFullpage ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
               size="xs"
               onClick={toggleViewMode}
             />
             <IconButton
               label="Open in new window"
-              icon={<ExternalLink />}
+              icon={<ExternalLink className="size-3.5" />}
               size="xs"
               onClick={handlePopOutComposer}
             />
             <IconButton
               label="Close"
-              icon={<X />}
+              icon={<X className="size-4" />}
               size="xs"
               onClick={closeComposer}
             />
@@ -504,54 +505,40 @@ export function Composer() {
           </div>
         )}
 
-        {/* Address fields */}
-        <div className="px-3 py-2 space-y-1.5 border-b border-border-secondary">
+        {/* Fields: one row each, same label column */}
+        <div className="shrink-0 [&>*]:min-h-10 [&>*]:px-4 [&>*]:border-b [&>*]:border-border-primary">
           <FromSelector
             aliases={aliases}
             selectedEmail={fromEmail ?? activeAccount?.email ?? ""}
             onChange={(alias) => setFromEmail(alias.email)}
           />
-          <AddressInput label="To" addresses={to} onChange={setTo} />
-          {showCcBcc ? (
+          <div className="flex items-start gap-2">
+            <div className="flex-1 min-w-0">
+              <AddressInput label="To" addresses={to} onChange={setTo} />
+            </div>
+            {!showCcBcc && (
+              <Button variant="ghost" size="xs" onClick={() => setShowCcBcc(true)} className="mt-2 shrink-0">
+                Cc / Bcc
+              </Button>
+            )}
+          </div>
+          {showCcBcc && (
             <>
-              <AddressInput label="Cc" addresses={cc} onChange={setCc} />
-              <AddressInput label="Bcc" addresses={bcc} onChange={setBcc} />
+              <div><AddressInput label="Cc" addresses={cc} onChange={setCc} /></div>
+              <div><AddressInput label="Bcc" addresses={bcc} onChange={setBcc} /></div>
             </>
-          ) : (
-            <Button
-              variant="ghost"
-              size="xs"
-              onClick={() => setShowCcBcc(true)}
-              className="ml-8"
-            >
-              Cc / Bcc
-            </Button>
           )}
-        </div>
-
-        {/* Subject */}
-        <div className="px-3 py-1.5 border-b border-border-secondary">
           <div className="flex items-center gap-2">
-            <span className="text-xs text-text-tertiary w-8 shrink-0">
-              Sub
-            </span>
+            <span className="text-xs text-text-tertiary w-14 shrink-0">Subject</span>
             <TextField
               aria-label="Subject"
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
-              placeholder="Subject"
               className="flex-1"
-              inputClassName="h-auto px-0 py-0 border-0 bg-transparent"
+              inputClassName="h-auto px-0 py-0 border-0 bg-transparent text-sm font-medium"
             />
           </div>
         </div>
-
-        {/* Editor toolbar */}
-        <EditorToolbar
-          editor={editor}
-          onToggleAiAssist={() => setShowAiAssist(!showAiAssist)}
-          aiAssistOpen={showAiAssist}
-        />
 
         {/* AI Assist Panel */}
         {showAiAssist && (
@@ -562,61 +549,58 @@ export function Composer() {
         )}
 
         {/* Editor */}
-        <div className="flex-1 overflow-y-auto">
+        <div className="flex-1 min-h-0 overflow-y-auto" onClick={() => editor?.commands.focus()}>
           <EditorContent editor={editor} />
           {signatureHtml && (
             <div
-              className="px-4 py-2 border-t border-border-secondary text-xs text-text-tertiary"
+              className="mx-4 py-2 border-t border-border-primary text-xs text-text-tertiary"
               dangerouslySetInnerHTML={{ __html: sanitizeHtml(signatureHtml) }}
             />
           )}
         </div>
 
-        {/* Attachments */}
-        <div className="border-t border-border-secondary">
-          <AttachmentPicker />
+        <AttachmentPicker inputRef={attachInputRef} />
+
+        <div className="shrink-0 border-t border-border-primary">
+          <EditorToolbar
+            editor={editor}
+            onToggleAiAssist={() => setShowAiAssist(!showAiAssist)}
+            aiAssistOpen={showAiAssist}
+          />
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between px-4 py-2.5 border-t border-border-primary bg-bg-secondary rounded-b-lg">
-          <div className="flex items-center gap-3">
-            <div className="text-xs text-text-tertiary">
-              {fromEmail ?? activeAccount?.email ?? "No account"}
-            </div>
-            {savedLabel && (
-              <span className={`text-xs text-text-tertiary italic transition-opacity duration-200 ${isSaving ? "animate-pulse" : ""}`}>
-                {savedLabel}
-              </span>
-            )}
-            <SignatureSelector />
-            <TemplatePicker editor={editor} />
-          </div>
-          <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 px-3 h-12 shrink-0 border-t border-border-primary">
+          <div className="flex items-center">
             <Button
-              variant="secondary"
-              onClick={handleDiscard}
+              variant="primary"
+              size="md"
+              onClick={handleSend}
+              disabled={to.length === 0}
+              className="px-4 rounded-r-none"
             >
-              Discard
+              Send
             </Button>
-            <div className="flex items-center">
-              <Button
-                variant="primary"
-                onClick={handleSend}
-                disabled={to.length === 0}
-                className="px-4 rounded-r-none"
-              >
-                Send
-              </Button>
-              <IconButton
-                label="Schedule send"
-                variant="primary"
-                icon={<Clock className="size-3" />}
-                onClick={() => setShowSchedule(true)}
-                disabled={to.length === 0}
-                className="rounded-l-none border-l border-white/20"
-              />
-            </div>
+            <IconButton
+              label="Schedule send"
+              variant="primary"
+              size="md"
+              icon={<Clock className="size-3.5" />}
+              onClick={() => setShowSchedule(true)}
+              disabled={to.length === 0}
+              className="rounded-l-none border-l border-white/20"
+            />
           </div>
+          <IconButton label="Attach files" icon={<Paperclip className="size-4" />} onClick={() => attachInputRef.current?.click()} />
+          <SignatureSelector />
+          <TemplatePicker editor={editor} />
+          {savedLabel && (
+            <span className={`text-xs text-text-tertiary ${isSaving ? "animate-pulse" : ""}`}>
+              {savedLabel}
+            </span>
+          )}
+          <div className="flex-1" />
+          <IconButton label="Discard draft" icon={<Trash2 className="size-4" />} onClick={handleDiscard} />
         </div>
       </div>
 

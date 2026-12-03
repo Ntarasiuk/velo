@@ -2,7 +2,26 @@ import { useRef, useState, type ReactNode } from "react";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { Toggle } from "@ui-sdk/react/toggle";
 import { Toolbar, ToolbarButton, ToolbarSeparator } from "@ui-sdk/react/toolbar";
-import { Sparkles } from "lucide-react";
+import {
+  Bold,
+  Code,
+  Heading1,
+  Heading2,
+  Heading3,
+  Image as ImageIcon,
+  Italic,
+  Link as LinkIcon,
+  List,
+  ListOrdered,
+  Minus,
+  Quote,
+  Redo2,
+  Sparkles,
+  Strikethrough,
+  Underline,
+  Undo2,
+  type LucideIcon,
+} from "lucide-react";
 import { InputDialog } from "@/components/ui/InputDialog";
 import { Tooltip } from "@/components/ui/Tooltip";
 
@@ -13,9 +32,9 @@ interface EditorToolbarProps {
 }
 
 const ITEM =
-  "h-auto min-w-0 px-1.5 py-1 gap-1 text-xs font-normal rounded border-0 bg-transparent text-text-secondary hover:bg-bg-hover transition-colors";
-const TOGGLE = `${ITEM} data-pressed:bg-bg-hover data-pressed:text-accent data-pressed:font-semibold`;
-const SEPARATOR = "w-px h-4 self-center bg-border-primary mx-1 my-0";
+  "size-7 min-w-0 shrink-0 p-0 justify-center rounded-md border-0 bg-transparent text-text-secondary hover:bg-bg-hover hover:text-text-primary transition-colors";
+const TOGGLE = `${ITEM} data-pressed:bg-bg-tertiary data-pressed:text-text-primary`;
+const SEPARATOR = "w-px h-4 shrink-0 self-center bg-border-primary mx-1 my-0";
 const LINK_FIELDS = [{ key: "url", label: "URL", placeholder: "https://..." }];
 
 function selectFormatting({ editor }: { editor: Editor | null }) {
@@ -87,67 +106,61 @@ export function EditorToolbar({ editor, onToggleAiAssist, aiAssistOpen }: Editor
 
   const chain = () => editor.chain().focus();
 
+  const tool = (label: string, Icon: LucideIcon, onClick: () => void) => (
+    <Tooltip content={label} type="label">
+      <ToolbarButton aria-label={label} className={ITEM} onClick={onClick}>
+        <Icon className="size-4" aria-hidden="true" />
+      </ToolbarButton>
+    </Tooltip>
+  );
+  const format = (label: string, Icon: LucideIcon, pressed: boolean, onPress: () => void, shortcut?: string) => (
+    <FormatToggle label={label} tooltip={label} shortcut={shortcut} pressed={pressed} onPress={onPress}>
+      <Icon className="size-4" aria-hidden="true" />
+    </FormatToggle>
+  );
+
   return (
     <>
       <Toolbar
         aria-label="Formatting"
-        className="flex w-full max-w-none items-center gap-0.5 px-3 py-1.5 rounded-none border-0 border-b border-border-secondary bg-bg-secondary flex-wrap"
+        className="flex w-full max-w-none items-center gap-0.5 px-3 py-1 rounded-none border-0 bg-transparent overflow-x-auto hide-scrollbar"
       >
-        <FormatToggle label="Bold" tooltip="Bold" shortcut="Ctrl+B" pressed={active.bold} onPress={() => chain().toggleBold().run()}>B</FormatToggle>
-        <FormatToggle label="Italic" tooltip="Italic" shortcut="Ctrl+I" pressed={active.italic} onPress={() => chain().toggleItalic().run()}>I</FormatToggle>
-        <FormatToggle label="Underline" tooltip="Underline" shortcut="Ctrl+U" pressed={active.underline} onPress={() => chain().toggleUnderline().run()}>U</FormatToggle>
-        <FormatToggle label="Strikethrough" tooltip="Strikethrough" pressed={active.strike} onPress={() => chain().toggleStrike().run()}>S̶</FormatToggle>
+        {format("Bold", Bold, active.bold, () => chain().toggleBold().run(), "Ctrl+B")}
+        {format("Italic", Italic, active.italic, () => chain().toggleItalic().run(), "Ctrl+I")}
+        {format("Underline", Underline, active.underline, () => chain().toggleUnderline().run(), "Ctrl+U")}
+        {format("Strikethrough", Strikethrough, active.strike, () => chain().toggleStrike().run())}
 
         <ToolbarSeparator className={SEPARATOR} />
 
-        <FormatToggle pressed={active.h1} onPress={() => chain().toggleHeading({ level: 1 }).run()}>H1</FormatToggle>
-        <FormatToggle pressed={active.h2} onPress={() => chain().toggleHeading({ level: 2 }).run()}>H2</FormatToggle>
-        <FormatToggle pressed={active.h3} onPress={() => chain().toggleHeading({ level: 3 }).run()}>H3</FormatToggle>
+        {format("Heading 1", Heading1, active.h1, () => chain().toggleHeading({ level: 1 }).run())}
+        {format("Heading 2", Heading2, active.h2, () => chain().toggleHeading({ level: 2 }).run())}
+        {format("Heading 3", Heading3, active.h3, () => chain().toggleHeading({ level: 3 }).run())}
 
         <ToolbarSeparator className={SEPARATOR} />
 
-        <FormatToggle pressed={active.bulletList} onPress={() => chain().toggleBulletList().run()}>• List</FormatToggle>
-        <FormatToggle pressed={active.orderedList} onPress={() => chain().toggleOrderedList().run()}>1. List</FormatToggle>
-        <FormatToggle pressed={active.blockquote} onPress={() => chain().toggleBlockquote().run()}>Quote</FormatToggle>
-        <FormatToggle pressed={active.codeBlock} onPress={() => chain().toggleCodeBlock().run()}>{"< > Code"}</FormatToggle>
+        {format("Bulleted list", List, active.bulletList, () => chain().toggleBulletList().run())}
+        {format("Numbered list", ListOrdered, active.orderedList, () => chain().toggleOrderedList().run())}
+        {format("Quote", Quote, active.blockquote, () => chain().toggleBlockquote().run())}
+        {format("Code block", Code, active.codeBlock, () => chain().toggleCodeBlock().run())}
 
         <ToolbarSeparator className={SEPARATOR} />
 
-        <ToolbarButton className={ITEM} onClick={() => chain().setHorizontalRule().run()}>
-          — Rule
-        </ToolbarButton>
-        <FormatToggle
-          pressed={active.link}
-          onPress={() => {
-            if (editor.isActive("link")) chain().unsetLink().run();
-            else setShowLinkDialog(true);
-          }}
-        >
-          Link
-        </FormatToggle>
-        <Tooltip content="Insert image" type="description">
-          <ToolbarButton className={ITEM} onClick={() => imageInputRef.current?.click()}>
-            Image
-          </ToolbarButton>
-        </Tooltip>
+        {format("Link", LinkIcon, active.link, () => {
+          if (editor.isActive("link")) chain().unsetLink().run();
+          else setShowLinkDialog(true);
+        })}
+        {tool("Insert image", ImageIcon, () => imageInputRef.current?.click())}
+        {tool("Divider", Minus, () => chain().setHorizontalRule().run())}
 
-        <div className="flex-1" />
+        <div className="flex-1 min-w-2" />
 
         {onToggleAiAssist && (
-          <FormatToggle
-            label="AI Assist"
-            tooltip="AI Assist"
-            pressed={!!aiAssistOpen}
-            onPress={onToggleAiAssist}
-            className={`${ITEM} data-pressed:bg-accent/10 data-pressed:text-accent data-pressed:font-semibold`}
-          >
-            <Sparkles className="size-3" aria-hidden="true" />
-            AI
+          <FormatToggle label="AI Assist" tooltip="AI Assist" pressed={!!aiAssistOpen} onPress={onToggleAiAssist}>
+            <Sparkles className="size-4" aria-hidden="true" />
           </FormatToggle>
         )}
-
-        <ToolbarButton className={ITEM} onClick={() => chain().undo().run()}>Undo</ToolbarButton>
-        <ToolbarButton className={ITEM} onClick={() => chain().redo().run()}>Redo</ToolbarButton>
+        {tool("Undo", Undo2, () => chain().undo().run())}
+        {tool("Redo", Redo2, () => chain().redo().run())}
       </Toolbar>
       <input
         ref={imageInputRef}

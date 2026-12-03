@@ -70,11 +70,13 @@ export function ThreadView({ thread }: ThreadViewProps) {
   const markedReadRef = useRef<string | null>(null);
   // null = not yet loaded; defer iframe rendering until setting is known
   const [blockImages, setBlockImages] = useState<boolean | null>(null);
+  const [smartReplies, setSmartReplies] = useState(false);
   const [allowlistedSenders, setAllowlistedSenders] = useState<Set<string>>(new Set());
 
   // Preload settings eagerly on mount (parallel with message loading)
   useEffect(() => {
     getSetting("block_remote_images").then((val) => setBlockImages(val !== "false"));
+    getSetting("ai_smart_replies_enabled").then((val) => setSmartReplies(val === "true"));
   }, []);
 
   // Load messages
@@ -444,7 +446,7 @@ export function ThreadView({ thread }: ThreadViewProps) {
           </ErrorBoundary>
 
           {/* Smart Reply Suggestions */}
-          {activeAccountId && messages.length > 0 && (
+          {smartReplies && activeAccountId && messages.length > 0 && (
             <SmartReplySuggestions
               threadId={thread.id}
               accountId={activeAccountId}
