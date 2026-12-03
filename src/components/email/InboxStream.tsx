@@ -3,6 +3,7 @@ import { CheckCheck, Flag, Newspaper, Tag, Users, type LucideIcon } from "lucide
 import { ThreadCard } from "./ThreadCard";
 import { IconButton } from "../ui/IconButton";
 import type { Thread } from "@/stores/threadStore";
+import type { ThreadPreviews } from "@/services/attachments/previews";
 import {
   buildStream,
   bundleSenders,
@@ -30,6 +31,7 @@ interface InboxStreamProps {
   onThreadContextMenu: (e: React.MouseEvent, threadId: string) => void;
   followUpThreadIds: Set<string>;
   accountEmails?: Map<string, string>;
+  attachmentPreviews?: Map<string, ThreadPreviews>;
 }
 
 export function InboxStream({
@@ -41,6 +43,7 @@ export function InboxStream({
   onThreadContextMenu,
   followUpThreadIds,
   accountEmails,
+  attachmentPreviews,
 }: InboxStreamProps) {
   const sections = useMemo(
     () => buildStream(threads, categoryMap ? (id) => categoryMap.get(id) : null),
@@ -70,6 +73,7 @@ export function InboxStream({
         onContextMenu={onThreadContextMenu}
         hasFollowUp={followUpThreadIds.has(thread.id)}
         accountLabel={accountEmails?.get(thread.accountId)}
+        previews={thread.hasAttachments ? attachmentPreviews?.get(thread.id) : undefined}
       />
     </div>
   );

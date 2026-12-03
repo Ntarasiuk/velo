@@ -1,6 +1,8 @@
 import { useAvatar } from "@/hooks/useAvatar";
 import { memo, useMemo, useState } from "react";
 import { ThreadQuickActions } from "./ThreadQuickActions";
+import { AttachmentStrip } from "./AttachmentStrip";
+import type { ThreadPreviews } from "@/services/attachments/previews";
 import { useDraggable } from "@dnd-kit/core";
 import type { Thread } from "@/stores/threadStore";
 import { useThreadStore } from "@/stores/threadStore";
@@ -27,9 +29,11 @@ interface ThreadCardProps {
   hasFollowUp?: boolean;
   /** Receiving account, shown in the all-accounts view. */
   accountLabel?: string;
+  /** Attachment previews shown under the row. */
+  previews?: ThreadPreviews;
 }
 
-export const ThreadCard = memo(function ThreadCard({ thread, isSelected, onClick, onContextMenu, category, showCategoryBadge, hasFollowUp, accountLabel }: ThreadCardProps) {
+export const ThreadCard = memo(function ThreadCard({ thread, isSelected, onClick, onContextMenu, category, showCategoryBadge, hasFollowUp, accountLabel, previews }: ThreadCardProps) {
   const isMultiSelected = useThreadStore((s) => s.selectedThreadIds.has(thread.id));
   const hasMultiSelect = useThreadStore((s) => s.selectedThreadIds.size > 0);
   const toggleThreadSelection = useThreadStore((s) => s.toggleThreadSelection);
@@ -198,6 +202,11 @@ export const ThreadCard = memo(function ThreadCard({ thread, isSelected, onClick
           </span>
         </div>
       </div>
+      {previews && emailDensity !== "compact" && (
+        <span className="block pl-11 @2xl:pl-[16.75rem]">
+          <AttachmentStrip previews={previews} />
+        </span>
+      )}
     </button>
     {actionsShown && !hasMultiSelect && !isDragging && <ThreadQuickActions thread={thread} selected={isSelected} />}
     </div>

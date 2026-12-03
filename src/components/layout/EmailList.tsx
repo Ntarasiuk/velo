@@ -3,6 +3,7 @@ import { CSSTransition } from "react-transition-group";
 import { ThreadCard } from "../email/ThreadCard";
 import { GroupedThreadList } from "../email/GroupedThreadList";
 import { InboxStream } from "../email/InboxStream";
+import { getAttachmentPreviews, type ThreadPreviews } from "@/services/attachments/previews";
 import { CategoryTabs } from "../email/CategoryTabs";
 import { SearchBar } from "../search/SearchBar";
 import { EmailListSkeleton } from "../ui/Skeleton";
@@ -116,6 +117,7 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
   const [categoryMap, setCategoryMap] = useState<Map<string, string>>(() => new Map());
   const [categoryUnreadCounts, setCategoryUnreadCounts] = useState<Map<string, number>>(() => new Map());
   const [followUpThreadIds, setFollowUpThreadIds] = useState<Set<string>>(() => new Set());
+  const [attachmentPreviews, setAttachmentPreviews] = useState<Map<string, ThreadPreviews>>(() => new Map());
   const [bundleRules, setBundleRules] = useState<DbBundleRule[]>([]);
   const [heldThreadIds, setHeldThreadIds] = useState<Set<string>>(() => new Set());
   const [expandedBundles, setExpandedBundles] = useState<Set<string>>(() => new Set());
@@ -457,6 +459,14 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
           setCategoryUnreadCounts(new Map());
         }
 
+        // Attachment previews, only for threads that have attachments
+        const withAttachments = useThreadStore.getState().threads.filter((t) => t.hasAttachments).map((t) => t.id);
+        promises.push(
+          getAttachmentPreviews(withAttachments).then((result) => {
+            if (!cancelled) setAttachmentPreviews(result);
+          }).catch(() => {}),
+        );
+
         // Follow-up indicators
         if (threadIds.length > 0) {
           promises.push(
@@ -728,6 +738,7 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
               onThreadContextMenu={handleThreadContextMenu}
               followUpThreadIds={followUpThreadIds}
               accountEmails={isUnified ? accountEmails : undefined}
+              attachmentPreviews={attachmentPreviews}
             />
             {loadingMore && (
               <div className="px-4 py-3 text-center text-xs text-text-tertiary">
