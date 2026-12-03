@@ -51,6 +51,8 @@ export async function executeUnsubscribe(
   fromName: string | null,
   listUnsubscribe: string,
   listUnsubscribePost: string | null,
+  /** False for unattended runs: never opens a browser tab, reports the sender as not done instead. */
+  allowBrowser = true,
 ): Promise<{ method: string; success: boolean }> {
   const parsed = parseUnsubscribeHeaders(listUnsubscribe, listUnsubscribePost);
 
@@ -102,7 +104,7 @@ export async function executeUnsubscribe(
   }
 
   // Method 3: open in browser
-  if (!success && parsed.httpUrl) {
+  if (!success && parsed.httpUrl && allowBrowser) {
     try {
       await openUrl(parsed.httpUrl);
       method = "browser";

@@ -153,6 +153,55 @@ export async function actOnSender(
   return { done: jobs.length - failed, failed, localOnlyAccounts };
 }
 
+export interface SenderUnsubscribe {
+  account: string;
+  /** http_post and mailto are done; needs_browser means only a web page can do it; none means no unsubscribe header. */
+  method: "http_post" | "mailto" | "needs_browser" | "none";
+  success: boolean;
+}
+
+/**
+ * Unsubscribe from a sender in every account that has mail from them, using
+ * the newest message that carries a List-Unsubscribe header. Never opens a browser.
+ */
+export async function unsubscribeSender(email: string): Promise<SenderUnsubscribe[]> {
+  const db = await getDb();
+  const rows = await db.select<
+    { account_id: string; thread_id: string; from_name: string | null; list_unsubscribe: string; list_unsubscribe_post: string | null }[]
+  >(
+    `SELECT m.account_id, m.thread_id, m.from_name, m.list_unsubscribe, m.list_unsubscribe_post
+     FROM messages m
+     WHERE LOWER(m.from_address) = LOWER($1) AND m.list_unsubscribe IS NOT NULL AND m.list_unsubscribe != ''
+       AND m.date = (SELECT MAX(m2.date) FROM messages m2
+                     WHERE m2.account_id = m.account_id AND LOWER(m2.from_address) = LOWER($1)
+                       AND m2.list_unsubscribe IS NOT NULL AND m2.list_unsubscribe != '')
+     GROUP BY m.account_id`,
+    [email],
+  );
+  const accounts = new Map((await getAllAccounts()).map((a) => [a.id, a.email]));
+  if (rows.length === 0) return [{ account: "all", method: "none", success: false }];
+
+  const { executeUnsubscribe } = await import("./unsubscribe/unsubscribeManager");
+  const out: SenderUnsubscribe[] = [];
+  for (const r of rows) {
+    const result = await executeUnsubscribe(
+      r.account_id,
+      r.thread_id,
+      email,
+      r.from_name,
+      r.list_unsubscribe,
+      r.list_unsubscribe_post,
+      false,
+    );
+    out.push({
+      account: accounts.get(r.account_id) ?? r.account_id,
+      method: result.success ? (result.method as "http_post" | "mailto") : "needs_browser",
+      success: result.success,
+    });
+  }
+  return out;
+}
+
 export function openSenderMail(email: string, name?: string | null): void {
   window.dispatchEvent(new CustomEvent("velo-sender-mail", { detail: { email, name: name ?? null } }));
 }

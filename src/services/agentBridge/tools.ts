@@ -30,7 +30,7 @@ import { useLabelStore } from "@/stores/labelStore";
 import { useSmartFolderStore } from "@/stores/smartFolderStore";
 import { useUIStore } from "@/stores/uiStore";
 import { navigateToLabel } from "@/router/navigate";
-import { actOnSender, getLocalThreadsFromSender } from "../senderMail";
+import { actOnSender, getLocalThreadsFromSender, unsubscribeSender } from "../senderMail";
 
 type Args = Record<string, unknown>;
 type Schema = { type: "object"; properties: Record<string, unknown>; required?: string[] };
@@ -463,6 +463,13 @@ export const TOOLS: AgentTool[] = [
       }
       return actOnSender(email, a.action);
     },
+  },
+  {
+    name: "unsubscribe_sender",
+    description:
+      "Unsubscribe from a sender in every account that has their mail, using the List-Unsubscribe header of their newest message. Uses one-click HTTP or an unsubscribe email sent from the user's address; never opens a browser. Per account it returns the method: http_post or mailto (done), needs_browser (only a web page can do it), none (no unsubscribe header).",
+    inputSchema: { type: "object", properties: { email: str("Sender address") }, required: ["email"] },
+    run: async (a) => unsubscribeSender(need(a, "email")),
   },
   {
     name: "act_on_threads",
