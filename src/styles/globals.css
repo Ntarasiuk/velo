@@ -667,3 +667,28 @@ body {
     display: none;
   }
 }
+
+/*
+ * Popups and dialogs open in the top layer, over busy content. The app's
+ * translucent surface lets the text behind show through there, so they get
+ * an opaque one. Unlayered on purpose: it has to beat the utility classes.
+ */
+:root { --color-bg-popup: #fafaf9; }
+.dark { --color-bg-popup: #131c31; }
+
+:is(
+  [data-slot="dialog-content"],
+  [data-slot="alert-dialog-content"],
+  [data-slot="drawer-content"],
+  [data-slot="menu-content"],
+  [data-slot="select-content"],
+  [data-slot="combobox-content"],
+  [data-slot="autocomplete-content"],
+  [data-slot="popover-content"],
+  [data-slot="hover-card-content"],
+  [data-slot="date-picker-content"],
+  [data-slot="trigger-menu-content"],
+  [data-slot="toast"]
+) {
+  background-color: var(--color-bg-popup);
+}
