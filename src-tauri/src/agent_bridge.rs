@@ -17,7 +17,7 @@ use tokio::sync::oneshot;
 
 const PORTS: [u16; 5] = [17310, 17311, 17312, 17313, 17314];
 const MAX_BODY: usize = 1024 * 1024;
-const COMMAND_TIMEOUT: Duration = Duration::from_secs(120);
+const COMMAND_TIMEOUT: Duration = Duration::from_secs(900);
 
 #[derive(Default)]
 pub struct Pending(Mutex<HashMap<u64, oneshot::Sender<Value>>>);
