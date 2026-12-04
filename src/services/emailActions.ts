@@ -599,6 +599,7 @@ export async function executeBulkGmailAction(
     : work;
 
   const failed: string[] = [];
+  const settled = new Set<string>();
   try {
     const children = MERGE_FOLLOWS.has(template.type) ? await mergedChildrenOf(accountId, ids) : new Map<string, string[]>();
     const units: BulkUnit[] = ids.map((id) => ({ threadId: id, members: [id, ...(children.get(id) ?? [])] }));
@@ -641,12 +642,13 @@ export async function executeBulkGmailAction(
         await queue(members.filter((id) => outcomes.get(id) === "retry"));
         failed.push(...parents.filter((id) => outcomes.get(id) === "failed"));
       }
+      for (const id of parents) settled.add(id);
       done += parents.length;
       onProgress?.(done, ids.length);
     }
   } catch (err) {
+    // Threads not reached yet fail; groups already sent keep their outcome.
     console.error(`Bulk ${template.type} failed:`, err);
-    const settled = new Set(failed);
     failed.push(...ids.filter((id) => !settled.has(id)));
   }
 
