@@ -3,6 +3,7 @@ import { getMergedChildIds } from "./db/threadExtras";
 import { useThreadStore } from "@/stores/threadStore";
 import { batch } from "@/stores/createStore";
 import {
+  applyThreadChange,
   isThreadListed,
   runThreadChange,
   threadKey,
@@ -15,6 +16,14 @@ import { enqueuePendingOperation } from "@/services/db/pendingOperations";
 import { classifyError } from "@/utils/networkErrors";
 import { getDb } from "@/services/db/connection";
 import { navigateToThread, getSelectedThreadId } from "@/router/navigate";
+import { getMessageIdsForThreads } from "@/services/db/messages";
+import { getGmailClient } from "@/services/gmail/tokenManager";
+import {
+  groupForBatchModify,
+  modifyGroupOnServer,
+  type BulkUnit,
+  type LabelChange,
+} from "@/services/gmail/bulkModify";
 
 // ---------------------------------------------------------------------------
 // Action types
@@ -227,6 +236,84 @@ async function applyLocalDbUpdate(
   }
 }
 
+/** The same local DB changes as applyLocalDbUpdate, for many threads at once. */
+async function applyLocalDbUpdateMany(
+  accountId: string,
+  action: EmailAction,
+  threadIds: string[],
+): Promise<void> {
+  const db = await getDb();
+  for (let i = 0; i < threadIds.length; i += 400) {
+    const chunk = threadIds.slice(i, i + 400);
+    const inList = chunk.map((_, idx) => `$${idx + 2}`).join(", ");
+    const params = [accountId, ...chunk];
+    const n = chunk.length + 2;
+    const setFlag = (column: "is_read" | "is_starred", on: boolean) =>
+      db.execute(`UPDATE threads SET ${column} = ${on ? 1 : 0} WHERE account_id = $1 AND id IN (${inList})`, params);
+    const removeLabel = (labelId: string) =>
+      db.execute(
+        `DELETE FROM thread_labels WHERE account_id = $1 AND thread_id IN (${inList}) AND label_id = $${n}`,
+        [...params, labelId],
+      );
+    const addLabel = (labelId: string) =>
+      db.execute(
+        `INSERT OR IGNORE INTO thread_labels (account_id, thread_id, label_id)
+         SELECT account_id, id, $${n} FROM threads WHERE account_id = $1 AND id IN (${inList})`,
+        [...params, labelId],
+      );
+    switch (action.type) {
+      case "markRead":
+        await setFlag("is_read", action.read);
+        break;
+      case "star":
+        await setFlag("is_starred", action.starred);
+        await (action.starred ? addLabel("STARRED") : removeLabel("STARRED"));
+        break;
+      case "archive":
+        await removeLabel("INBOX");
+        break;
+      case "trash":
+        await removeLabel("INBOX");
+        await addLabel("TRASH");
+        break;
+      case "spam":
+        await removeLabel(action.isSpam ? "INBOX" : "SPAM");
+        await addLabel(action.isSpam ? "SPAM" : "INBOX");
+        break;
+      case "addLabel":
+        await addLabel(action.labelId);
+        break;
+      case "removeLabel":
+        await removeLabel(action.labelId);
+        break;
+      default:
+        for (const id of chunk) await applyLocalDbUpdate(accountId, { ...action, threadId: id } as EmailAction);
+    }
+  }
+}
+
+/** The Gmail label change an action makes (as GmailApiProvider does it), or null when it is not one. */
+export function labelChangeOf(action: EmailAction): LabelChange | null {
+  switch (action.type) {
+    case "archive":
+      return { add: [], remove: ["INBOX"] };
+    case "trash":
+      return { add: ["TRASH"], remove: ["INBOX"] };
+    case "markRead":
+      return action.read ? { add: [], remove: ["UNREAD"] } : { add: ["UNREAD"], remove: [] };
+    case "star":
+      return action.starred ? { add: ["STARRED"], remove: [] } : { add: [], remove: ["STARRED"] };
+    case "spam":
+      return action.isSpam ? { add: ["SPAM"], remove: ["INBOX"] } : { add: ["INBOX"], remove: ["SPAM"] };
+    case "addLabel":
+      return { add: [action.labelId], remove: [] };
+    case "removeLabel":
+      return { add: [], remove: [action.labelId] };
+    default:
+      return null;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Core execution
 // ---------------------------------------------------------------------------
@@ -393,6 +480,165 @@ async function persistEmailAction(accountId: string, action: EmailAction): Promi
     console.error(`Email action ${action.type} failed permanently:`, err);
     return { success: false, error: classified.message };
   }
+}
+
+// ---------------------------------------------------------------------------
+// Bulk label changes (Gmail API accounts)
+// ---------------------------------------------------------------------------
+
+/** A label-changing action without its thread: the same change for every thread. */
+export type BulkEmailAction =
+  | { type: "archive" }
+  | { type: "trash" }
+  | { type: "markRead"; read: boolean }
+  | { type: "star"; starred: boolean }
+  | { type: "spam"; isSpam: boolean }
+  | { type: "addLabel"; labelId: string }
+  | { type: "removeLabel"; labelId: string };
+
+const withThread = (action: BulkEmailAction, threadId: string): EmailAction =>
+  ({ ...action, threadId, ...("labelId" in action ? {} : { messageIds: [] }) }) as EmailAction;
+
+/** Threads merged into each parent, for actions that merged threads follow. */
+async function mergedChildrenOf(accountId: string, parentIds: string[]): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  const db = await getDb();
+  for (let i = 0; i < parentIds.length; i += 400) {
+    const chunk = parentIds.slice(i, i + 400);
+    const rows = await db.select<{ thread_id: string; merged_into: string }[]>(
+      `SELECT thread_id, merged_into FROM thread_extras
+       WHERE account_id = $1 AND merged_into IN (${chunk.map((_, idx) => `$${idx + 2}`).join(", ")})`,
+      [accountId, ...chunk],
+    );
+    for (const r of rows) {
+      if (r.thread_id === r.merged_into) continue;
+      const list = out.get(r.merged_into);
+      if (list) list.push(r.thread_id);
+      else out.set(r.merged_into, [r.thread_id]);
+    }
+  }
+  return out;
+}
+
+/**
+ * Apply one label-changing action to many threads of a Gmail API account in a
+ * handful of calls (messages.batchModify, up to 1000 messages each; see
+ * gmail/bulkModify). Behaves like executeEmailAction for each thread: rows
+ * change at once and come back if their thread fails for good, merged
+ * threads follow their parent, the local DB is updated, and offline or
+ * retryable failures go to the offline queue one operation per thread.
+ * `onProgress` reports threads done after each call. Resolves with the ids
+ * of threads that failed.
+ */
+export async function executeBulkGmailAction(
+  accountId: string,
+  threadIds: string[],
+  action: BulkEmailAction,
+  onProgress?: (done: number, total: number) => void,
+): Promise<string[]> {
+  const ids = [...new Set(threadIds)];
+  if (ids.length === 0) return [];
+  const template = withThread(action, ids[0]!);
+  const change = labelChangeOf(template)!;
+  const keyOf = (id: string) => threadKey(accountId, id);
+
+  // Rows change at once (before anything is awaited), as executeEmailAction changes one.
+  if (REMOVES.has(template.type)) {
+    const removing = new Set(ids);
+    batch(() => {
+      const store = useThreadStore.getState();
+      const selected = getSelectedThreadId();
+      let nextId: string | null = null;
+      if (selected && removing.has(selected)) {
+        const at = store.threads.findIndex((t) => t.id === selected);
+        if (at !== -1) {
+          const after = store.threads.slice(at + 1).find((t) => !removing.has(t.id));
+          const before = store.threads.slice(0, at).reverse().find((t) => !removing.has(t.id));
+          nextId = (after ?? before)?.id ?? null;
+        }
+      }
+      const listed = ids.filter((id) => isThreadListed(keyOf(id)));
+      const unlisted = ids.filter((id) => !isThreadListed(keyOf(id)));
+      if (listed.length > 0) store.deselectThreads(listed);
+      if (unlisted.length > 0) store.removeThreads(unlisted);
+      if (nextId) navigateToThread(nextId);
+    });
+  }
+
+  let finish!: (failed: string[]) => void;
+  const work = new Promise<string[]>((resolve) => (finish = resolve));
+  const failedKeys: string[] = [];
+  const rowChange = listChange(accountId, template);
+  const rows = rowChange
+    ? (() => {
+        const inverse = inverseChange(rowChange, template);
+        return runThreadChange({ ...rowChange, keys: ids.map(keyOf) }, () => work, {
+          isFailure: (failed) => failed.length > 0,
+          // Rows already showing the new state (set up front by the caller) go back only where their thread failed.
+          revert: inverse ? { ...inverse, keys: failedKeys } : undefined,
+        });
+      })()
+    : work;
+
+  const failed: string[] = [];
+  try {
+    const children = MERGE_FOLLOWS.has(template.type) ? await mergedChildrenOf(accountId, ids) : new Map<string, string[]>();
+    const units: BulkUnit[] = ids.map((id) => ({ threadId: id, members: [id, ...(children.get(id) ?? [])] }));
+    const messageIds = await getMessageIdsForThreads(accountId, units.flatMap((u) => u.members));
+    const groups = groupForBatchModify(units, messageIds);
+
+    const queue = async (threads: string[]) => {
+      for (const id of threads) {
+        const one = withThread(action, id);
+        await enqueuePendingOperation(accountId, one.type, getResourceId(one), actionToParams(one));
+      }
+    };
+
+    let done = 0;
+    for (const group of groups) {
+      const parents = group.units.map((u) => u.threadId);
+      const members = group.units.flatMap((u) => u.members);
+      try {
+        await applyLocalDbUpdateMany(accountId, template, members);
+      } catch (err) {
+        console.warn("Local DB update failed:", err);
+      }
+
+      if (!useUIStore.getState().isOnline) {
+        await queue(members);
+      } else {
+        let outcomes: Map<string, "ok" | "retry" | "failed">;
+        try {
+          outcomes = await modifyGroupOnServer(await getGmailClient(accountId), group, change);
+        } catch (err) {
+          // No client (e.g. tokens missing): nothing reached the server.
+          console.error(`Bulk ${template.type} failed:`, err);
+          const retry = classifyError(err).isRetryable ? "retry" : "failed";
+          outcomes = new Map(members.map((id) => [id, retry]));
+        }
+        await queue(members.filter((id) => outcomes.get(id) === "retry"));
+        failed.push(...parents.filter((id) => outcomes.get(id) === "failed"));
+      }
+      done += parents.length;
+      onProgress?.(done, ids.length);
+    }
+  } catch (err) {
+    console.error(`Bulk ${template.type} failed:`, err);
+    const settled = new Set(failed);
+    failed.push(...ids.filter((id) => !settled.has(id)));
+  }
+
+  failedKeys.push(...failed.map(keyOf));
+  finish(failed);
+  await rows.catch((err: unknown) => console.error(`Bulk ${template.type} failed:`, err));
+
+  // A partly failed change rolled back as a whole: re-apply it to the threads that went through.
+  if (rowChange && failed.length > 0 && failed.length < ids.length) {
+    const failedSet = new Set(failed);
+    applyThreadChange({ ...rowChange, keys: ids.filter((id) => !failedSet.has(id)).map(keyOf) });
+  }
+  if (failed.length < ids.length) invalidateCountsSoon(queryClient);
+  return failed;
 }
 
 // ---------------------------------------------------------------------------

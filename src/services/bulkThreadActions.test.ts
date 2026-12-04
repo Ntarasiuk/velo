@@ -8,12 +8,28 @@ const trashThread = vi.fn(async () => ok);
 const markThreadRead = vi.fn(async () => ok);
 const spamThread = vi.fn(async () => ok);
 const permanentDeleteThread = vi.fn(async () => ok);
+const starThread = vi.fn(async () => ok);
+const addThreadLabel = vi.fn(async () => ok);
+const executeBulkGmailAction = vi.fn(
+  async (_accountId: string, _ids: string[], _action: unknown, onProgress?: (d: number, t: number) => void): Promise<string[]> => {
+    onProgress?.(_ids.length, _ids.length);
+    return [];
+  },
+);
 vi.mock("./emailActions", () => ({
   archiveThread: (...a: unknown[]) => archiveThread(...(a as [])),
   trashThread: (...a: unknown[]) => trashThread(...(a as [])),
   markThreadRead: (...a: unknown[]) => markThreadRead(...(a as [])),
   spamThread: (...a: unknown[]) => spamThread(...(a as [])),
   permanentDeleteThread: (...a: unknown[]) => permanentDeleteThread(...(a as [])),
+  starThread: (...a: unknown[]) => starThread(...(a as [])),
+  addThreadLabel: (...a: unknown[]) => addThreadLabel(...(a as [])),
+  removeThreadLabel: vi.fn(async () => ok),
+  executeBulkGmailAction: (...a: Parameters<typeof executeBulkGmailAction>) => executeBulkGmailAction(...a),
+}));
+// Accounts "a" and "b" are IMAP (thread by thread); "g" and "h" use the Gmail API (batched).
+vi.mock("./db/accounts", () => ({
+  getAccount: async (id: string) => ({ id, provider: id === "g" || id === "h" ? "gmail_api" : "imap" }),
 }));
 const deleteThread = vi.fn(async () => {});
 vi.mock("./db/threads", () => ({ deleteThread: (...a: unknown[]) => deleteThread(...(a as [])) }));
@@ -86,5 +102,37 @@ describe("runBulkThreadAction", () => {
     expect(archiveThread).toHaveBeenCalledTimes(12);
     expect(progress).toHaveBeenCalledTimes(12);
     expect(progress).toHaveBeenLastCalledWith(12, 12);
+  });
+
+  it("sends Gmail API accounts through batched label changes, one call set per account", async () => {
+    const threads = [thread("g1", "g"), thread("g2", "g"), thread("h1", "h"), thread("i1", "a")];
+    const progress = vi.fn();
+    const failed = await runBulkThreadAction(threads, "markRead", false, progress);
+    expect(failed).toBe(0);
+    expect(executeBulkGmailAction.mock.calls.map((c) => [c[0], c[1], c[2]])).toEqual([
+      ["g", ["g1", "g2"], { type: "markRead", read: true }],
+      ["h", ["h1"], { type: "markRead", read: true }],
+    ]);
+    expect(markThreadRead).toHaveBeenCalledTimes(1);
+    expect(markThreadRead).toHaveBeenCalledWith("a", "i1", [], true);
+    expect(progress).toHaveBeenLastCalledWith(4, 4);
+  });
+
+  it("maps every label action and counts Gmail failures", async () => {
+    executeBulkGmailAction.mockResolvedValueOnce(["g1"]);
+    expect(await runBulkThreadAction([thread("g1", "g")], "addLabel", false, undefined, { labelId: "Label_1" })).toBe(1);
+    await runBulkThreadAction([thread("g1", "g")], "notSpam", false);
+    await runBulkThreadAction([thread("g1", "g")], "unstar", false);
+    expect(executeBulkGmailAction.mock.calls.map((c) => c[2])).toEqual([
+      { type: "addLabel", labelId: "Label_1" },
+      { type: "spam", isSpam: false },
+      { type: "star", starred: false },
+    ]);
+  });
+
+  it("keeps permanent delete thread by thread on Gmail too", async () => {
+    await runBulkThreadAction([thread("g1", "g")], "deleteForever", true);
+    expect(executeBulkGmailAction).not.toHaveBeenCalled();
+    expect(permanentDeleteThread).toHaveBeenCalledWith("g", "g1", []);
   });
 });
