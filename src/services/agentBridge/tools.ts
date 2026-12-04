@@ -378,6 +378,7 @@ export const TOOLS: AgentTool[] = [
         pushNotified: Object.fromEntries(
           (await import("@/services/gmail/pushService")).getLastNotified(),
         ),
+        pushStats: (await import("@/services/gmail/pushService")).pushStats,
       };
     },
   },

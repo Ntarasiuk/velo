@@ -49,6 +49,9 @@ export function getLastNotified(): ReadonlyMap<string, number> {
   return lastNotified;
 }
 
+/** Pub/Sub requests made since start, to keep an eye on billable volume. */
+export const pushStats = { pulls: 0, acks: 0, since: Date.now() };
+
 export async function getPushConfig(): Promise<PushConfig | null> {
   const raw = await getSetting(CONFIG_SETTING);
   if (!raw) return null;
@@ -153,6 +156,7 @@ async function pullLoop(config: PushConfig, key: ServiceAccountKey, abort: Abort
   while (running && !abort.signal.aborted) {
     try {
       const auth = { Authorization: `Bearer ${await accessToken(key)}`, "Content-Type": "application/json" };
+      pushStats.pulls++;
       const res = await fetch(`${PUBSUB}/${config.subscription}:pull`, {
         method: "POST",
         headers: auth,
@@ -169,6 +173,7 @@ async function pullLoop(config: PushConfig, key: ServiceAccountKey, abort: Abort
           const accountId = email ? accountsByEmail.get(email) : undefined;
           if (accountId) changed.add(accountId);
         }
+        pushStats.acks++;
         await fetch(`${PUBSUB}/${config.subscription}:acknowledge`, {
           method: "POST",
           headers: auth,
