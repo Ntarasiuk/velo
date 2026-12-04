@@ -1,4 +1,4 @@
-import { groupThreads, normalizeSubject, timeBucket } from "./threadGrouping";
+import { groupRows, groupThreads, normalizeSubject, timeBucket, type GroupRow } from "./threadGrouping";
 import type { Thread } from "@/stores/threadStore";
 
 function thread(over: Partial<Thread>): Thread {
@@ -74,5 +74,44 @@ describe("groupThreads", () => {
 
   it("returns nothing when grouping is off", () => {
     expect(groupThreads([thread({})], "none")).toEqual([]);
+  });
+});
+
+describe("groupRows", () => {
+  const label = (r: GroupRow) =>
+    r.kind === "thread" ? r.thread.id : r.kind === "more" ? `more:${r.next}` : r.kind === "group" ? `${r.key}${r.expanded ? "+" : ""}` : r.key;
+  const groups = () =>
+    groupThreads(
+      [
+        ...Array.from({ length: 5 }, (_, i) => thread({ id: `a${i}`, fromAddress: "a@x.com" })),
+        thread({ id: "b0", fromAddress: "b@x.com" }),
+      ],
+      "sender",
+    );
+
+  it("starts with the summary and lists collapsed groups as headers", () => {
+    expect(groupRows(groups(), new Set(), () => 2, 2).map(label)).toEqual(["summary", "group:a@x.com", "group:b@x.com"]);
+  });
+
+  it("shows an open group's threads up to its limit, then a Show more row", () => {
+    expect(groupRows(groups(), new Set(["a@x.com", "b@x.com"]), () => 2, 2).map(label)).toEqual([
+      "summary",
+      "group:a@x.com+",
+      "a0",
+      "a1",
+      "more:2",
+      "group:b@x.com+",
+      "b0",
+    ]);
+  });
+
+  it("offers only the threads that are left", () => {
+    const rows = groupRows(groups(), new Set(["a@x.com"]), () => 4, 2);
+    expect(rows.map(label)).toEqual(["summary", "group:a@x.com+", "a0", "a1", "a2", "a3", "more:1", "group:b@x.com"]);
+  });
+
+  it("drops Show more once every thread is shown", () => {
+    const rows = groupRows(groups(), new Set(["a@x.com"]), () => 50, 50);
+    expect(rows.some((r) => r.kind === "more")).toBe(false);
   });
 });
