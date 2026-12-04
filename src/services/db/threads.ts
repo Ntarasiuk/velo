@@ -337,3 +337,119 @@ export async function getMutedThreadIds(
   );
   return new Set(rows.map((r) => r.id));
 }
+
+/** Which of these thread ids are stored for the account. */
+export async function getExistingThreadIds(accountId: string, threadIds: string[]): Promise<Set<string>> {
+  const db = await getDb();
+  const unique = [...new Set(threadIds)];
+  const out = new Set<string>();
+  for (let i = 0; i < unique.length; i += 400) {
+    const chunk = unique.slice(i, i + 400);
+    const ph = chunk.map((_, idx) => `$${idx + 2}`).join(", ");
+    const rows = await db.select<{ id: string }[]>(
+      `SELECT id FROM threads WHERE account_id = $1 AND id IN (${ph})`,
+      [accountId, ...chunk],
+    );
+    for (const r of rows) out.add(r.id);
+  }
+  return out;
+}
+
+/** What a thread looks like after `recomputeThreadFromMessages`. */
+export interface ThreadAggregate {
+  labelIds: string[];
+  messageCount: number;
+  isRead: boolean;
+  /** Sender and List-Unsubscribe of the newest message, for rule-based categorization. */
+  lastFromAddress: string | null;
+  lastListUnsubscribe: string | null;
+}
+
+/**
+ * Rebuild a thread's row and labels from its stored messages, the way a full
+ * thread fetch would: subject from the first message, snippet and date from
+ * the last, labels the union of every message's labels, read only when every
+ * message is. A thread with no messages left is deleted (returns null).
+ */
+export async function recomputeThreadFromMessages(
+  accountId: string,
+  threadId: string,
+): Promise<ThreadAggregate | null> {
+  const db = await getDb();
+  const rows = await db.select<
+    {
+      id: string;
+      subject: string | null;
+      snippet: string | null;
+      date: number;
+      is_read: number;
+      is_starred: number;
+      label_ids: string | null;
+      from_address: string | null;
+      list_unsubscribe: string | null;
+      has_attachments: number;
+    }[]
+  >(
+    `SELECT m.id, m.subject, m.snippet, m.date, m.is_read, m.is_starred, m.label_ids, m.from_address, m.list_unsubscribe,
+       EXISTS (SELECT 1 FROM attachments a WHERE a.account_id = m.account_id AND a.message_id = m.id) AS has_attachments
+     FROM messages m WHERE m.account_id = $1 AND m.thread_id = $2
+     ORDER BY m.date ASC, m.internal_date ASC`,
+    [accountId, threadId],
+  );
+
+  if (rows.length === 0) {
+    await db.execute("DELETE FROM thread_labels WHERE account_id = $1 AND thread_id = $2", [accountId, threadId]);
+    await deleteThread(accountId, threadId);
+    return null;
+  }
+
+  const labels = new Set<string>();
+  let isRead = true;
+  let isStarred = false;
+  let hasAttachments = false;
+  for (const r of rows) {
+    let ids: string[] | null = null;
+    if (r.label_ids) {
+      try {
+        const parsed: unknown = JSON.parse(r.label_ids);
+        if (Array.isArray(parsed)) ids = parsed.filter((x): x is string => typeof x === "string");
+      } catch {
+        ids = null;
+      }
+    }
+    if (ids) {
+      for (const l of ids) labels.add(l);
+      if (ids.includes("UNREAD")) isRead = false;
+      if (ids.includes("STARRED")) isStarred = true;
+    } else {
+      if (!r.is_read) isRead = false;
+      if (r.is_starred) isStarred = true;
+    }
+    if (r.has_attachments) hasAttachments = true;
+  }
+  const first = rows[0]!;
+  const last = rows[rows.length - 1]!;
+
+  await upsertThread({
+    id: threadId,
+    accountId,
+    subject: first.subject,
+    snippet: last.snippet,
+    lastMessageAt: last.date,
+    messageCount: rows.length,
+    isRead,
+    isStarred,
+    isImportant: labels.has("IMPORTANT"),
+    hasAttachments,
+  });
+  const labelIds = [...labels];
+  await setThreadLabels(accountId, threadId, labelIds);
+
+  return {
+    labelIds,
+    messageCount: rows.length,
+    isRead,
+    lastFromAddress: last.from_address,
+    lastListUnsubscribe: last.list_unsubscribe,
+  };
+}

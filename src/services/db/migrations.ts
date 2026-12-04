@@ -860,6 +860,14 @@ const MIGRATIONS = [
       );
     `,
   },
+  {
+    version: 27,
+    description: "Per-message Gmail labels, so delta sync can apply label changes without refetching",
+    sql: `
+      -- JSON array of Gmail label ids, NULL until the message is next fetched
+      ALTER TABLE messages ADD COLUMN label_ids TEXT;
+    `,
+  },
 ];
 
 /**
