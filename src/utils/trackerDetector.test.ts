@@ -28,6 +28,13 @@ describe("stripTrackers", () => {
     expect(r.trackers).toEqual([]);
   });
 
+  it("leaves static spacer images alone", () => {
+    const html = '<img src="https://cdn.example.com/img/spacer.gif" width="1" height="1">';
+    expect(stripTrackers(html)).toEqual({ html, trackers: [] });
+    // A spacer name with a per-recipient query is still a tracker.
+    expect(stripTrackers('<img src="https://t.example.com/blank.gif?u=42" width="1" height="1">').trackers).toEqual(["t.example.com"]);
+  });
+
   it("reports each tracker once", () => {
     const pixel = '<img src="https://t.yesware.com/t/1" width="1" height="1">';
     expect(stripTrackers(pixel + pixel).trackers).toEqual(["Yesware"]);

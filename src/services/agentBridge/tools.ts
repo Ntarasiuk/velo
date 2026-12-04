@@ -1,4 +1,5 @@
 import { getDb } from "../db/connection";
+import { devUiTool } from "./devUi";
 import { getAllAccounts } from "../db/accounts";
 import { getLabelsForAccount } from "../db/labels";
 import {
@@ -534,4 +535,6 @@ export const TOOLS: AgentTool[] = [
       return { done: ids.length - failed, failed };
     },
   },
+  // Dev builds only: lets a change be checked in the running app.
+  ...(import.meta.env.DEV ? [devUiTool] : []),
 ];

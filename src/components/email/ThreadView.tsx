@@ -24,10 +24,12 @@ import { MessageSkeleton } from "@/components/ui/Skeleton";
 import { RawMessageModal } from "./RawMessageModal";
 import { ThreadNotes } from "@/components/hey/ThreadNotes";
 import { IconButton } from "@/components/ui/IconButton";
-import { PencilLine, NotebookPen, CornerUpLeft, SquareStack, BellPlus } from "lucide-react";
+import { PencilLine, NotebookPen, CornerUpLeft, SquareStack, BellPlus, StickyNote, Split } from "lucide-react";
+import { Select, type SelectOption } from "@/components/ui/Select";
+import { getWorkflows } from "@/services/db/workflows";
 import { promptText } from "@/stores/promptStore";
 import { threadTitle } from "@/utils/threadTitle";
-import { renameThread, setPile, setThreadNotify } from "@/services/threadExtrasActions";
+import { renameThread, setPile, setThreadNotify, setStickyNote, setStage, unmergeThread, EXTRAS_CHANGED } from "@/services/threadExtrasActions";
 import { Tooltip } from "@/components/ui/Tooltip";
 
 interface ThreadViewProps {
@@ -71,6 +73,21 @@ export function ThreadView({ thread }: ThreadViewProps) {
   const taskSidebarVisible = useUIStore((s) => s.taskSidebarVisible);
   const [showTaskExtract, setShowTaskExtract] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
+  const [stageOptions, setStageOptions] = useState<SelectOption<string>[]>([]);
+  useEffect(() => {
+    const load = () =>
+      getWorkflows()
+        .then((flows) =>
+          setStageOptions([
+            { value: "none", label: "No workflow" },
+            ...flows.flatMap((w) => w.stages.map((s) => ({ value: s.id, label: flows.length > 1 ? `${w.name}: ${s.name}` : s.name }))),
+          ]),
+        )
+        .catch(() => {});
+    void load();
+    window.addEventListener(EXTRAS_CHANGED, load);
+    return () => window.removeEventListener(EXTRAS_CHANGED, load);
+  }, []);
   const updateThread = useThreadStore((s) => s.updateThread);
   const [messages, setMessages] = useState<DbMessage[]>([]);
   const [loading, setLoading] = useState(true);
@@ -429,6 +446,19 @@ export function ThreadView({ thread }: ThreadViewProps) {
                 }
               />
               <IconButton
+                label={thread.stickyNote ? "Edit sticky note" : "Add sticky note"}
+                icon={<StickyNote className={`size-4 ${thread.stickyNote ? "text-warning" : ""}`} />}
+                onClick={() =>
+                  promptText({
+                    title: "Sticky note",
+                    label: "Shown on this conversation's row. Leave empty to remove.",
+                    defaultValue: thread.stickyNote ?? "",
+                    allowEmpty: true,
+                    onSubmit: (value) => void setStickyNote(thread, value),
+                  })
+                }
+              />
+              <IconButton
                 label={notesOpen ? "Hide note box" : "Add a note to self"}
                 icon={<NotebookPen className="size-4" />}
                 onClick={() => setNotesOpen((v) => !v)}
@@ -448,6 +478,21 @@ export function ThreadView({ thread }: ThreadViewProps) {
                 icon={<BellPlus className={`size-4 ${thread.notify ? "text-accent" : ""}`} />}
                 onClick={() => void setThreadNotify(thread, !thread.notify)}
               />
+              {!!thread.mergedCount && (
+                <IconButton
+                  label={`Unmerge ${thread.mergedCount} merged conversation${thread.mergedCount === 1 ? "" : "s"}`}
+                  icon={<Split className="size-4 text-accent" />}
+                  onClick={() => void unmergeThread(thread)}
+                />
+              )}
+              {stageOptions.length > 1 && (
+                <Select
+                  aria-label="Workflow stage"
+                  options={stageOptions}
+                  value={thread.stageId ?? "none"}
+                  onValueChange={(value: string) => void setStage(thread, value === "none" ? null : value)}
+                />
+              )}
             </span>
             {thread.isMuted && (
               <Tooltip content="Muted" type="label">

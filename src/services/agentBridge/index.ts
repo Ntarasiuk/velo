@@ -26,9 +26,18 @@ export async function runAgentCommand(tool: string | null, args: Record<string, 
  * Only the main window listens, so a command runs once.
  */
 export async function startAgentBridge(): Promise<UnlistenFn> {
-  return listen<AgentCommand>("agent-command", async (event) => {
-    const { id, tool, args } = event.payload;
-    const result = await runAgentCommand(tool, args);
-    await invoke("agent_bridge_respond", { id, result });
-  });
+  // One listener per window, ever. Dev re-runs startup (StrictMode, hot reload),
+  // and a second listener would run every command twice.
+  const slot = window as unknown as { __veloAgentBridge?: Promise<UnlistenFn> };
+  const previous = slot.__veloAgentBridge;
+  const next = (async () => {
+    if (previous) (await previous.catch(() => null))?.();
+    return listen<AgentCommand>("agent-command", async (event) => {
+      const { id, tool, args } = event.payload;
+      const result = await runAgentCommand(tool, args);
+      await invoke("agent_bridge_respond", { id, result });
+    });
+  })();
+  slot.__veloAgentBridge = next;
+  return next;
 }

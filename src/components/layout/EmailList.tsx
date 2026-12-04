@@ -29,7 +29,8 @@ import { getDb } from "@/services/db/connection";
 import { mapDbThreads } from "@/services/threadMapper";
 import { extrasKey, getPileRefs, type Pile } from "@/services/db/threadExtras";
 import { getBundledSenders } from "@/services/db/senderRules";
-import { EXTRAS_CHANGED } from "@/services/threadExtrasActions";
+import { EXTRAS_CHANGED, mergeThreads } from "@/services/threadExtrasActions";
+import { GitMerge } from "lucide-react";
 import { navigateToLabel as goTo } from "@/router/navigate";
 import { Archive, Trash2, X, Ban, Filter, ChevronRight, Package, FolderSearch, Pencil, Mail, MailOpen } from "lucide-react";
 import { Tooltip } from "../ui/Tooltip";
@@ -679,6 +680,21 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
               icon={<Ban className="size-4" />}
               onClick={() => runBulk(activeLabel === "spam" ? "notSpam" : "spam")}
             />
+            {multiSelectCount > 1 && (
+              <IconButton
+                label="Merge selected into one conversation"
+                icon={<GitMerge className="size-4" />}
+                onClick={async () => {
+                  const { selectedThreadIds: ids, threads: all } = useThreadStore.getState();
+                  // List order: the newest selected conversation becomes the target.
+                  const picked = all.filter((t) => ids.has(t.id));
+                  if (picked.length < 2) return;
+                  const count = await mergeThreads(picked[0]!, picked.slice(1));
+                  clearMultiSelect();
+                  setBulkStatus(count > 0 ? null : "Only conversations in the same account can be merged");
+                }}
+              />
+            )}
             <IconButton label="Clear selection" icon={<X className="size-4" />} onClick={clearMultiSelect} />
           </div>
         </div>
@@ -842,6 +858,10 @@ function EmptyStateForContext({
         if (msg) return <EmptyState illustration={InboxClearIllustration} title={msg.title} subtitle={msg.subtitle} />;
       }
       return <EmptyState illustration={InboxClearIllustration} title="You're all caught up" subtitle="No new conversations" />;
+    case "reply-later":
+      return <EmptyState illustration={InboxClearIllustration} title="Nothing to reply to" subtitle="Put a conversation here with Reply Later, then answer them in one sitting" />;
+    case "set-aside":
+      return <EmptyState illustration={GenericEmptyIllustration} title="Nothing set aside" subtitle="Set a conversation aside to keep it at hand" />;
     case "starred":
       return <EmptyState illustration={GenericEmptyIllustration} title="No starred conversations" subtitle="Star emails to find them here" />;
     case "snoozed":

@@ -41,6 +41,8 @@ const KNOWN_TRACKERS: [RegExp, string][] = [
   [/sendinblue\.com\/.*\/op|sibautomation/i, "Brevo"],
 ];
 
+const SPACER = /\/(spacer|transparent|blank|clear|empty|shim)[\w-]*\.(gif|png)$/i;
+
 const attr = (tag: string, name: string): string | null => {
   const m = tag.match(new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, "i"));
   return m ? (m[1] ?? m[2] ?? m[3] ?? "") : null;
@@ -83,6 +85,8 @@ export function stripTrackers(html: string): TrackerResult {
       found.add(known[1]);
       return "";
     }
+    // Layout spacers are tiny too, but carry no per-recipient address.
+    if (SPACER.test(src)) return tag;
     if (isHiddenPixel(tag)) {
       found.add(hostOf(src) ?? "unknown sender");
       return "";

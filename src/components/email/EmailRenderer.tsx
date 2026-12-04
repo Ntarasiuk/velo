@@ -38,8 +38,7 @@ export function EmailRenderer({
   inlineAttachments,
   threadId,
 }: EmailRendererProps) {
-  const [selection, setSelection] = useState("");
-  const [clipSaved, setClipSaved] = useState(false);
+  const [clipStatus, setClipStatus] = useState<string | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const observerRef = useRef<ResizeObserver | null>(null);
   const rafRef = useRef<number>(0);
@@ -209,15 +208,7 @@ export function EmailRenderer({
     };
     doc.addEventListener("click", handleClick);
 
-    // Track the selection so it can be saved as a clip.
-    const handleSelection = () => {
-      setSelection(doc.getSelection()?.toString().trim() ?? "");
-      setClipSaved(false);
-    };
-    doc.addEventListener("selectionchange", handleSelection);
-
     return () => {
-      doc.removeEventListener("selectionchange", handleSelection);
       doc.removeEventListener("click", handleClick);
       observerRef.current?.disconnect();
       cancelAnimationFrame(rafRef.current);
@@ -235,24 +226,33 @@ export function EmailRenderer({
     setOverrideShow(true);
   }, [accountId, senderAddress]);
 
+  // The message frame is sandboxed without scripts, and WebKit delivers no events
+  // from it, so the selection is read when the button is pressed, not tracked.
   const saveClip = async () => {
-    if (!accountId || !threadId || !selection) return;
-    await addClip(accountId, threadId, messageId ?? null, selection);
-    setClipSaved(true);
-    window.dispatchEvent(new Event(EXTRAS_CHANGED));
+    if (!accountId || !threadId) return;
+    const text = iframeRef.current?.contentDocument?.getSelection()?.toString().trim() ?? "";
+    if (text) {
+      await addClip(accountId, threadId, messageId ?? null, text);
+      window.dispatchEvent(new Event(EXTRAS_CHANGED));
+    }
+    setClipStatus(text ? "Saved to Clips" : "Select text first");
+    setTimeout(() => setClipStatus(null), 2000);
   };
 
   return (
-    <div className="relative">
-      {threadId && accountId && selection && (
-        // Zero-height sticky row: floats over the message without shifting the selected text.
+    <div className="group/renderer relative">
+      {threadId && accountId && (
+        // Zero-height sticky row: floats over the message's top-right corner without taking space.
         <div className="sticky top-2 z-10 flex h-0 justify-end pr-2">
           <UiButton
             onClick={saveClip}
-            className="h-7 gap-1.5 rounded-md border-0 bg-accent px-2.5 text-xs font-medium text-white shadow-md hover:bg-accent-hover"
+            aria-label="Save selected text as a clip"
+            className={`h-7 gap-1.5 rounded-md border-0 bg-accent px-2.5 text-xs font-medium text-white shadow-md hover:bg-accent-hover transition-opacity focus-visible:opacity-100 group-hover/renderer:opacity-100 ${
+              clipStatus ? "opacity-100" : "opacity-0"
+            }`}
           >
             <Scissors size={12} aria-hidden="true" />
-            {clipSaved ? "Saved to Clips" : "Save clip"}
+            {clipStatus ?? "Save clip"}
           </UiButton>
         </div>
       )}

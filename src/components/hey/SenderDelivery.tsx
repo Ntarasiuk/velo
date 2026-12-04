@@ -41,7 +41,8 @@ export function SenderDelivery({ email }: { email: string }) {
           value={destination}
           onValueChange={(value: SenderDestination) => {
             setDestination(value);
-            void setSenderDestination(email, value === "Primary" ? null : value);
+            // "Primary" is stored, not cleared, so mail routed elsewhere before comes back to the inbox.
+            void setSenderDestination(email, value);
           }}
         />
       </div>
