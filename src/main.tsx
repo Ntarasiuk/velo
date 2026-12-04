@@ -1,15 +1,21 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { RouterProvider } from "@tanstack/react-router";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { router } from "./router";
 import ThreadWindow from "./ThreadWindow";
 import ComposerWindow from "./ComposerWindow";
 import { ShortcutsProvider } from "./components/shortcuts/ShortcutsProvider";
+import { queryClient } from "./services/query/queryClient";
+import { installQueryInvalidation } from "./services/query/invalidation";
 import "./styles/globals.css";
 
 const params = new URLSearchParams(window.location.search);
 const isThreadWindow = params.has("thread") && params.has("account");
 const isComposerWindow = params.has("compose");
+
+// Sync and extras events invalidate queries.
+installQueryInvalidation(queryClient);
 
 function Root() {
   if (isThreadWindow) return <ThreadWindow />;
@@ -19,8 +25,10 @@ function Root() {
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <ShortcutsProvider>
-      <Root />
-    </ShortcutsProvider>
+    <QueryClientProvider client={queryClient}>
+      <ShortcutsProvider>
+        <Root />
+      </ShortcutsProvider>
+    </QueryClientProvider>
   </StrictMode>,
 );
