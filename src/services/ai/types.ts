@@ -21,9 +21,9 @@ export interface AiProviderClient {
 }
 
 export const DEFAULT_MODELS: Record<AiProvider, string> = {
-  claude: "claude-haiku-4-5-20251001",
+  claude: "claude-haiku-5-5",
   openai: "gpt-4o-mini",
-  gemini: "gemini-2.5-flash-preview-05-20",
+  gemini: "gemini-2.5-flash",
   ollama: "llama3.2",
   copilot: "openai/gpt-4o-mini",
   claude_code: "haiku",
@@ -36,9 +36,10 @@ export interface ModelOption {
 
 export const PROVIDER_MODELS: Record<KeyedAiProvider, ModelOption[]> = {
   claude: [
-    { id: "claude-haiku-4-5-20251001", label: "Claude Haiku 4.5" },
-    { id: "claude-sonnet-4-20250514", label: "Claude Sonnet 4" },
-    { id: "claude-opus-4-20250514", label: "Claude Opus 4" },
+    { id: "claude-haiku-5-5", label: "Claude Haiku 5.5" },
+    { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5" },
+    { id: "claude-opus-5-5", label: "Claude Opus 5.5" },
+    { id: "claude-fable-5-2", label: "Claude Fable 5.2" },
   ],
   openai: [
     { id: "gpt-4o-mini", label: "GPT-4o Mini" },
@@ -48,8 +49,8 @@ export const PROVIDER_MODELS: Record<KeyedAiProvider, ModelOption[]> = {
     { id: "gpt-4.1", label: "GPT-4.1" },
   ],
   gemini: [
-    { id: "gemini-2.5-flash-preview-05-20", label: "Gemini 2.5 Flash" },
-    { id: "gemini-2.5-pro-preview-05-06", label: "Gemini 2.5 Pro" },
+    { id: "gemini-2.5-flash", label: "Gemini 2.5 Flash" },
+    { id: "gemini-2.5-pro", label: "Gemini 2.5 Pro" },
   ],
   copilot: [
     { id: "openai/gpt-4o-mini", label: "GPT-4o Mini (Low)" },
@@ -66,3 +67,20 @@ export const MODEL_SETTINGS: Record<KeyedAiProvider, string> = {
   gemini: "gemini_model",
   copilot: "copilot_model",
 };
+
+/**
+ * The stored model for a keyed provider, mapped onto the current list. Older
+ * builds saved dated Claude ids and Gemini preview ids that the APIs no longer
+ * serve, so a stale id moves to the current model of the same family.
+ */
+export function resolveModel(provider: KeyedAiProvider, stored: string | null | undefined): string {
+  if (!stored) return DEFAULT_MODELS[provider];
+  const options = PROVIDER_MODELS[provider];
+  if (options.some((m) => m.id === stored)) return stored;
+  if (provider === "claude" || provider === "gemini") {
+    const family = ["haiku", "sonnet", "opus", "fable", "flash", "pro"].find((f) => stored.includes(f));
+    const match = family && options.find((m) => m.id.includes(family));
+    return match ? match.id : DEFAULT_MODELS[provider];
+  }
+  return stored;
+}

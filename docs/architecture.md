@@ -31,7 +31,7 @@ Velo follows a **three-layer architecture** with clear separation of concerns.
 | **Backend** | Rust |
 | **Database** | SQLite (via tauri-plugin-sql) |
 | **Search** | FTS5 with trigram tokenizer |
-| **AI** | Anthropic Claude, OpenAI GPT, Google Gemini (user-selectable models per provider) |
+| **AI** | TanStack AI over Claude Code CLI (subscription), Anthropic Claude, OpenAI GPT, Google Gemini, GitHub Models, Ollama (user-selectable models per provider) |
 | **Icons** | Lucide React |
 | **Drag & Drop** | @dnd-kit |
 | **Testing** | Vitest + Testing Library |

@@ -10,37 +10,17 @@ vi.mock("@/services/db/settings", () => {
 
 import { createMockAiProvider } from "@/test/mocks";
 
-vi.mock("./providers/claudeProvider", () => ({
-  createClaudeProvider: vi.fn(() => createMockAiProvider("claude response")),
-  clearClaudeProvider: vi.fn(),
+vi.mock("./adapters", () => ({
+  createTextBackend: vi.fn((config: { provider: string }) => ({ provider: config.provider })),
 }));
 
-vi.mock("./providers/openaiProvider", () => ({
-  createOpenAIProvider: vi.fn(() => createMockAiProvider("openai response")),
-  clearOpenAIProvider: vi.fn(),
-}));
-
-vi.mock("./providers/geminiProvider", () => ({
-  createGeminiProvider: vi.fn(() => createMockAiProvider("gemini response")),
-  clearGeminiProvider: vi.fn(),
-}));
-
-vi.mock("./providers/ollamaProvider", () => ({
-  createOllamaProvider: vi.fn(() => createMockAiProvider("ollama response")),
-  clearOllamaProvider: vi.fn(),
-}));
-
-vi.mock("./providers/copilotProvider", () => ({
-  createCopilotProvider: vi.fn(() => createMockAiProvider("copilot response")),
-  clearCopilotProvider: vi.fn(),
+vi.mock("./chatClient", () => ({
+  createChatClient: vi.fn(() => createMockAiProvider()),
 }));
 
 import { getSetting } from "@/services/db/settings";
-import { createClaudeProvider, clearClaudeProvider } from "./providers/claudeProvider";
-import { createOpenAIProvider } from "./providers/openaiProvider";
-import { createGeminiProvider } from "./providers/geminiProvider";
-import { createOllamaProvider } from "./providers/ollamaProvider";
-import { createCopilotProvider } from "./providers/copilotProvider";
+import { createTextBackend } from "./adapters";
+import { createChatClient } from "./chatClient";
 import {
   getActiveProvider,
   getActiveProviderName,
@@ -97,7 +77,7 @@ describe("providerManager", () => {
       });
 
       await getActiveProvider();
-      expect(createClaudeProvider).toHaveBeenCalledWith("sk-ant-test", "claude-haiku-4-5-20251001");
+      expect(createTextBackend).toHaveBeenCalledWith({ provider: "claude", apiKey: "sk-ant-test", model: "claude-haiku-5-5" });
     });
 
     it("creates openai provider with default model", async () => {
@@ -108,7 +88,7 @@ describe("providerManager", () => {
       });
 
       await getActiveProvider();
-      expect(createOpenAIProvider).toHaveBeenCalledWith("sk-test", "gpt-4o-mini");
+      expect(createTextBackend).toHaveBeenCalledWith({ provider: "openai", apiKey: "sk-test", model: "gpt-4o-mini" });
     });
 
     it("creates gemini provider with default model", async () => {
@@ -119,10 +99,22 @@ describe("providerManager", () => {
       });
 
       await getActiveProvider();
-      expect(createGeminiProvider).toHaveBeenCalledWith("AItest", "gemini-2.5-flash-preview-05-20");
+      expect(createTextBackend).toHaveBeenCalledWith({ provider: "gemini", apiKey: "AItest", model: "gemini-2.5-flash" });
     });
 
     it("uses custom model from settings when configured", async () => {
+      mockGetSetting.mockImplementation(async (key: string) => {
+        if (key === "ai_provider") return "claude";
+        if (key === "claude_api_key") return "sk-ant-test";
+        if (key === "claude_model") return "claude-opus-5-5";
+        return null;
+      });
+
+      await getActiveProvider();
+      expect(createTextBackend).toHaveBeenCalledWith({ provider: "claude", apiKey: "sk-ant-test", model: "claude-opus-5-5" });
+    });
+
+    it("moves a stale stored Claude id to the current model of its family", async () => {
       mockGetSetting.mockImplementation(async (key: string) => {
         if (key === "ai_provider") return "claude";
         if (key === "claude_api_key") return "sk-ant-test";
@@ -131,7 +123,19 @@ describe("providerManager", () => {
       });
 
       await getActiveProvider();
-      expect(createClaudeProvider).toHaveBeenCalledWith("sk-ant-test", "claude-sonnet-4-20250514");
+      expect(createTextBackend).toHaveBeenCalledWith({ provider: "claude", apiKey: "sk-ant-test", model: "claude-sonnet-5-5" });
+    });
+
+    it("moves a stale Gemini preview id to the GA model", async () => {
+      mockGetSetting.mockImplementation(async (key: string) => {
+        if (key === "ai_provider") return "gemini";
+        if (key === "gemini_api_key") return "AItest";
+        if (key === "gemini_model") return "gemini-2.5-pro-preview-05-06";
+        return null;
+      });
+
+      await getActiveProvider();
+      expect(createTextBackend).toHaveBeenCalledWith({ provider: "gemini", apiKey: "AItest", model: "gemini-2.5-pro" });
     });
 
     it("invalidates cache when model changes", async () => {
@@ -143,7 +147,7 @@ describe("providerManager", () => {
       });
 
       await getActiveProvider();
-      expect(createOpenAIProvider).toHaveBeenCalledTimes(1);
+      expect(createTextBackend).toHaveBeenCalledTimes(1);
 
       // Change model
       mockGetSetting.mockImplementation(async (key: string) => {
@@ -154,8 +158,8 @@ describe("providerManager", () => {
       });
 
       await getActiveProvider();
-      expect(createOpenAIProvider).toHaveBeenCalledTimes(2);
-      expect(createOpenAIProvider).toHaveBeenLastCalledWith("sk-test", "gpt-4o");
+      expect(createTextBackend).toHaveBeenCalledTimes(2);
+      expect(createTextBackend).toHaveBeenLastCalledWith({ provider: "openai", apiKey: "sk-test", model: "gpt-4o" });
     });
 
     it("creates copilot provider with default model", async () => {
@@ -166,7 +170,7 @@ describe("providerManager", () => {
       });
 
       await getActiveProvider();
-      expect(createCopilotProvider).toHaveBeenCalledWith("ghp_test123", "openai/gpt-4o-mini");
+      expect(createTextBackend).toHaveBeenCalledWith({ provider: "copilot", apiKey: "ghp_test123", model: "openai/gpt-4o-mini" });
     });
 
     it("creates ollama provider with server url and model", async () => {
@@ -178,7 +182,7 @@ describe("providerManager", () => {
       });
 
       await getActiveProvider();
-      expect(createOllamaProvider).toHaveBeenCalledWith("http://localhost:11434", "llama3.2");
+      expect(createTextBackend).toHaveBeenCalledWith({ provider: "ollama", serverUrl: "http://localhost:11434", model: "llama3.2" });
     });
 
     it("uses default ollama url and model when not configured", async () => {
@@ -188,7 +192,7 @@ describe("providerManager", () => {
       });
 
       await getActiveProvider();
-      expect(createOllamaProvider).toHaveBeenCalledWith("http://localhost:11434", "llama3.2");
+      expect(createTextBackend).toHaveBeenCalledWith({ provider: "ollama", serverUrl: "http://localhost:11434", model: "llama3.2" });
     });
 
     it("throws NOT_CONFIGURED when API key is missing", async () => {
@@ -207,9 +211,27 @@ describe("providerManager", () => {
         return null;
       });
 
+      const first = await getActiveProvider();
+      const second = await getActiveProvider();
+      expect(createChatClient).toHaveBeenCalledTimes(1);
+      expect(second).toBe(first);
+    });
+
+    it("creates the claude_code backend with the default CLI model when nothing is set", async () => {
+      mockGetSetting.mockResolvedValue(null);
+
       await getActiveProvider();
+      expect(createTextBackend).toHaveBeenCalledWith({ provider: "claude_code", model: "haiku" });
+    });
+
+    it("uses the configured claude_code model and needs no API key", async () => {
+      mockGetSetting.mockImplementation(async (key: string) => {
+        if (key === "claude_code_model") return "opus";
+        return null;
+      });
+
       await getActiveProvider();
-      expect(createClaudeProvider).toHaveBeenCalledTimes(1);
+      expect(createTextBackend).toHaveBeenCalledWith({ provider: "claude_code", model: "opus" });
     });
 
     it("caches ollama provider and reuses on subsequent calls", async () => {
@@ -222,7 +244,7 @@ describe("providerManager", () => {
 
       await getActiveProvider();
       await getActiveProvider();
-      expect(createOllamaProvider).toHaveBeenCalledTimes(1);
+      expect(createTextBackend).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -279,6 +301,11 @@ describe("providerManager", () => {
       expect(await isAiAvailable()).toBe(true);
     });
 
+    it("returns true for claude_code without any key", async () => {
+      mockGetSetting.mockResolvedValue(null);
+      expect(await isAiAvailable()).toBe(true);
+    });
+
     it("returns true for ollama when server url is configured", async () => {
       mockGetSetting.mockImplementation(async (key: string) => {
         if (key === "ai_enabled") return "true";
@@ -310,13 +337,12 @@ describe("providerManager", () => {
       });
 
       await getActiveProvider();
-      expect(createClaudeProvider).toHaveBeenCalledTimes(1);
+      expect(createTextBackend).toHaveBeenCalledTimes(1);
 
       clearProviderClients();
-      expect(clearClaudeProvider).toHaveBeenCalled();
 
       await getActiveProvider();
-      expect(createClaudeProvider).toHaveBeenCalledTimes(2);
+      expect(createTextBackend).toHaveBeenCalledTimes(2);
     });
   });
 });

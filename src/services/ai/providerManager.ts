@@ -1,13 +1,9 @@
 import { getSetting, getSecureSetting } from "@/services/db/settings";
 import { AiError } from "./errors";
 import type { AiProvider, AiProviderClient, KeyedAiProvider } from "./types";
-import { DEFAULT_MODELS, MODEL_SETTINGS } from "./types";
-import { createClaudeProvider, clearClaudeProvider } from "./providers/claudeProvider";
-import { createOpenAIProvider, clearOpenAIProvider } from "./providers/openaiProvider";
-import { createGeminiProvider, clearGeminiProvider } from "./providers/geminiProvider";
-import { createOllamaProvider, clearOllamaProvider } from "./providers/ollamaProvider";
-import { createCopilotProvider, clearCopilotProvider } from "./providers/copilotProvider";
-import { createClaudeCodeProvider } from "./providers/claudeCodeProvider";
+import { DEFAULT_MODELS, MODEL_SETTINGS, resolveModel } from "./types";
+import { createTextBackend, type BackendConfig } from "./adapters";
+import { createChatClient } from "./chatClient";
 
 const API_KEY_SETTINGS: Record<KeyedAiProvider, string> = {
   claude: "claude_api_key",
@@ -16,7 +12,8 @@ const API_KEY_SETTINGS: Record<KeyedAiProvider, string> = {
   copilot: "copilot_api_key",
 };
 
-let cachedProvider: { name: AiProvider; key: string; client: AiProviderClient } | null = null;
+/** The client for the current settings; rebuilt when the provider, key, URL or model changes. */
+let cachedProvider: { key: string; client: AiProviderClient } | null = null;
 
 export async function getActiveProviderName(): Promise<AiProvider> {
   const setting = await getSetting("ai_provider");
@@ -25,66 +22,32 @@ export async function getActiveProviderName(): Promise<AiProvider> {
   return "claude_code";
 }
 
-export async function getActiveProvider(): Promise<AiProviderClient> {
-  const providerName = await getActiveProviderName();
-
-  if (providerName === "ollama") {
+async function getBackendConfig(): Promise<BackendConfig> {
+  const provider = await getActiveProviderName();
+  if (provider === "ollama") {
     const serverUrl = (await getSetting("ollama_server_url")) ?? "http://localhost:11434";
-    const model = (await getSetting("ollama_model")) ?? "llama3.2";
-    const cacheKey = `${serverUrl}|${model}`;
-
-    if (cachedProvider && cachedProvider.name === "ollama" && cachedProvider.key === cacheKey) {
-      return cachedProvider.client;
-    }
-
-    const client = createOllamaProvider(serverUrl, model);
-    cachedProvider = { name: "ollama", key: cacheKey, client };
-    return client;
+    const model = (await getSetting("ollama_model")) ?? DEFAULT_MODELS.ollama;
+    return { provider, serverUrl, model };
   }
-
-  if (providerName === "claude_code") {
+  if (provider === "claude_code") {
     const model = (await getSetting("claude_code_model")) ?? DEFAULT_MODELS.claude_code;
-
-    if (cachedProvider && cachedProvider.name === "claude_code" && cachedProvider.key === model) {
-      return cachedProvider.client;
-    }
-
-    const client = createClaudeCodeProvider(model);
-    cachedProvider = { name: "claude_code", key: model, client };
-    return client;
+    return { provider, model };
   }
-
-  const keySetting = API_KEY_SETTINGS[providerName];
-  const apiKey = await getSecureSetting(keySetting);
-
+  const apiKey = await getSecureSetting(API_KEY_SETTINGS[provider]);
   if (!apiKey) {
-    throw new AiError("NOT_CONFIGURED", `${providerName} API key not configured`);
+    throw new AiError("NOT_CONFIGURED", `${provider} API key not configured`);
   }
+  const model = resolveModel(provider, await getSetting(MODEL_SETTINGS[provider]));
+  return { provider, apiKey, model };
+}
 
-  const model = (await getSetting(MODEL_SETTINGS[providerName])) ?? DEFAULT_MODELS[providerName];
-  const cacheKey = `${apiKey}|${model}`;
-
-  if (cachedProvider && cachedProvider.name === providerName && cachedProvider.key === cacheKey) {
-    return cachedProvider.client;
-  }
-
-  let client: AiProviderClient;
-  switch (providerName) {
-    case "claude":
-      client = createClaudeProvider(apiKey, model);
-      break;
-    case "openai":
-      client = createOpenAIProvider(apiKey, model);
-      break;
-    case "gemini":
-      client = createGeminiProvider(apiKey, model);
-      break;
-    case "copilot":
-      client = createCopilotProvider(apiKey, model);
-      break;
-  }
-
-  cachedProvider = { name: providerName, key: cacheKey, client };
+export async function getActiveProvider(): Promise<AiProviderClient> {
+  const config = await getBackendConfig();
+  // In memory only; never logged.
+  const key = JSON.stringify(config);
+  if (cachedProvider && cachedProvider.key === key) return cachedProvider.client;
+  const client = createChatClient(await createTextBackend(config));
+  cachedProvider = { key, client };
   return client;
 }
 
@@ -93,14 +56,11 @@ export async function isAiAvailable(): Promise<boolean> {
     const enabled = await getSetting("ai_enabled");
     if (enabled === "false") return false;
     const providerName = await getActiveProviderName();
-
     if (providerName === "ollama") {
       const serverUrl = await getSetting("ollama_server_url");
       return !!serverUrl;
     }
-
     if (providerName === "claude_code") return true;
-
     const keySetting = API_KEY_SETTINGS[providerName];
     const key = await getSecureSetting(keySetting);
     return !!key;
@@ -111,9 +71,4 @@ export async function isAiAvailable(): Promise<boolean> {
 
 export function clearProviderClients(): void {
   cachedProvider = null;
-  clearClaudeProvider();
-  clearOpenAIProvider();
-  clearGeminiProvider();
-  clearOllamaProvider();
-  clearCopilotProvider();
 }
