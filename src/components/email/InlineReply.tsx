@@ -87,6 +87,8 @@ export function InlineReply({ thread, messages, accountId, noReply, onSent }: In
   const autoDraftAbortRef = useRef(false);
 
   const lastMessage = messages[messages.length - 1];
+  // In a merged conversation the newest message may sit in another mailbox thread; a reply belongs to that one.
+  const replyThreadId = lastMessage?.thread_id ?? thread.id;
 
   const editor = useEditor({
     extensions: [
@@ -221,7 +223,7 @@ export function InlineReply({ thread, messages, accountId, noReply, onSent }: In
         subject: getSubject(),
         htmlBody: html,
         inReplyTo: lastMessage?.id,
-        threadId: thread.id,
+        threadId: replyThreadId,
       });
 
       // Get undo send delay
@@ -233,7 +235,7 @@ export function InlineReply({ thread, messages, accountId, noReply, onSent }: In
 
       const timer = setTimeout(async () => {
         try {
-          await sendEmail(accountId, raw, thread.id);
+          await sendEmail(accountId, raw, replyThreadId);
 
           // Send & archive: remove from inbox if enabled
           if (useUIStore.getState().sendAndArchive) {
@@ -262,7 +264,7 @@ export function InlineReply({ thread, messages, accountId, noReply, onSent }: In
     } finally {
       setSending(false);
     }
-  }, [activeAccount, editor, sending, getRecipients, getSubject, signatureHtml, lastMessage, thread.id, accountId, mode, onSent]);
+  }, [activeAccount, editor, sending, getRecipients, getSubject, signatureHtml, lastMessage, thread.id, replyThreadId, accountId, mode, onSent]);
 
   const handleExpandToComposer = useCallback(() => {
     if (!editor || !lastMessage) return;
@@ -275,14 +277,14 @@ export function InlineReply({ thread, messages, accountId, noReply, onSent }: In
       cc,
       subject: getSubject(),
       bodyHtml,
-      threadId: thread.id,
+      threadId: replyThreadId,
       inReplyToMessageId: lastMessage.id,
     });
 
     // Reset inline state
     editor.commands.setContent("");
     setMode(null);
-  }, [editor, lastMessage, getRecipients, getSubject, mode, thread.id, openComposer]);
+  }, [editor, lastMessage, getRecipients, getSubject, mode, replyThreadId, openComposer]);
 
   const handleRegenerateDraft = useCallback(async () => {
     if (!editor || !mode || mode === "forward") return;

@@ -57,12 +57,13 @@ export const devUiTool: AgentTool = {
   inputSchema: {
     type: "object",
     properties: {
-      op: { type: "string", enum: ["read", "click", "fill", "select_email_text", "path", "errors", "html", "email_selection"] },
+      op: { type: "string", enum: ["read", "click", "fill", "select_email_text", "path", "errors", "html", "email_selection", "drag"] },
       name: { type: "string", description: "Accessible name or visible text of the control" },
       value: { type: "string" },
       enter: { type: "boolean" },
       within: { type: "string", description: "CSS selector to search inside" },
-      selector: { type: "string", description: "click: a CSS selector instead of a name" },
+      selector: { type: "string", description: "click: a CSS selector instead of a name; drag: the element to drag" },
+      to: { type: "string", description: "drag: CSS selector of the drop target" },
       waitMs: { type: "number" },
     },
     required: ["op"],
@@ -105,6 +106,21 @@ export const devUiTool: AgentTool = {
       return { filled: el.getAttribute("aria-label") ?? el.placeholder };
     }
 
+    if (op === "drag") {
+      // HTML5 drag and drop between two elements, as the workflow board uses.
+      const from = document.querySelector<HTMLElement>(String(args["selector"] ?? ""));
+      const to = document.querySelector<HTMLElement>(String(args["to"] ?? ""));
+      if (!from || !to) throw new Error("drag needs selector and to that both match");
+      const dataTransfer = new DataTransfer();
+      const fire = (el: HTMLElement, type: string) =>
+        el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer }));
+      fire(from, "dragstart");
+      fire(to, "dragover");
+      fire(to, "drop");
+      fire(from, "dragend");
+      await settle(wait);
+      return { dragged: true };
+    }
     if (op === "email_selection") {
       const frames = [...document.querySelectorAll<HTMLIFrameElement>('iframe[title="Email content"]')];
       return { frames: frames.length, selections: frames.map((f) => f.contentDocument?.getSelection()?.toString() ?? null) };

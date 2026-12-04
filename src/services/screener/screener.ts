@@ -31,8 +31,12 @@ export async function setScreenerEnabled(enabled: boolean): Promise<void> {
        WHERE from_address IS NOT NULL AND from_address <> ''`,
     );
   } else {
-    // Undecided senders go back to the inbox; decisions already made are kept.
+    // Undecided senders go back to the inbox; decisions, routing and bundles are kept.
     await db.execute("DELETE FROM sender_rules WHERE decision = 'pending'");
+    // Rows the Screener created by itself (never decided, no routing) are only bookkeeping.
+    await db.execute(
+      "DELETE FROM sender_rules WHERE decision = 'in' AND decided_at IS NULL AND destination IS NULL AND bundle = 0",
+    );
   }
   await setSetting("screener_enabled", enabled ? "true" : "false");
   cacheScreenerEnabled(enabled);

@@ -306,12 +306,15 @@ const MERGE_FOLLOWS = new Set<EmailAction["type"]>(["archive", "trash", "permane
 export async function executeEmailAction(
   accountId: string,
   action: EmailAction,
+  followMerges = true,
 ): Promise<ActionResult> {
   // Threads merged into this one follow it: archive, trash, read state and so on.
-  if (MERGE_FOLLOWS.has(action.type) && "threadId" in action && action.threadId) {
+  // One level only, so a bad merge record can never loop.
+  if (followMerges && MERGE_FOLLOWS.has(action.type) && "threadId" in action && action.threadId) {
     const children = await getMergedChildIds(accountId, action.threadId).catch(() => []);
     for (const child of children) {
-      await executeEmailAction(accountId, { ...action, threadId: child, messageIds: [] } as EmailAction);
+      if (child === action.threadId) continue;
+      await executeEmailAction(accountId, { ...action, threadId: child, messageIds: [] } as EmailAction, false);
     }
   }
 

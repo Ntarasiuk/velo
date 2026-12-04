@@ -24,6 +24,11 @@ vi.mock("@/services/db/pendingOperations", () => ({
   enqueuePendingOperation: vi.fn(() => Promise.resolve("op-1")),
 }));
 
+const mockClearReplyLater = vi.fn(() => Promise.resolve());
+vi.mock("./threadExtrasActions", () => ({
+  clearReplyLater: (...args: unknown[]) => mockClearReplyLater(...(args as [])),
+}));
+
 vi.mock("@/services/db/connection", () => ({
   getDb: vi.fn(() =>
     Promise.resolve({
@@ -51,6 +56,7 @@ import {
   spamThread,
   moveThread,
   executeEmailAction,
+  sendEmail,
 } from "./emailActions";
 import { navigateToThread, getSelectedThreadId } from "@/router/navigate";
 import { createMockEmailProvider, createMockUIStoreState, createMockThreadStoreState } from "@/test/mocks";
@@ -69,6 +75,28 @@ describe("emailActions", () => {
       updateThread: mockUpdateThread,
       removeThread: mockRemoveThread,
     }) as never);
+  });
+
+  describe("sending a reply", () => {
+    it("takes the thread off Reply Later once the send succeeds", async () => {
+      const result = await sendEmail("acc-1", "raw", "thread-1");
+      expect(result.success).toBe(true);
+      expect(mockClearReplyLater).toHaveBeenCalledWith("acc-1", "thread-1");
+    });
+
+    it("leaves piles alone for a new message with no thread", async () => {
+      await sendEmail("acc-1", "raw");
+      expect(mockClearReplyLater).not.toHaveBeenCalled();
+    });
+
+    it("repeats an archive on threads merged into the target", async () => {
+      const db = { execute: vi.fn(() => Promise.resolve()), select: vi.fn(() => Promise.resolve([{ thread_id: "child-1" }])) };
+      const { getDb } = await import("@/services/db/connection");
+      vi.mocked(getDb).mockResolvedValueOnce(db as never);
+      await archiveThread("acc-1", "parent-1", []);
+      const archived = vi.mocked(mockProvider.archive).mock.calls.map((c) => c[0]);
+      expect(archived).toEqual(expect.arrayContaining(["parent-1", "child-1"]));
+    });
   });
 
   describe("online execution", () => {

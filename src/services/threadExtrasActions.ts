@@ -43,12 +43,17 @@ export function setStage(thread: Thread, stageId: string | null): Promise<void> 
   return apply(thread, { stage_id: stageId }, { stageId });
 }
 
-/** Called after a reply is sent. */
+/** Called after a reply is sent: takes the thread, or the one it is merged into, off Reply Later. */
 export async function clearReplyLater(accountId: string, threadId: string): Promise<void> {
-  const extras = await getThreadExtras(accountId, threadId);
+  let extras = await getThreadExtras(accountId, threadId);
+  let targetId = threadId;
+  if (extras?.merged_into) {
+    targetId = extras.merged_into;
+    extras = await getThreadExtras(accountId, targetId);
+  }
   if (extras?.pile !== "reply_later") return;
-  await patchThreadExtras(accountId, threadId, { pile: null, pile_at: null });
-  useThreadStore.getState().updateThread(threadId, { pile: null });
+  await patchThreadExtras(accountId, targetId, { pile: null, pile_at: null });
+  useThreadStore.getState().updateThread(targetId, { pile: null });
   changed();
 }
 
@@ -59,6 +64,8 @@ export async function clearReplyLater(accountId: string, threadId: string): Prom
 export async function mergeThreads(target: Thread, others: Thread[]): Promise<number> {
   const sources = others.filter((t) => t.id !== target.id && t.accountId === target.accountId);
   if (sources.length === 0) return 0;
+  // The target stands on its own: if it was merged into something, that ends here.
+  await patchThreadExtras(target.accountId, target.id, { merged_into: null });
   const db = await getDb();
   for (const source of sources) {
     // Keep merges one level deep: whatever was merged into the source moves to the target.

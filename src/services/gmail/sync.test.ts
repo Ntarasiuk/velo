@@ -48,11 +48,13 @@ vi.mock("@/services/db/pendingOperations", () => ({
 
 const mockNotify = vi.fn();
 const mockShouldNotify = vi.fn().mockReturnValue(true);
+const mockThreadWantsNotify = vi.fn().mockResolvedValue(false);
+const mockSenderMayNotify = vi.fn().mockResolvedValue(true);
 vi.mock("../db/threadExtras", () => ({
-  shouldNotifyThread: vi.fn().mockResolvedValue(false),
+  shouldNotifyThread: (...args: unknown[]) => mockThreadWantsNotify(...args),
 }));
 vi.mock("../screener/screener", () => ({
-  senderMayNotify: vi.fn().mockResolvedValue(true),
+  senderMayNotify: (...args: unknown[]) => mockSenderMayNotify(...args),
 }));
 vi.mock("../notifications/notificationManager", () => ({
   queueNewEmailNotification: (...args: unknown[]) => mockNotify(...args),
@@ -144,6 +146,26 @@ describe("deltaSync notifications", () => {
       "account-1",
       "sender@example.com",
     );
+  });
+
+  it("stays silent for a sender the Screener has not let in", async () => {
+    mockSenderMayNotify.mockResolvedValueOnce(false);
+    const client = createMockClient([
+      { id: "100", messagesAdded: [{ message: { id: "msg-thread-9", threadId: "thread-9", labelIds: ["INBOX", "UNREAD"] } }] },
+    ]);
+    await deltaSync(client, "account-1", "99");
+    expect(mockNotify).not.toHaveBeenCalled();
+  });
+
+  it("notifies for a thread the user asked to hear about, whatever the filters say", async () => {
+    mockThreadWantsNotify.mockResolvedValueOnce(true);
+    mockSenderMayNotify.mockResolvedValueOnce(false);
+    mockShouldNotify.mockReturnValue(false);
+    const client = createMockClient([
+      { id: "100", messagesAdded: [{ message: { id: "msg-thread-9", threadId: "thread-9", labelIds: ["INBOX", "UNREAD"] } }] },
+    ]);
+    await deltaSync(client, "account-1", "99");
+    expect(mockNotify).toHaveBeenCalledWith("Sender", "Subject for msg-thread-9", "thread-9", "account-1", "sender@example.com");
   });
 
   it("does not send notification for read messages", async () => {

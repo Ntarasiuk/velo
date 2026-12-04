@@ -41,6 +41,14 @@ describe("clearReplyLater", () => {
     expect(useThreadStore.getState().threadMap.get("t1")?.pile).toBeNull();
   });
 
+  it("clears the pile on the thread a replied thread is merged into", async () => {
+    getThreadExtras.mockImplementation(async (_account: string, id: string) =>
+      id === "child" ? { pile: null, merged_into: "t1" } : { pile: "reply_later" },
+    );
+    await clearReplyLater("a", "child");
+    expect(patchThreadExtras).toHaveBeenCalledWith("a", "t1", { pile: null, pile_at: null });
+  });
+
   it("leaves a set-aside thread alone", async () => {
     getThreadExtras.mockResolvedValue({ pile: "set_aside" });
     await clearReplyLater("a", "t1");
