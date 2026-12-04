@@ -956,36 +956,34 @@ export async function runMigrations(): Promise<void> {
       `Running migration v${migration.version}: ${migration.description}`,
     );
 
-    // Split SQL into individual statements, respecting BEGIN...END blocks
-    const statements = splitStatements(migration.sql);
-
-    // Use a transaction so migrations are all-or-nothing
-    await db.execute("BEGIN");
-    try {
-      for (const statement of statements) {
-        try {
-          await db.execute(statement);
-        } catch (err) {
-          // Tolerate "duplicate column" errors from ALTER TABLE ADD COLUMN
-          // in case a migration was partially applied previously
-          const msg = err instanceof Error ? err.message : String(err);
-          if (msg.includes("duplicate column")) {
-            console.warn(`Skipping duplicate column in v${migration.version}: ${msg}`);
-          } else {
-            throw err;
-          }
+    // Columns a partial earlier run already added are skipped.
+    const statements: string[] = [];
+    for (const statement of splitStatements(migration.sql)) {
+      const add = statement.match(/ALTER\s+TABLE\s+(\w+)\s+ADD\s+COLUMN\s+(\w+)/i);
+      if (add) {
+        const cols = await db.select<{ name: string }[]>(
+          `SELECT name FROM pragma_table_info('${add[1]}')`,
+        );
+        if (cols.some((c) => c.name === add[2])) {
+          console.warn(`Skipping existing column ${add[1]}.${add[2]} in v${migration.version}`);
+          continue;
         }
       }
-
-      await db.execute(
-        "INSERT OR IGNORE INTO _migrations (version, description) VALUES ($1, $2)",
-        [migration.version, migration.description],
-      );
-      await db.execute("COMMIT");
-    } catch (err) {
-      await db.execute("ROLLBACK").catch(() => {});
-      throw err;
+      statements.push(statement.trim().replace(/;?\s*$/, ";"));
     }
+
+    // One execute call, so the whole transaction runs on one pooled connection.
+    // Separate BEGIN/statement/COMMIT calls can land on different connections,
+    // where the second one waits on the first one's lock and times out.
+    const description = migration.description.replace(/'/g, "''");
+    await db.execute(
+      [
+        "BEGIN;",
+        ...statements,
+        `INSERT OR IGNORE INTO _migrations (version, description) VALUES (${migration.version}, '${description}');`,
+        "COMMIT;",
+      ].join("\n"),
+    );
   }
 
   console.log("All migrations applied.");
