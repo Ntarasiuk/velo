@@ -39,12 +39,14 @@ export async function runBulkThreadAction(
   threads: Thread[],
   action: BulkAction,
   removeFromList: boolean,
+  onProgress?: (done: number, total: number) => void,
 ): Promise<number> {
   // One store update up front instead of one re-render per thread.
   if (removeFromList) useThreadStore.getState().removeThreads(threads.map((t) => t.id));
 
   let failed = 0;
   let next = 0;
+  let done = 0;
   const worker = async () => {
     while (next < threads.length) {
       const t = threads[next++]!;
@@ -53,6 +55,7 @@ export async function runBulkThreadAction(
       } catch {
         failed++;
       }
+      onProgress?.(++done, threads.length);
     }
   };
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, threads.length) }, worker));

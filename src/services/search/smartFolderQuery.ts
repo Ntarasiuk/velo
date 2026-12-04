@@ -54,6 +54,16 @@ export function getSmartFolderSearchQuery(
   return buildSearchQuery(parsed, accountId, limit ?? 50);
 }
 
+/** Unread messages matching a smart folder's query, up to `limit` rows. */
+export function getSmartFolderUnreadQuery(
+  rawQuery: string,
+  accountId: string,
+  limit: number,
+): { sql: string; params: unknown[] } {
+  const parsed = parseSearchQuery(resolveQueryTokens(rawQuery));
+  return buildSearchQuery({ ...parsed, isUnread: true }, accountId, limit);
+}
+
 /**
  * Build a COUNT query for unread messages matching a smart folder's query.
  * Returns { sql, params } where sql produces a single row with `count` column.

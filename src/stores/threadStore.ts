@@ -123,12 +123,16 @@ export const useThreadStore = create<ThreadState>((set, get) => ({
   setLoading: (isLoading) => set({ isLoading }),
   updateThread: (id, updates) =>
     set((state) => {
+      // Skip no-op updates (bulk actions touch thousands of threads that aren't loaded or already match).
+      const existing = state.threadMap.get(id);
+      if (!existing || (Object.keys(updates) as (keyof Thread)[]).every((k) => existing[k] === updates[k])) {
+        return state;
+      }
       const threads = state.threads.map((t) =>
         t.id === id ? { ...t, ...updates } : t,
       );
       const threadMap = new Map(state.threadMap);
-      const existing = threadMap.get(id);
-      if (existing) threadMap.set(id, { ...existing, ...updates });
+      threadMap.set(id, { ...existing, ...updates });
       return { threads, threadMap };
     }),
   removeThread: (id) =>
