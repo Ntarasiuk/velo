@@ -1,4 +1,5 @@
 import { useState, useRef, useCallback } from "react";
+import { useDebouncer } from "@tanstack/react-pacer";
 import { searchMessages } from "@/services/db/search";
 import { useAccountStore } from "@/stores/accountStore";
 import { useThreadStore } from "@/stores/threadStore";
@@ -13,7 +14,6 @@ export function SearchBar() {
   const searchQuery = useThreadStore((s) => s.searchQuery);
   const activeAccountId = useAccountStore((s) => s.activeAccountId);
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [showSaveModal, setShowSaveModal] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
@@ -34,11 +34,24 @@ export function SearchBar() {
     [activeAccountId],
   );
 
+  // Search 200ms after typing stops. Reads no debouncer state, so typing never re-renders through it.
+  const searchDebouncer = useDebouncer(
+    async (value: string) => {
+      try {
+        await runSearch(value, 100);
+      } catch {
+        useThreadStore.getState().setSearch(value, null);
+      }
+    },
+    { wait: 200 },
+  );
+  const { cancel: cancelSearch, maybeExecute: scheduleSearch } = searchDebouncer;
+
   /** Have the AI turn what was typed into a query, show it in the box, and run it. */
   const askAi = useCallback(async () => {
     const request = useThreadStore.getState().searchQuery.trim();
     if (request.length < 2 || aiBusy) return;
-    if (debounceRef.current) clearTimeout(debounceRef.current);
+    cancelSearch();
     setAiBusy(true);
     setAiNote(null);
     try {
@@ -51,7 +64,7 @@ export function SearchBar() {
     } finally {
       setAiBusy(false);
     }
-  }, [aiBusy, runSearch]);
+  }, [aiBusy, runSearch, cancelSearch]);
 
   const handleChange = useCallback(
     (value: string) => {
@@ -59,32 +72,27 @@ export function SearchBar() {
       const { setSearch } = useThreadStore.getState();
       setSearch(value, useThreadStore.getState().searchThreadIds);
 
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-
       if (value.trim().length < 2) {
+        cancelSearch();
         setSearch(value, null);
         return;
       }
 
-      debounceRef.current = setTimeout(async () => {
-        try {
-          await runSearch(value, 100);
-        } catch {
-          useThreadStore.getState().setSearch(value, null);
-        }
-      }, 200);
+      scheduleSearch(value);
     },
-    [runSearch],
+    [cancelSearch, scheduleSearch],
   );
 
   const handleClear = useCallback(() => {
+    cancelSearch();
     setAiNote(null);
     useThreadStore.getState().clearSearch();
     inputRef.current?.focus();
-  }, []);
+  }, [cancelSearch]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Escape") {
+      cancelSearch();
       setAiNote(null);
       useThreadStore.getState().clearSearch();
       inputRef.current?.blur();

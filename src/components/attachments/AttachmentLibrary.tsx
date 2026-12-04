@@ -19,6 +19,7 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { TextField } from "@/components/ui/TextField";
 import { isImage, isPdf, isDocument, isSpreadsheet, isArchive } from "@/utils/fileTypeHelpers";
 import { navigateToLabel } from "@/router/navigate";
+import { useSyncDone } from "@/hooks/useSyncDone";
 
 type TypeFilter = "all" | "images" | "pdfs" | "documents" | "spreadsheets" | "archives" | "other";
 type DateFilter = "all" | "today" | "week" | "month" | "year";
@@ -136,14 +137,10 @@ export function AttachmentLibrary() {
     }
   }, [accountId, loadData]);
 
-  // Refresh on sync
-  useEffect(() => {
-    const handler = () => {
-      if (accountId) loadData(accountId);
-    };
-    window.addEventListener("velo-sync-done", handler);
-    return () => window.removeEventListener("velo-sync-done", handler);
-  }, [accountId, loadData]);
+  // Refresh once a burst of sync completions settles
+  useSyncDone(() => {
+    if (accountId) loadData(accountId);
+  });
 
   const senderOptions = useMemo(
     () => [
