@@ -2,10 +2,36 @@ import { refreshAccessToken, type TokenResponse } from "./auth";
 import { getDb } from "../db/connection";
 import { encryptValue } from "@/utils/crypto";
 import { getCurrentUnixTimestamp } from "@/utils/timestamp";
+import { acquireCallSlots } from "../gmailPacing";
+import {
+  BATCH_ENDPOINT,
+  BATCH_MAX_CALLS,
+  buildBatchBody,
+  isRetryableStatus,
+  newBoundary,
+  parseBatchResponse,
+  retryDelayMs,
+  type BatchCall,
+  type BatchPart,
+} from "./batch";
 
 const GMAIL_API_BASE = "https://www.googleapis.com/gmail/v1";
 const MAX_RETRY_ATTEMPTS = 3;
 const INITIAL_BACKOFF_MS = 1000;
+/** messages.batchModify takes at most 1000 ids per call. */
+export const BATCH_MODIFY_MAX_IDS = 1000;
+/** Attempts per call inside an HTTP batch (rate-limit and server errors are retried). */
+const BATCH_MAX_ATTEMPTS = 4;
+/**
+ * messages.batchModify costs 50 quota units against threads.modify's 10, so it
+ * takes five calls' worth of the account's per-second budget.
+ */
+const BATCH_MODIFY_SLOTS = 5;
+
+/** Gmail reports per-user quota exhaustion as 403 with one of these reasons. */
+const RATE_LIMIT_403 = /ratelimitexceeded|userratelimitexceeded|resource_exhausted/i;
+
+export type { BatchCall, BatchPart } from "./batch";
 
 interface TokenInfo {
   accessToken: string;
@@ -84,8 +110,12 @@ export class GmailClient {
     );
   }
 
+  /** Base wait between retries of a batch's failed calls. Tests set it to 0. */
+  static retryBaseMs = INITIAL_BACKOFF_MS;
+
   /**
-   * Fetch with automatic retry on 429 (rate limit) responses.
+   * Fetch with automatic retry on rate limits: 429, or 403 with a
+   * rateLimitExceeded reason (how Gmail reports per-user quota).
    * Uses Retry-After header when available, otherwise exponential backoff.
    */
   private async fetchWithRetry(
@@ -95,7 +125,7 @@ export class GmailClient {
     let lastResponse: Response | undefined;
     for (let attempt = 0; attempt < MAX_RETRY_ATTEMPTS; attempt++) {
       const response = await fetch(url, options);
-      if (response.status !== 429) return response;
+      if (response.status !== 429 && !(await isRateLimited403(response))) return response;
 
       lastResponse = response;
       if (attempt === MAX_RETRY_ATTEMPTS - 1) break;
@@ -129,12 +159,7 @@ export class GmailClient {
 
     if (response.status === 401) {
       // Token might have been revoked — force refresh through the mutex
-      if (!this.refreshPromise) {
-        this.refreshPromise = this.refreshToken().finally(() => {
-          this.refreshPromise = null;
-        });
-      }
-      await this.refreshPromise;
+      await this.forceRefresh();
       const retryToken = this.tokenInfo.accessToken;
       const retry = await this.fetchWithRetry(url, {
         ...options,
@@ -161,6 +186,120 @@ export class GmailClient {
     return response.json();
   }
 
+  /** Refresh the token now; concurrent callers share one refresh. */
+  private async forceRefresh(): Promise<void> {
+    if (!this.refreshPromise) {
+      this.refreshPromise = this.refreshToken().finally(() => {
+        this.refreshPromise = null;
+      });
+    }
+    await this.refreshPromise;
+  }
+
+  /** Send one HTTP batch; refreshes the token once on 401. */
+  private async sendBatch(calls: BatchCall[]): Promise<{ status: number; parts: BatchPart[]; text: string; retryAfter: string | null }> {
+    const boundary = newBoundary();
+    const body = buildBatchBody(calls, boundary);
+    const send = async (token: string) =>
+      fetch(BATCH_ENDPOINT, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": `multipart/mixed; boundary=${boundary}`,
+        },
+        body,
+      });
+    let response = await send(await this.getValidToken());
+    if (response.status === 401) {
+      await this.forceRefresh();
+      response = await send(this.tokenInfo.accessToken);
+    }
+    const text = await response.text();
+    if (!response.ok) return { status: response.status, parts: [], text, retryAfter: response.headers.get("Retry-After") };
+    return {
+      status: response.status,
+      parts: parseBatchResponse(text, response.headers.get("Content-Type"), calls.length),
+      text,
+      retryAfter: null,
+    };
+  }
+
+  /**
+   * Run many calls through Gmail's HTTP batch endpoint, at most 50 per
+   * request. Every inner call takes a slot of the account's per-second budget
+   * (see gmailPacing). Calls that fail with a rate limit or server error are
+   * retried with backoff; the rest come back with their own status.
+   * Resolves with one part per call, in call order; never throws for a
+   * failed call (status 0 means no response arrived for it).
+   */
+  async batch<T = unknown>(calls: BatchCall[]): Promise<BatchPart<T>[]> {
+    const results: BatchPart<T>[] = new Array(calls.length);
+    for (let start = 0; start < calls.length; start += BATCH_MAX_CALLS) {
+      let pending: number[] = [];
+      for (let i = start; i < Math.min(start + BATCH_MAX_CALLS, calls.length); i++) pending.push(i);
+
+      for (let attempt = 1; pending.length > 0; attempt++) {
+        await acquireCallSlots(this.accountId, pending.length);
+        let outcome: Awaited<ReturnType<GmailClient["sendBatch"]>>;
+        try {
+          outcome = await this.sendBatch(pending.map((i) => calls[i]!));
+        } catch (err) {
+          // Network failure: nothing came back for any call.
+          const message = err instanceof Error ? err.message : String(err);
+          outcome = { status: 0, parts: [], text: message, retryAfter: null };
+        }
+        const last = attempt >= BATCH_MAX_ATTEMPTS;
+        let retryAfter = outcome.retryAfter;
+        const next: number[] = [];
+        if (outcome.parts.length === 0) {
+          // The whole request failed; every call shares its status.
+          const part: BatchPart<T> = { status: outcome.status, headers: {}, body: undefined, text: outcome.text };
+          const retry = !last && isRetryableStatus(outcome.status, outcome.text);
+          for (const i of pending) {
+            results[i] = part;
+            if (retry) next.push(i);
+          }
+        } else {
+          pending.forEach((i, j) => {
+            const part = outcome.parts[j] as BatchPart<T>;
+            results[i] = part;
+            if (!last && isRetryableStatus(part.status, part.text)) {
+              next.push(i);
+              retryAfter = retryAfter ?? part.headers["retry-after"] ?? null;
+            }
+          });
+        }
+        pending = next;
+        if (pending.length > 0) {
+          await new Promise((r) => setTimeout(r, retryDelayMs(attempt, GmailClient.retryBaseMs, retryAfter)));
+        }
+      }
+    }
+    return results;
+  }
+
+  /**
+   * Add and remove labels on many messages: one messages.batchModify call per
+   * 1000 ids. Calls run one after another; throws on the first that fails
+   * (after the usual rate-limit retries).
+   */
+  async batchModifyMessages(
+    ids: string[],
+    addLabelIds: string[] = [],
+    removeLabelIds: string[] = [],
+    onChunk?: (done: number, total: number) => void,
+  ): Promise<void> {
+    for (let start = 0; start < ids.length; start += BATCH_MODIFY_MAX_IDS) {
+      const chunk = ids.slice(start, start + BATCH_MODIFY_MAX_IDS);
+      await acquireCallSlots(this.accountId, BATCH_MODIFY_SLOTS);
+      const body: Record<string, string[]> = { ids: chunk };
+      if (addLabelIds.length > 0) body.addLabelIds = addLabelIds;
+      if (removeLabelIds.length > 0) body.removeLabelIds = removeLabelIds;
+      await this.request("/messages/batchModify", { method: "POST", body: JSON.stringify(body) });
+      onChunk?.(start + chunk.length, ids.length);
+    }
+  }
+
   async getProfile(): Promise<{ emailAddress: string; messagesTotal: number; threadsTotal: number; historyId: string }> {
     return this.request("/profile");
   }
@@ -174,12 +313,15 @@ export class GmailClient {
     maxResults?: number;
     pageToken?: string;
     q?: string;
+    /** Partial response, e.g. "threads/id,nextPageToken" when only ids are needed. */
+    fields?: string;
   } = {}): Promise<{ threads?: GmailThreadStub[]; nextPageToken?: string; resultSizeEstimate?: number }> {
     const searchParams = new URLSearchParams();
     if (params.labelIds) searchParams.set("labelIds", params.labelIds.join(","));
     if (params.maxResults) searchParams.set("maxResults", String(params.maxResults));
     if (params.pageToken) searchParams.set("pageToken", params.pageToken);
     if (params.q) searchParams.set("q", params.q);
+    if (params.fields) searchParams.set("fields", params.fields);
     const qs = searchParams.toString();
     return this.request(`/threads${qs ? `?${qs}` : ""}`);
   }
@@ -203,6 +345,7 @@ export class GmailClient {
     startHistoryId: string,
     historyTypes: string[] = ["messageAdded", "messageDeleted", "labelAdded", "labelRemoved"],
     pageToken?: string,
+    options: { maxResults?: number; fields?: string } = {},
   ): Promise<{
     history?: GmailHistoryItem[];
     historyId: string;
@@ -215,6 +358,8 @@ export class GmailClient {
     if (pageToken) {
       params.set("pageToken", pageToken);
     }
+    if (options.maxResults) params.set("maxResults", String(options.maxResults));
+    if (options.fields) params.set("fields", options.fields);
     return this.request(`/history?${params.toString()}`);
   }
 
@@ -334,8 +479,19 @@ export class GmailClient {
    * List drafts. Returns draft stubs with draft ID and message ID/threadId.
    */
   async listDrafts(): Promise<{ id: string; message: { id: string; threadId: string } }[]> {
-    const resp = await this.request<{ drafts?: { id: string; message: { id: string; threadId: string } }[] }>("/drafts?maxResults=500");
+    const resp = await this.request<{ drafts?: { id: string; message: { id: string; threadId: string } }[] }>(
+      "/drafts?maxResults=500&fields=drafts(id,message(id,threadId))",
+    );
     return resp.drafts ?? [];
+  }
+}
+
+async function isRateLimited403(response: Response): Promise<boolean> {
+  if (response.status !== 403 || typeof response.clone !== "function") return false;
+  try {
+    return RATE_LIMIT_403.test(await response.clone().text());
+  } catch {
+    return false;
   }
 }
 

@@ -1,9 +1,9 @@
 import { getDb } from "./db/connection";
 import { getAllAccounts } from "./db/accounts";
 import { getGmailClient } from "./gmail/tokenManager";
-import { archiveThread, markThreadRead, trashThread } from "./emailActions";
-import { useThreadStore } from "@/stores/threadStore";
-import { runPacedPerAccount } from "./gmailPacing";
+import { useThreadStore, type Thread } from "@/stores/threadStore";
+import { runBulkThreadAction } from "./bulkThreadActions";
+import { modifyGroupOnServer, type LabelChange } from "./gmail/bulkModify";
 
 export type SenderAction = "markRead" | "archive" | "trash";
 
@@ -66,7 +66,7 @@ async function listServerThreadIds(accountId: string, email: string, action: Sen
   const ids: string[] = [];
   let pageToken: string | undefined;
   do {
-    const page = await client.listThreads({ q, maxResults: 500, pageToken });
+    const page = await client.listThreads({ q, maxResults: 500, pageToken, fields: "threads/id,nextPageToken" });
     for (const t of page.threads ?? []) ids.push(t.id);
     pageToken = page.nextPageToken;
   } while (pageToken && ids.length < SERVER_CAP);
@@ -113,31 +113,66 @@ export async function actOnSender(
     }
   }
 
+  const localJobs = jobs.filter((j) => j.isLocal);
   if (action !== "markRead") {
-    useThreadStore.getState().removeThreads(jobs.filter((j) => j.isLocal).map((j) => j.id));
+    useThreadStore.getState().removeThreads(localJobs.map((j) => j.id));
   }
 
-  const run = async (job: (typeof jobs)[number]): Promise<boolean> => {
-    if (job.isLocal) {
-      const result =
-        action === "markRead"
-          ? await markThreadRead(job.accountId, job.id, [], true)
-          : action === "archive"
-            ? await archiveThread(job.accountId, job.id, [])
-            : await trashThread(job.accountId, job.id, []);
-      return result.success;
-    }
-    // Not synced to this device: change it on the server directly.
-    const client = await getGmailClient(job.accountId);
-    if (action === "markRead") await client.modifyThread(job.id, undefined, ["UNREAD"]);
-    else if (action === "archive") await client.modifyThread(job.id, undefined, ["INBOX"]);
-    else await client.modifyThread(job.id, ["TRASH"], ["INBOX"]);
-    return true;
-  };
-  const failed = await runPacedPerAccount(jobs, run, onProgress);
+  // Progress over local and server-only threads together.
+  let localDone = 0;
+  let serverDone = 0;
+  const report = () => onProgress?.(localDone + serverDone, jobs.length);
+
+  // Synced threads: batched label changes with optimistic rows and the offline queue.
+  const localFailed = runBulkThreadAction(
+    localJobs.map((j) => ({ id: j.id, accountId: j.accountId }) as Thread),
+    action,
+    false,
+    (done) => {
+      localDone = done;
+      report();
+    },
+  );
+
+  // Not synced to this device: change them on the server directly, 50 threads.modify per HTTP batch.
+  const serverByAccount = new Map<string, string[]>();
+  for (const j of jobs) {
+    if (j.isLocal) continue;
+    const ids = serverByAccount.get(j.accountId);
+    if (ids) ids.push(j.id);
+    else serverByAccount.set(j.accountId, [j.id]);
+  }
+  const serverFailed = Promise.all(
+    [...serverByAccount].map(async ([accountId, ids]) => {
+      try {
+        const client = await getGmailClient(accountId);
+        const outcomes = await modifyGroupOnServer(
+          client,
+          { units: ids.map((id) => ({ threadId: id, members: [id] })), messageIds: [], unknownThreads: ids },
+          SERVER_CHANGE[action],
+        );
+        serverDone += ids.length;
+        report();
+        return ids.filter((id) => outcomes.get(id) !== "ok").length;
+      } catch {
+        serverDone += ids.length;
+        report();
+        return ids.length;
+      }
+    }),
+  ).then((counts) => counts.reduce((a, b) => a + b, 0));
+
+  const failed = (await localFailed) + (await serverFailed);
   window.dispatchEvent(new Event("velo-sync-done"));
   return { done: jobs.length - failed, failed, localOnlyAccounts };
 }
+
+/** What each sender action changes on threads that are only on the server. */
+const SERVER_CHANGE: Record<SenderAction, LabelChange> = {
+  markRead: { add: [], remove: ["UNREAD"] },
+  archive: { add: [], remove: ["INBOX"] },
+  trash: { add: ["TRASH"], remove: ["INBOX"] },
+};
 
 export interface SenderUnsubscribe {
   account: string;

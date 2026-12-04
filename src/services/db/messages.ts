@@ -28,6 +28,35 @@ export interface DbMessage {
   in_reply_to_header: string | null;
   imap_uid: number | null;
   imap_folder: string | null;
+  /** JSON array of Gmail label ids; null when not known (IMAP, or synced before it was stored). */
+  label_ids?: string | null;
+}
+
+/** SQLite allows 999 bound variables; stay well under it. */
+const IN_CHUNK = 400;
+
+function chunks<T>(items: T[], size = IN_CHUNK): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
+}
+
+const placeholders = (count: number, from: number) =>
+  Array.from({ length: count }, (_, i) => `$${i + from}`).join(", ");
+
+export function encodeLabelIds(labelIds: string[]): string {
+  return JSON.stringify(labelIds);
+}
+
+/** Null when the column is empty or unreadable: the labels are unknown. */
+export function decodeLabelIds(value: string | null | undefined): string[] | null {
+  if (!value) return null;
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function getMessagesForThread(
@@ -71,11 +100,13 @@ export async function upsertMessage(msg: {
   inReplyToHeader?: string | null;
   imapUid?: number | null;
   imapFolder?: string | null;
+  /** Gmail label ids of this message; leaves the stored ones alone when omitted. */
+  labelIds?: string[] | null;
 }): Promise<void> {
   const db = await getDb();
   await db.execute(
-    `INSERT INTO messages (id, account_id, thread_id, from_address, from_name, to_addresses, cc_addresses, bcc_addresses, reply_to, subject, snippet, date, is_read, is_starred, body_html, body_text, body_cached, raw_size, internal_date, list_unsubscribe, list_unsubscribe_post, auth_results, message_id_header, references_header, in_reply_to_header, imap_uid, imap_folder)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27)
+    `INSERT INTO messages (id, account_id, thread_id, from_address, from_name, to_addresses, cc_addresses, bcc_addresses, reply_to, subject, snippet, date, is_read, is_starred, body_html, body_text, body_cached, raw_size, internal_date, list_unsubscribe, list_unsubscribe_post, auth_results, message_id_header, references_header, in_reply_to_header, imap_uid, imap_folder, label_ids)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28)
      ON CONFLICT(account_id, id) DO UPDATE SET
        from_address = $4, from_name = $5, to_addresses = $6, cc_addresses = $7,
        bcc_addresses = $8, reply_to = $9, subject = $10, snippet = $11,
@@ -86,7 +117,8 @@ export async function upsertMessage(msg: {
        auth_results = $22, message_id_header = COALESCE($23, message_id_header),
        references_header = COALESCE($24, references_header),
        in_reply_to_header = COALESCE($25, in_reply_to_header),
-       imap_uid = COALESCE($26, imap_uid), imap_folder = COALESCE($27, imap_folder)`,
+       imap_uid = COALESCE($26, imap_uid), imap_folder = COALESCE($27, imap_folder),
+       label_ids = COALESCE($28, label_ids)`,
     [
       msg.id,
       msg.accountId,
@@ -115,8 +147,94 @@ export async function upsertMessage(msg: {
       msg.inReplyToHeader ?? null,
       msg.imapUid ?? null,
       msg.imapFolder ?? null,
+      msg.labelIds ? encodeLabelIds(msg.labelIds) : null,
     ],
   );
+}
+
+export interface MessageLabelState {
+  id: string;
+  thread_id: string;
+  label_ids: string | null;
+}
+
+/** Every stored message of these threads with its Gmail labels (null when unknown). */
+export async function getMessageLabelStates(
+  accountId: string,
+  threadIds: string[],
+): Promise<MessageLabelState[]> {
+  const db = await getDb();
+  const out: MessageLabelState[] = [];
+  for (const chunk of chunks([...new Set(threadIds)])) {
+    out.push(
+      ...(await db.select<MessageLabelState[]>(
+        `SELECT id, thread_id, label_ids FROM messages
+         WHERE account_id = $1 AND thread_id IN (${placeholders(chunk.length, 2)})`,
+        [accountId, ...chunk],
+      )),
+    );
+  }
+  return out;
+}
+
+/** Message ids per thread, for the threads that have any stored. */
+export async function getMessageIdsForThreads(
+  accountId: string,
+  threadIds: string[],
+): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  for (const row of await getMessageLabelStates(accountId, threadIds)) {
+    const ids = out.get(row.thread_id);
+    if (ids) ids.push(row.id);
+    else out.set(row.thread_id, [row.id]);
+  }
+  return out;
+}
+
+/** Store a message's Gmail labels, with the read and starred flags they imply. */
+export async function setMessageLabelIds(
+  accountId: string,
+  messageId: string,
+  labelIds: string[],
+): Promise<void> {
+  const db = await getDb();
+  await db.execute(
+    "UPDATE messages SET label_ids = $1, is_read = $2, is_starred = $3 WHERE account_id = $4 AND id = $5",
+    [
+      encodeLabelIds(labelIds),
+      labelIds.includes("UNREAD") ? 0 : 1,
+      labelIds.includes("STARRED") ? 1 : 0,
+      accountId,
+      messageId,
+    ],
+  );
+}
+
+/** Forget the stored labels of these threads' messages, so the next sync re-reads them. */
+export async function clearMessageLabelIds(accountId: string, threadIds: string[]): Promise<void> {
+  const db = await getDb();
+  for (const chunk of chunks([...new Set(threadIds)])) {
+    await db.execute(
+      `UPDATE messages SET label_ids = NULL WHERE account_id = $1 AND thread_id IN (${placeholders(chunk.length, 2)})`,
+      [accountId, ...chunk],
+    );
+  }
+}
+
+/** Forget the stored labels of every message of an account. */
+export async function clearAllMessageLabelIds(accountId: string): Promise<void> {
+  const db = await getDb();
+  await db.execute("UPDATE messages SET label_ids = NULL WHERE account_id = $1 AND label_ids IS NOT NULL", [accountId]);
+}
+
+/** Delete messages and their attachment rows. */
+export async function deleteMessages(accountId: string, messageIds: string[]): Promise<void> {
+  const db = await getDb();
+  for (const chunk of chunks([...new Set(messageIds)])) {
+    const ph = placeholders(chunk.length, 2);
+    await db.execute(`DELETE FROM attachments WHERE account_id = $1 AND message_id IN (${ph})`, [accountId, ...chunk]);
+    await db.execute(`DELETE FROM messages WHERE account_id = $1 AND id IN (${ph})`, [accountId, ...chunk]);
+  }
 }
 
 export async function deleteMessage(

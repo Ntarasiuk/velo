@@ -163,6 +163,25 @@ export async function updateAccountSyncState(
   );
 }
 
+/** The history id up to which stored per-message Gmail labels were kept current. */
+export async function getLabelsHistoryId(id: string): Promise<string | null> {
+  const db = await getDb();
+  const rows = await db.select<{ labels_history_id: string | null }[]>(
+    "SELECT labels_history_id FROM accounts WHERE id = $1",
+    [id],
+  );
+  return rows[0]?.labels_history_id ?? null;
+}
+
+/** Record a finished Gmail sync: the history id to resume from, with message labels current up to it. */
+export async function updateGmailSyncState(id: string, historyId: string): Promise<void> {
+  const db = await getDb();
+  await db.execute(
+    "UPDATE accounts SET history_id = $1, labels_history_id = $1, last_sync_at = unixepoch(), updated_at = unixepoch() WHERE id = $2",
+    [historyId, id],
+  );
+}
+
 export async function clearAccountHistoryId(id: string): Promise<void> {
   const db = await getDb();
   await db.execute(

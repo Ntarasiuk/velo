@@ -1,50 +1,24 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { deltaSync } from "./sync";
-import { GmailClient } from "./client";
+import { createTestDb, type TestDb } from "@/test/sqliteDb";
+import { fakeBatch, gmailMessage, gmailThread, ok, status } from "@/test/gmailFixtures";
+import type { BatchCall, BatchPart } from "./batch";
+import type { GmailClient, GmailHistoryItem } from "./client";
 
-// Mock all DB modules
-vi.mock("../db/threads", () => ({
-  upsertThread: vi.fn(),
-  setThreadLabels: vi.fn(),
-  getMutedThreadIds: vi.fn().mockResolvedValue(new Set()),
-}));
-vi.mock("../db/messages", () => ({
-  upsertMessage: vi.fn(),
-}));
-vi.mock("../db/attachments", () => ({
-  upsertAttachment: vi.fn(),
-}));
-vi.mock("../db/accounts", () => ({
-  updateAccountSyncState: vi.fn(),
-}));
-vi.mock("../db/settings", () => ({
-  getSetting: vi.fn().mockResolvedValue(null),
-}));
-vi.mock("../db/threadCategories", () => ({
-  getThreadCategoryWithManual: vi.fn().mockResolvedValue(null),
-  setThreadCategory: vi.fn(),
-  getThreadCategory: vi.fn().mockResolvedValue(null),
-}));
-vi.mock("../db/notificationVips", () => ({
-  getVipSenders: vi.fn().mockResolvedValue(new Set()),
-}));
+let db: TestDb;
+vi.mock("@/services/db/connection", async (orig) => ({ ...(await orig<object>()), getDb: async () => db }));
+
+const mockCategory = vi.fn().mockReturnValue("Primary");
 vi.mock("@/services/categorization/ruleEngine", () => ({
-  categorizeByRules: vi.fn().mockReturnValue("Primary"),
-}));
-vi.mock("../filters/filterEngine", () => ({
-  applyFiltersToMessages: vi.fn(),
-}));
-vi.mock("@/services/ai/categorizationManager", () => ({
-  categorizeNewThreads: vi.fn(),
+  categorizeByRules: (...a: unknown[]) => mockCategory(...a),
 }));
 vi.mock("@/services/db/bundleRules", () => ({
   getBundleRule: vi.fn().mockResolvedValue(null),
   holdThread: vi.fn(),
   getNextDeliveryTime: vi.fn(),
 }));
-vi.mock("@/services/db/pendingOperations", () => ({
-  getPendingOpsForResource: vi.fn().mockResolvedValue([]),
-}));
+const mockFilters = vi.fn();
+vi.mock("../filters/filterEngine", () => ({ applyFiltersToMessages: (...a: unknown[]) => mockFilters(...a) }));
+vi.mock("@/services/ai/categorizationManager", () => ({ categorizeNewThreads: vi.fn() }));
+vi.mock("@/services/smartLabels/smartLabelManager", () => ({ applySmartLabelsToMessages: vi.fn() }));
 
 const mockNotify = vi.fn();
 const mockShouldNotify = vi.fn().mockReturnValue(true);
@@ -61,99 +35,88 @@ vi.mock("../notifications/notificationManager", () => ({
   shouldNotifyForMessage: (...args: unknown[]) => mockShouldNotify(...args),
 }));
 
-// Mock parseGmailMessage
-vi.mock("./messageParser", () => ({
-  parseGmailMessage: (msg: { id: string; threadId: string; labelIds: string[] }) => ({
-    id: msg.id,
-    threadId: msg.threadId,
-    labelIds: msg.labelIds ?? [],
-    fromAddress: "sender@example.com",
-    fromName: "Sender",
-    toAddresses: "me@example.com",
-    ccAddresses: "",
-    bccAddresses: "",
-    replyTo: "",
-    subject: `Subject for ${msg.id}`,
-    snippet: "snippet",
-    date: "2024-01-01T00:00:00Z",
-    isRead: !msg.labelIds?.includes("UNREAD"),
-    isStarred: false,
-    bodyHtml: "<p>test</p>",
-    bodyText: "test",
-    rawSize: 100,
-    internalDate: "1704067200000",
-    hasAttachments: false,
-    attachments: [],
-  }),
-}));
+import { runMigrations } from "../db/migrations";
+import { deltaSync, initialSync } from "./sync";
 
-function createMockClient(historyItems: unknown[]): GmailClient {
-  return {
-    getHistory: vi.fn().mockResolvedValue({
-      history: historyItems,
-      historyId: "200",
-    }),
-    getThread: vi.fn().mockImplementation((threadId: string) =>
-      Promise.resolve({
-        id: threadId,
-        historyId: "200",
-        messages: [
-          {
-            id: `msg-${threadId}`,
-            threadId,
-            labelIds: ["INBOX", "UNREAD"],
-            snippet: "test",
-            historyId: "200",
-            internalDate: "1704067200000",
-            payload: { partId: "", mimeType: "text/plain", filename: "", headers: [], body: { size: 0 } },
-            sizeEstimate: 100,
-          },
-        ],
-      }),
-    ),
-  } as unknown as GmailClient;
+const A = "account-1";
+
+interface FakeClientOptions {
+  history?: GmailHistoryItem[];
+  historyError?: Error;
+  answer?: (call: BatchCall) => BatchPart;
+  pages?: { threads: { id: string }[]; nextPageToken?: string }[];
 }
 
-describe("deltaSync notifications", () => {
-  beforeEach(() => {
-    mockNotify.mockClear();
-    mockShouldNotify.mockClear();
-    mockShouldNotify.mockReturnValue(true);
+function fakeClient(opts: FakeClientOptions = {}) {
+  const fake = fakeBatch(opts.answer ?? (() => status(500)));
+  const pages = [...(opts.pages ?? [])];
+  const client = {
+    getHistory: opts.historyError
+      ? vi.fn().mockRejectedValue(opts.historyError)
+      : vi.fn().mockResolvedValue({ history: opts.history ?? [], historyId: "200" }),
+    batch: fake.batch,
+    modifyThread: vi.fn().mockResolvedValue({}),
+    listLabels: vi.fn().mockResolvedValue({ labels: [{ id: "INBOX", name: "INBOX", type: "system" }] }),
+    listThreads: vi.fn(async () => pages.shift() ?? { threads: [] }),
+  };
+  return { client: client as unknown as GmailClient & typeof client, calls: fake.calls };
+}
+
+const newMail = (id: string, threadId: string, labelIds = ["INBOX", "UNREAD"]): GmailHistoryItem => ({
+  id: "100",
+  messagesAdded: [{ message: { id, threadId, labelIds } as never }],
+});
+
+/** Answers threads.get for unknown threads with a one-message thread. */
+const wholeThread = (labelIds = ["INBOX", "UNREAD"]) => (call: BatchCall) => {
+  const m = /^\/threads\/([^?]+)\?format=full/.exec(call.path);
+  if (!m) return status(500);
+  const id = decodeURIComponent(m[1]!);
+  return ok(gmailThread(id, [gmailMessage(`msg-${id}`, id, labelIds, { from: "Sender <sender@example.com>", subject: `Subject for msg-${id}` })], "150"));
+};
+
+async function labelsOf(threadId: string) {
+  const rows = await db.select<{ label_id: string }[]>(
+    "SELECT label_id FROM thread_labels WHERE thread_id = $1 ORDER BY label_id",
+    [threadId],
+  );
+  return rows.map((r) => r.label_id);
+}
+
+async function seedThread(threadId: string, messageLabels: string[], extra = "") {
+  const { client } = fakeClient({
+    history: [newMail(`msg-${threadId}`, threadId, messageLabels)],
+    answer: wholeThread(messageLabels),
   });
+  await deltaSync(client, A, "1");
+  if (extra) await db.execute(extra, [threadId]);
+  mockNotify.mockClear();
+}
 
+beforeEach(async () => {
+  db = createTestDb();
+  await runMigrations();
+  await db.execute("INSERT INTO accounts (id, email) VALUES ($1, $2)", [A, "me@example.com"]);
+  mockNotify.mockClear();
+  mockFilters.mockClear();
+  mockShouldNotify.mockReturnValue(true);
+  mockSenderMayNotify.mockReset().mockResolvedValue(true);
+  mockThreadWantsNotify.mockReset().mockResolvedValue(false);
+  mockCategory.mockReturnValue("Primary");
+});
+
+describe("deltaSync notifications", () => {
   it("sends notification for new unread inbox message", async () => {
-    const client = createMockClient([
-      {
-        id: "100",
-        messagesAdded: [
-          {
-            message: {
-              id: "msg-thread-1",
-              threadId: "thread-1",
-              labelIds: ["INBOX", "UNREAD"],
-            },
-          },
-        ],
-      },
-    ]);
-
-    await deltaSync(client, "account-1", "99");
-
-    expect(mockNotify).toHaveBeenCalledWith(
-      "Sender",
-      "Subject for msg-thread-1",
-      "thread-1",
-      "account-1",
-      "sender@example.com",
-    );
+    const { client } = fakeClient({ history: [newMail("msg-thread-1", "thread-1")], answer: wholeThread() });
+    await deltaSync(client, A, "99");
+    expect(mockNotify).toHaveBeenCalledWith("Sender", "Subject for msg-thread-1", "thread-1", A, "sender@example.com");
+    expect(mockFilters).toHaveBeenCalledWith(A, [expect.objectContaining({ id: "msg-thread-1" })]);
   });
 
   it("stays silent for a sender the Screener has not let in", async () => {
     mockSenderMayNotify.mockResolvedValueOnce(false);
-    const client = createMockClient([
-      { id: "100", messagesAdded: [{ message: { id: "msg-thread-9", threadId: "thread-9", labelIds: ["INBOX", "UNREAD"] } }] },
-    ]);
-    await deltaSync(client, "account-1", "99");
+    const { client } = fakeClient({ history: [newMail("msg-thread-9", "thread-9")], answer: wholeThread() });
+    await deltaSync(client, A, "99");
     expect(mockNotify).not.toHaveBeenCalled();
   });
 
@@ -161,52 +124,139 @@ describe("deltaSync notifications", () => {
     mockThreadWantsNotify.mockResolvedValueOnce(true);
     mockSenderMayNotify.mockResolvedValueOnce(false);
     mockShouldNotify.mockReturnValue(false);
-    const client = createMockClient([
-      { id: "100", messagesAdded: [{ message: { id: "msg-thread-9", threadId: "thread-9", labelIds: ["INBOX", "UNREAD"] } }] },
-    ]);
-    await deltaSync(client, "account-1", "99");
-    expect(mockNotify).toHaveBeenCalledWith("Sender", "Subject for msg-thread-9", "thread-9", "account-1", "sender@example.com");
+    const { client } = fakeClient({ history: [newMail("msg-thread-9", "thread-9")], answer: wholeThread() });
+    await deltaSync(client, A, "99");
+    expect(mockNotify).toHaveBeenCalledWith("Sender", "Subject for msg-thread-9", "thread-9", A, "sender@example.com");
   });
 
   it("does not send notification for read messages", async () => {
-    const client = createMockClient([
-      {
-        id: "100",
-        messagesAdded: [
-          {
-            message: {
-              id: "msg-thread-2",
-              threadId: "thread-2",
-              labelIds: ["INBOX"], // no UNREAD
-            },
-          },
-        ],
-      },
-    ]);
-
-    await deltaSync(client, "account-1", "99");
-
+    const { client } = fakeClient({ history: [newMail("msg-thread-2", "thread-2", ["INBOX"])], answer: wholeThread(["INBOX"]) });
+    await deltaSync(client, A, "99");
     expect(mockNotify).not.toHaveBeenCalled();
   });
 
   it("does not send notification for sent messages", async () => {
-    const client = createMockClient([
-      {
-        id: "100",
-        messagesAdded: [
-          {
-            message: {
-              id: "msg-thread-3",
-              threadId: "thread-3",
-              labelIds: ["SENT"],
-            },
-          },
-        ],
-      },
-    ]);
-
-    await deltaSync(client, "account-1", "99");
-
+    const { client } = fakeClient({ history: [newMail("msg-thread-3", "thread-3", ["SENT"])], answer: wholeThread(["SENT"]) });
+    await deltaSync(client, A, "99");
     expect(mockNotify).not.toHaveBeenCalled();
+  });
+
+  it("notifies for a reply in a stored thread, fetching only that message", async () => {
+    await seedThread("t1", ["INBOX"]);
+    const reply = gmailMessage("r1", "t1", ["INBOX", "UNREAD"], { from: "Bob <bob@example.com>", subject: "Re: hi", date: 1_800_000_000_000 });
+    const { client, calls } = fakeClient({
+      history: [newMail("r1", "t1")],
+      answer: (c) => (c.path.startsWith("/messages/r1") ? ok(reply) : status(500)),
+    });
+    await deltaSync(client, A, "200");
+    expect(calls.map((c) => c.path)).toEqual(["/messages/r1?format=full"]);
+    expect(mockNotify).toHaveBeenCalledWith("Bob", "Re: hi", "t1", A, "bob@example.com");
+  });
+});
+
+describe("deltaSync", () => {
+  it("applies label-only changes with one history call and no fetches", async () => {
+    await seedThread("t1", ["INBOX", "UNREAD"]);
+    const { client, calls } = fakeClient({
+      history: [{ id: "101", labelsRemoved: [{ message: { id: "msg-t1", threadId: "t1" } as never, labelIds: ["UNREAD", "INBOX"] }] }],
+    });
+    await deltaSync(client, A, "200");
+    expect(client.getHistory).toHaveBeenCalledTimes(1);
+    expect(calls).toEqual([]);
+    expect(await labelsOf("t1")).toEqual([]);
+    const [t] = await db.select<{ is_read: number }[]>("SELECT is_read FROM threads WHERE id = 't1'");
+    expect(t!.is_read).toBe(1);
+    const [acct] = await db.select<{ history_id: string }[]>("SELECT history_id FROM accounts");
+    expect(acct!.history_id).toBe("200");
+  });
+
+  it("archives a muted thread that comes back to the inbox", async () => {
+    await seedThread("t1", ["Label_1"], "UPDATE threads SET is_muted = 1 WHERE id = $1");
+    const reply = gmailMessage("r1", "t1", ["INBOX", "UNREAD"], { date: 1_800_000_000_000 });
+    const { client } = fakeClient({ history: [newMail("r1", "t1")], answer: () => ok(reply) });
+    await deltaSync(client, A, "200");
+    expect(client.modifyThread).toHaveBeenCalledWith("t1", undefined, ["INBOX"]);
+    expect(await labelsOf("t1")).toEqual(["Label_1", "UNREAD"]);
+    const [m] = await db.select<{ label_ids: string }[]>("SELECT label_ids FROM messages WHERE id = 'r1'");
+    expect(JSON.parse(m!.label_ids)).not.toContain("INBOX");
+    expect(mockNotify).not.toHaveBeenCalled();
+  });
+
+  it("auto-archives by category for threads updated in place", async () => {
+    await seedThread("t1", ["Label_1"]);
+    await db.execute("INSERT INTO settings (key, value) VALUES ('auto_archive_categories', 'Promotions')");
+    mockCategory.mockReturnValue("Promotions");
+    const { client, calls } = fakeClient({
+      history: [{ id: "101", labelsAdded: [{ message: { id: "msg-t1", threadId: "t1" } as never, labelIds: ["INBOX"] }] }],
+    });
+    await deltaSync(client, A, "200");
+    expect(calls).toEqual([]);
+    expect(client.modifyThread).toHaveBeenCalledWith("t1", undefined, ["INBOX"]);
+    expect(await labelsOf("t1")).toEqual(["Label_1"]);
+    const [cat] = await db.select<{ category: string }[]>("SELECT category FROM thread_categories WHERE thread_id = 't1'");
+    expect(cat!.category).toBe("Promotions");
+  });
+
+  it("leaves threads with pending local operations alone", async () => {
+    await seedThread("t1", ["INBOX", "UNREAD"]);
+    await db.execute(
+      "INSERT INTO pending_operations (id, account_id, operation_type, resource_id, params) VALUES ('op', $1, 'markRead', 't1', '{}')",
+      [A],
+    );
+    const { client } = fakeClient({
+      history: [{ id: "101", labelsRemoved: [{ message: { id: "msg-t1", threadId: "t1" } as never, labelIds: ["INBOX"] }] }],
+    });
+    await deltaSync(client, A, "200");
+    expect(await labelsOf("t1")).toEqual(["INBOX", "UNREAD"]);
+  });
+
+  it("re-reads labels instead of applying changes when another build synced last", async () => {
+    await seedThread("t1", ["INBOX", "UNREAD"]);
+    // The stored labels are current up to 200, but the account resumes from 300.
+    const { client, calls } = fakeClient({
+      history: [{ id: "301", labelsRemoved: [{ message: { id: "msg-t1", threadId: "t1" } as never, labelIds: ["UNREAD"] }] }],
+      answer: () => ok({ id: "t1", messages: [{ id: "msg-t1", labelIds: [] }] }),
+    });
+    await deltaSync(client, A, "300");
+    expect(calls.map((c) => c.path.split("?")[0])).toEqual(["/threads/t1"]);
+    expect(calls[0]!.path).toContain("format=minimal");
+    expect(await labelsOf("t1")).toEqual([]);
+  });
+
+  it("asks for a full re-sync when the history id is too old", async () => {
+    const { client } = fakeClient({ historyError: new Error("Gmail API error: 404 Not Found") });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await expect(deltaSync(client, A, "1")).rejects.toThrow("HISTORY_EXPIRED");
+    warn.mockRestore();
+  });
+});
+
+describe("initialSync", () => {
+  it("lists 500 ids a page, fetches threads 50 per batch and stores the newest history id", async () => {
+    const ids = Array.from({ length: 120 }, (_, i) => ({ id: `t${i}` }));
+    const { client, calls } = fakeClient({
+      pages: [{ threads: ids.slice(0, 100), nextPageToken: "p2" }, { threads: ids.slice(100) }],
+      answer: (call) => {
+        if (call.path.startsWith("/threads/t7?")) return status(404, "gone");
+        const id = /^\/threads\/([^?]+)/.exec(call.path)![1]!;
+        return ok(gmailThread(id, [gmailMessage(`m-${id}`, id, ["INBOX"])], id === "t3" ? "999" : "150"));
+      },
+    });
+    const progress = vi.fn();
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    await initialSync(client, A, 30, progress);
+    errors.mockRestore();
+
+    expect(client.listThreads).toHaveBeenCalledWith(expect.objectContaining({ maxResults: 500, fields: "threads/id,nextPageToken" }));
+    // 100 + 20 ids → batches of 50, 50, 20 (pages are not merged).
+    expect(client.batch.mock.calls.map((c) => (c[0] as unknown[]).length)).toEqual([50, 50, 20]);
+    expect(calls).toHaveLength(120);
+    const [{ n }] = await db.select<{ n: number }[]>("SELECT COUNT(*) AS n FROM threads");
+    expect(n).toBe(119);
+    const [acct] = await db.select<{ history_id: string }[]>("SELECT history_id FROM accounts");
+    expect(acct!.history_id).toBe("999");
+    expect(progress).toHaveBeenLastCalledWith({ phase: "done", current: 120, total: 120 });
+    const [m] = await db.select<{ label_ids: string }[]>("SELECT label_ids FROM messages WHERE id = 'm-t0'");
+    expect(JSON.parse(m!.label_ids)).toEqual(["INBOX"]);
   });
 });

@@ -18,21 +18,14 @@ import {
 } from "../db/smartLabelRules";
 import { getBundleRules, setBundleRule, type DeliverySchedule } from "../db/bundleRules";
 import { searchMessages } from "../db/search";
-import {
-  archiveThread,
-  trashThread,
-  markThreadRead,
-  starThread,
-  addThreadLabel,
-  removeThreadLabel,
-} from "../emailActions";
+import { runBulkThreadAction } from "../bulkThreadActions";
+import type { Thread } from "@/stores/threadStore";
 import { useAccountStore } from "@/stores/accountStore";
 import { useLabelStore } from "@/stores/labelStore";
 import { useSmartFolderStore } from "@/stores/smartFolderStore";
 import { useUIStore } from "@/stores/uiStore";
 import { navigateToLabel } from "@/router/navigate";
 import { actOnSender, getLocalThreadsFromSender, unsubscribeSender } from "../senderMail";
-import { runPacedPerAccount } from "../gmailPacing";
 
 type Args = Record<string, unknown>;
 type Schema = { type: "object"; properties: Record<string, unknown>; required?: string[] };
@@ -502,30 +495,13 @@ export const TOOLS: AgentTool[] = [
       const labelId =
         action === "addLabel" || action === "removeLabel" ? await resolveLabel(accountId, need(a, "label")) : "";
 
-      const one = (id: string) => {
-        switch (action) {
-          case "archive":
-            return archiveThread(accountId, id, []);
-          case "trash":
-            return trashThread(accountId, id, []);
-          case "markRead":
-            return markThreadRead(accountId, id, [], true);
-          case "markUnread":
-            return markThreadRead(accountId, id, [], false);
-          case "star":
-            return starThread(accountId, id, [], true);
-          case "unstar":
-            return starThread(accountId, id, [], false);
-          case "addLabel":
-            return addThreadLabel(accountId, id, labelId);
-          case "removeLabel":
-            return removeThreadLabel(accountId, id, labelId);
-        }
-      };
-
-      const failed = await runPacedPerAccount(
-        ids.map((id) => ({ accountId, id })),
-        async ({ id }) => (await one(id)).success,
+      // Gmail accounts change in a few messages.batchModify calls; IMAP thread by thread.
+      const failed = await runBulkThreadAction(
+        ids.map((id) => ({ id, accountId }) as Thread),
+        action,
+        false,
+        undefined,
+        { labelId },
       );
       refreshLists();
       return { done: ids.length - failed, failed };
