@@ -3,10 +3,9 @@ import { useThreadStore } from "@/stores/threadStore";
 import { archiveThread, trashThread, markThreadRead, spamThread, permanentDeleteThread } from "./emailActions";
 import { deleteThread as deleteThreadFromDb } from "./db/threads";
 import { getMessagesForThread } from "./db/messages";
+import { runPacedPerAccount } from "./gmailPacing";
 
 export type BulkAction = "archive" | "trash" | "markRead" | "markUnread" | "spam" | "notSpam" | "deleteForever";
-
-const CONCURRENCY = 4;
 
 async function runOne(t: Thread, action: BulkAction): Promise<boolean> {
   switch (action) {
@@ -32,7 +31,8 @@ async function runOne(t: Thread, action: BulkAction): Promise<boolean> {
 
 /**
  * Apply one action to many threads. Each thread goes through emailActions
- * with its own account, so it works offline and across accounts.
+ * with its own account, so it works offline and across accounts. Calls are
+ * paced per account (see gmailPacing) to stay inside Gmail's per-user quota.
  * Returns how many threads failed.
  */
 export async function runBulkThreadAction(
@@ -44,22 +44,7 @@ export async function runBulkThreadAction(
   // One store update up front instead of one re-render per thread.
   if (removeFromList) useThreadStore.getState().removeThreads(threads.map((t) => t.id));
 
-  let failed = 0;
-  let next = 0;
-  let done = 0;
-  const worker = async () => {
-    while (next < threads.length) {
-      const t = threads[next++]!;
-      try {
-        if (!(await runOne(t, action))) failed++;
-      } catch {
-        failed++;
-      }
-      onProgress?.(++done, threads.length);
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, threads.length) }, worker));
-  return failed;
+  return runPacedPerAccount(threads, (t) => runOne(t, action), onProgress);
 }
 
 /**

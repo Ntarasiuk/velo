@@ -1,9 +1,9 @@
+import { Debouncer } from "@tanstack/pacer";
 import { useComposerStore } from "@/stores/composerStore";
 import { createDraft as createDraftAction, updateDraft as updateDraftAction } from "@/services/emailActions";
 import { buildRawEmail } from "@/utils/emailBuilder";
 import { useAccountStore } from "@/stores/accountStore";
 
-let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 let unsubscribe: (() => void) | null = null;
 let currentAccountId: string | null = null;
 
@@ -57,10 +57,8 @@ async function saveDraft(): Promise<void> {
   }
 }
 
-function scheduleSave(): void {
-  if (debounceTimer) clearTimeout(debounceTimer);
-  debounceTimer = setTimeout(saveDraft, DEBOUNCE_MS);
-}
+/** Saves DEBOUNCE_MS after the last content change. */
+const saveDebouncer = new Debouncer(() => void saveDraft(), { wait: DEBOUNCE_MS });
 
 /**
  * Start watching composerStore changes and auto-saving drafts.
@@ -82,7 +80,7 @@ export function startAutoSave(accountId: string): void {
         state.bcc !== prevState.bcc ||
         state.attachments !== prevState.attachments
       ) {
-        scheduleSave();
+        saveDebouncer.maybeExecute();
       }
     },
   );
@@ -92,10 +90,7 @@ export function startAutoSave(accountId: string): void {
  * Stop auto-saving and clean up.
  */
 export function stopAutoSave(): void {
-  if (debounceTimer) {
-    clearTimeout(debounceTimer);
-    debounceTimer = null;
-  }
+  saveDebouncer.cancel();
   if (unsubscribe) {
     unsubscribe();
     unsubscribe = null;

@@ -5,6 +5,7 @@ import {
   registerActionTypes,
   onAction,
 } from "@tauri-apps/plugin-notification";
+import { Batcher } from "@tanstack/pacer";
 import { getSetting } from "../db/settings";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { useComposerStore } from "../../stores/composerStore";
@@ -106,8 +107,24 @@ export async function initNotifications(): Promise<void> {
  * Show a notification for new emails.
  * Batches notifications to avoid spam during sync.
  */
-let pendingCount = 0;
-let notifyTimer: ReturnType<typeof setTimeout> | null = null;
+interface PendingNotification {
+  from: string;
+  subject: string;
+}
+
+/** Shows one notification 2s after the last new email of a burst, so a sync doesn't spam. */
+const notificationBatcher = new Batcher<PendingNotification>(
+  (batch) => {
+    const [first] = batch;
+    if (!first) return;
+    sendNotification(
+      batch.length === 1
+        ? { title: first.from, body: first.subject || "(No subject)", actionTypeId: "email" }
+        : { title: "Velo", body: `${batch.length} new emails`, actionTypeId: "email" },
+    );
+  },
+  { wait: 2000 },
+);
 
 export function queueNewEmailNotification(
   from: string,
@@ -118,32 +135,12 @@ export function queueNewEmailNotification(
 ): void {
   if (!notificationsEnabled) return;
 
-  pendingCount++;
-
   // Store context for action handling
   const ctx = { threadId, accountId, fromAddress, subject };
   lastNotificationContext = ctx;
   if (threadId) recentContexts.set(threadId, ctx);
 
-  // Debounce: wait 2s before showing, to batch during sync
-  if (notifyTimer) clearTimeout(notifyTimer);
-  notifyTimer = setTimeout(() => {
-    if (pendingCount === 1) {
-      sendNotification({
-        title: from,
-        body: subject || "(No subject)",
-        actionTypeId: "email",
-      });
-    } else if (pendingCount > 1) {
-      sendNotification({
-        title: "Velo",
-        body: `${pendingCount} new emails`,
-        actionTypeId: "email",
-      });
-    }
-    pendingCount = 0;
-    notifyTimer = null;
-  }, 2000);
+  notificationBatcher.addItem({ from, subject });
 }
 
 /**

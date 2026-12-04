@@ -1,4 +1,5 @@
-import { useState, useRef, useCallback, useEffect, useMemo } from "react";
+import { useState, useRef, useCallback, useMemo } from "react";
+import { useDebouncer } from "@tanstack/react-pacer";
 import {
   Combobox,
   ComboboxChip,
@@ -33,28 +34,26 @@ export function AddressInput({
   const [suggestions, setSuggestions] = useState<DbContact[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const highlightedRef = useRef<string | null>(null);
-  const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
-    };
-  }, []);
+  // Look up contacts 200ms after typing stops; cancelled on unmount.
+  const { maybeExecute: scheduleLookup, cancel: cancelLookup } = useDebouncer(
+    async (value: string) => {
+      const results = await searchContacts(value, 5);
+      setSuggestions(results);
+      setShowSuggestions(results.length > 0);
+    },
+    { wait: 200 },
+  );
 
   const handleInputChange = useCallback((value: string) => {
     setInputValue(value);
-    if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
     if (value.length >= 2) {
-      searchTimerRef.current = setTimeout(async () => {
-        const results = await searchContacts(value, 5);
-        setSuggestions(results);
-        setShowSuggestions(results.length > 0);
-      }, 200);
+      scheduleLookup(value);
     } else {
+      cancelLookup();
       setSuggestions([]);
       setShowSuggestions(false);
     }
-  }, []);
+  }, [scheduleLookup, cancelLookup]);
 
   const addAddress = useCallback(
     (address: string) => {
@@ -62,12 +61,12 @@ export function AddressInput({
       if (trimmed && !addresses.includes(trimmed)) {
         onChange([...addresses, trimmed]);
       }
-      if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+      cancelLookup();
       setInputValue("");
       setSuggestions([]);
       setShowSuggestions(false);
     },
-    [addresses, onChange],
+    [addresses, onChange, cancelLookup],
   );
 
   const handleValueChange = useCallback(

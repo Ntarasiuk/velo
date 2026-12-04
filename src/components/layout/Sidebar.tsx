@@ -50,6 +50,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useTaskStore } from "@/stores/taskStore";
+import { useSyncDone } from "@/hooks/useSyncDone";
 
 interface SidebarProps {
   collapsed: boolean;
@@ -333,25 +334,14 @@ export function Sidebar({ collapsed, onAddAccount }: SidebarProps) {
     if (activeAccountId && smartFolderTotal > 0) refreshSmartFolderCounts(countAccountId);
   }, [activeAccountId, countAccountId, smartFolderTotal, refreshSmartFolderCounts]);
 
-  // Reload labels and smart folder counts on sync completion (debounced to avoid waterfall from multiple emitters)
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const handler = () => {
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(() => {
-        if (activeAccountId) {
-          loadLabels(activeAccountId);
-          refreshSmartFolderCounts(countAccountId);
-        }
-        useUIStore.getState().setSyncingFolder(null);
-      }, 500);
-    };
-    window.addEventListener("velo-sync-done", handler);
-    return () => {
-      window.removeEventListener("velo-sync-done", handler);
-      if (timer) clearTimeout(timer);
-    };
-  }, [activeAccountId, countAccountId, loadLabels, refreshSmartFolderCounts]);
+  // Reload labels and smart folder counts once a burst of sync completions settles
+  useSyncDone(() => {
+    if (activeAccountId) {
+      loadLabels(activeAccountId);
+      refreshSmartFolderCounts(countAccountId);
+    }
+    useUIStore.getState().setSyncingFolder(null);
+  });
 
   const handleDeleteLabel = useCallback(async (labelId: string) => {
     if (!activeAccountId) return;

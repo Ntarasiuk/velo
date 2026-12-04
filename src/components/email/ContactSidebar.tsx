@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
+import { useDebouncer } from "@tanstack/react-pacer";
 import {
   Mail, Clock, X, Send, Copy, Star, UserPlus, Check, PenLine,
   Paperclip, Building2, ChevronDown, ChevronRight,
@@ -49,7 +50,6 @@ export function ContactSidebar({ email, name, accountId, onClose }: ContactSideb
   const [editNameValue, setEditNameValue] = useState("");
 
   const loadedRef = useRef<string | null>(null);
-  const notesTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const addedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const handleThreadClick = useCallback(async (threadId: string) => {
@@ -144,21 +144,21 @@ export function ContactSidebar({ email, name, accountId, onClose }: ContactSideb
     }
   }, [accountId, email, name, isVip]);
 
+  // Save notes 1s after typing stops; a pending save is written on unmount instead of dropped.
+  const { maybeExecute: scheduleNotesSave, cancel: cancelNotesSave } = useDebouncer(
+    (address: string, value: string) => void updateContactNotes(address, value),
+    { wait: 1000, onUnmount: (d) => d.flush() },
+  );
+
   const handleNotesChange = useCallback((value: string) => {
     setNotes(value);
-    if (notesTimerRef.current) clearTimeout(notesTimerRef.current);
-    notesTimerRef.current = setTimeout(() => {
-      updateContactNotes(email, value);
-    }, 1000);
-  }, [email]);
+    scheduleNotesSave(email, value);
+  }, [email, scheduleNotesSave]);
 
   const handleNotesBlur = useCallback(() => {
-    if (notesTimerRef.current) {
-      clearTimeout(notesTimerRef.current);
-      notesTimerRef.current = null;
-    }
+    cancelNotesSave();
     updateContactNotes(email, notes);
-  }, [email, notes]);
+  }, [email, notes, cancelNotesSave]);
 
   const handleAddContact = useCallback(async () => {
     await upsertContact(email, name);
@@ -185,7 +185,6 @@ export function ContactSidebar({ email, name, accountId, onClose }: ContactSideb
   // Cleanup all timers on unmount
   useEffect(() => {
     return () => {
-      if (notesTimerRef.current) clearTimeout(notesTimerRef.current);
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
       if (addedTimerRef.current) clearTimeout(addedTimerRef.current);
     };

@@ -3,6 +3,7 @@ import { getAllAccounts } from "./db/accounts";
 import { getGmailClient } from "./gmail/tokenManager";
 import { archiveThread, markThreadRead, trashThread } from "./emailActions";
 import { useThreadStore } from "@/stores/threadStore";
+import { runPacedPerAccount } from "./gmailPacing";
 
 export type SenderAction = "markRead" | "archive" | "trash";
 
@@ -19,7 +20,6 @@ export interface SenderThread {
 
 /** Hard stop for one sweep, so a typo'd address can't walk an entire mailbox. */
 const SERVER_CAP = 5000;
-const CONCURRENCY = 4;
 
 /** Threads on this device with at least one message from the address, newest first. */
 export async function getLocalThreadsFromSender(email: string): Promise<SenderThread[]> {
@@ -117,10 +117,7 @@ export async function actOnSender(
     useThreadStore.getState().removeThreads(jobs.filter((j) => j.isLocal).map((j) => j.id));
   }
 
-  let done = 0;
-  let failed = 0;
-  let next = 0;
-  const run = async (job: (typeof jobs)[number]) => {
+  const run = async (job: (typeof jobs)[number]): Promise<boolean> => {
     if (job.isLocal) {
       const result =
         action === "markRead"
@@ -128,27 +125,16 @@ export async function actOnSender(
           : action === "archive"
             ? await archiveThread(job.accountId, job.id, [])
             : await trashThread(job.accountId, job.id, []);
-      if (!result.success) throw new Error(result.error);
-      return;
+      return result.success;
     }
     // Not synced to this device: change it on the server directly.
     const client = await getGmailClient(job.accountId);
     if (action === "markRead") await client.modifyThread(job.id, undefined, ["UNREAD"]);
     else if (action === "archive") await client.modifyThread(job.id, undefined, ["INBOX"]);
     else await client.modifyThread(job.id, ["TRASH"], ["INBOX"]);
+    return true;
   };
-  const worker = async () => {
-    while (next < jobs.length) {
-      const job = jobs[next++]!;
-      try {
-        await run(job);
-      } catch {
-        failed++;
-      }
-      onProgress?.(++done, jobs.length);
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, jobs.length) }, worker));
+  const failed = await runPacedPerAccount(jobs, run, onProgress);
   window.dispatchEvent(new Event("velo-sync-done"));
   return { done: jobs.length - failed, failed, localOnlyAccounts };
 }

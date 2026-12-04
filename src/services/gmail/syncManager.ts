@@ -1,3 +1,4 @@
+import { AsyncQueuer } from "@tanstack/pacer";
 import { getGmailClient } from "./tokenManager";
 import { initialSync, deltaSync, type SyncProgress } from "./sync";
 import { getAccount, clearAccountHistoryId } from "../db/accounts";
@@ -47,8 +48,9 @@ export function refreshMail(): Promise<void> {
   return runSync(syncAccountIds);
 }
 
-/** Refresh unless a sync finished within the last `minAgeMs`. */
+/** Refresh unless a sync is running or finished within the last `minAgeMs`. */
 export function refreshMailIfStale(minAgeMs: number): void {
+  if (!syncQueue.store.state.isIdle) return;
   if (Date.now() - lastSyncAt >= minAgeMs) void refreshMail();
 }
 
@@ -62,8 +64,6 @@ function mapImapPhase(phase: string): "labels" | "threads" | "messages" | "done"
 }
 
 let syncTimer: ReturnType<typeof setInterval> | null = null;
-let syncPromise: Promise<void> | null = null;
-let pendingAccountIds: string[] | null = null;
 
 export type SyncStatusCallback = (
   accountId: string,
@@ -289,34 +289,38 @@ async function syncAccountInternal(accountId: string): Promise<void> {
   }
 }
 
+interface SyncJob {
+  accountId: string;
+  done: Promise<void>;
+  resolve: () => void;
+}
+
+/**
+ * One account syncs at a time, in request order. An account already waiting
+ * is not queued twice; one that is syncing right now is queued again so
+ * changes made during its run are picked up.
+ */
+const syncQueue = new AsyncQueuer<SyncJob>((job) => syncAccountInternal(job.accountId), {
+  concurrency: 1,
+  throwOnError: false,
+  onSettled: (job) => {
+    lastSyncAt = Date.now();
+    job.resolve();
+  },
+});
+
+function enqueueSync(accountId: string): Promise<void> {
+  const waiting = syncQueue.peekPendingItems().find((j) => j.accountId === accountId);
+  if (waiting) return waiting.done;
+  let resolve!: () => void;
+  const done = new Promise<void>((r) => (resolve = r));
+  syncQueue.addItem({ accountId, done, resolve });
+  return done;
+}
+
+/** Sync the accounts, queued behind any sync in progress; resolves when all of them are done. */
 async function runSync(accountIds: string[]): Promise<void> {
-  if (syncPromise) {
-    // Queue these accounts, merging with any already-pending IDs
-    const existing = new Set(pendingAccountIds ?? []);
-    for (const id of accountIds) existing.add(id);
-    pendingAccountIds = [...existing];
-    return syncPromise;
-  }
-
-  syncPromise = (async () => {
-    try {
-      for (const id of accountIds) {
-        await syncAccountInternal(id);
-      }
-    } finally {
-      syncPromise = null;
-      lastSyncAt = Date.now();
-    }
-
-    // Drain the queue — if something was queued while we were syncing, run it now
-    if (pendingAccountIds) {
-      const queued = pendingAccountIds;
-      pendingAccountIds = null;
-      await runSync(queued);
-    }
-  })();
-
-  return syncPromise;
+  await Promise.all(accountIds.map(enqueueSync));
 }
 
 /**

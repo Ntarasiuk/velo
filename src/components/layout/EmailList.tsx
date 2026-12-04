@@ -32,6 +32,7 @@ import { getBundledSenders } from "@/services/db/senderRules";
 import { EXTRAS_CHANGED, mergeThreads } from "@/services/threadExtrasActions";
 import { GitMerge, RefreshCw, MailCheck } from "lucide-react";
 import { refreshMail } from "@/services/gmail/syncManager";
+import { useSyncDone } from "@/hooks/useSyncDone";
 import { navigateToLabel as goTo } from "@/router/navigate";
 import { Archive, Trash2, X, Ban, Filter, ChevronRight, Package, FolderSearch, Pencil, Mail, MailOpen } from "lucide-react";
 import { Tooltip } from "../ui/Tooltip";
@@ -576,19 +577,8 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
     }
   }, [selectedThreadId]);
 
-  // Listen for sync completion to reload (debounced to avoid waterfall from multiple emitters)
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const handler = () => {
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(() => loadThreads(), 500);
-    };
-    window.addEventListener("velo-sync-done", handler);
-    return () => {
-      window.removeEventListener("velo-sync-done", handler);
-      if (timer) clearTimeout(timer);
-    };
-  }, [loadThreads]);
+  // Reload once a burst of sync completions settles
+  useSyncDone(() => void loadThreads());
 
   // Infinite scroll: load more when near bottom
   useEffect(() => {
