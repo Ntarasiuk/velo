@@ -1,5 +1,5 @@
 import { ListThread } from "./ListThread";
-import { memo, useCallback, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Archive, Trash2, MailOpen, MailX, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
@@ -10,6 +10,10 @@ import { runBulkThreadAction, unsubscribeFromSender, type BulkAction } from "@/s
 
 /** Threads rendered per expanded group before "Show more". */
 const GROUP_PAGE = 50;
+
+/** Group headers mounted per scroll step. */
+const HEADER_PAGE = 120;
+const GROUP_NOUN: Record<Exclude<GroupBy, "none">, string> = { sender: "sender", subject: "subject", time: "period" };
 
 interface GroupedThreadListProps {
   threads: Thread[];
@@ -37,6 +41,23 @@ export function GroupedThreadList({
   accountEmails,
 }: GroupedThreadListProps) {
   const groups = useMemo(() => groupThreads(threads, groupBy), [threads, groupBy]);
+  // Thousands of senders: mount headers a page at a time as the list scrolls.
+  const [shown, setShown] = useState(HEADER_PAGE);
+  useEffect(() => setShown(HEADER_PAGE), [groupBy]);
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+  const hasMoreGroups = shown < groups.length;
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || !hasMoreGroups) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) setShown((n) => n + HEADER_PAGE);
+      },
+      { rootMargin: "800px 0px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [hasMoreGroups]);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [status, setStatus] = useState<Map<string, string>>(() => new Map());
 
@@ -77,7 +98,10 @@ export function GroupedThreadList({
 
   return (
     <>
-      {groups.map((group) => {
+      <div className="px-4 py-1.5 text-xs text-text-tertiary border-b border-border-secondary">
+        {groups.length.toLocaleString()} {GROUP_NOUN[groupBy]}{groups.length === 1 ? "" : "s"} · {threads.length.toLocaleString()} conversations
+      </div>
+      {groups.slice(0, shown).map((group) => {
         const isExpanded = expanded.has(group.key);
         return (
           <div key={group.key}>
@@ -104,6 +128,7 @@ export function GroupedThreadList({
           </div>
         );
       })}
+      {hasMoreGroups && <div ref={sentinelRef} aria-hidden="true" className="h-px" />}
     </>
   );
 }
@@ -165,7 +190,7 @@ const GroupHeader = memo(function GroupHeader({
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false);
       }}
-      className="w-full flex items-center gap-3 px-4 py-2.5 border-b border-border-secondary hover:bg-bg-hover cursor-pointer select-none"
+      className="w-full flex items-center gap-3 px-4 py-2.5 border-b border-border-secondary hover:bg-bg-hover cursor-pointer select-none [content-visibility:auto] [contain-intrinsic-size:auto_52px]"
     >
       <ChevronRight
         size={14}

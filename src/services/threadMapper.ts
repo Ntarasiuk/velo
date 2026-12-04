@@ -117,3 +117,25 @@ export async function mapDbThreads(dbThreads: DbThread[]): Promise<Thread[]> {
   }
   return foldMerged(threads, extras, missing);
 }
+
+/**
+ * Full list threads for (account, thread) refs, in the refs' order, with a few
+ * batched queries instead of several per thread. Used for smart folders.
+ */
+export async function mapThreadRefs(refs: { account_id: string; thread_id: string }[]): Promise<Thread[]> {
+  const order = new Map<string, number>();
+  const byAccount = new Map<string, string[]>();
+  for (const r of refs) {
+    const key = extrasKey(r.account_id, r.thread_id);
+    if (order.has(key)) continue;
+    order.set(key, order.size);
+    const ids = byAccount.get(r.account_id);
+    if (ids) ids.push(r.thread_id);
+    else byAccount.set(r.account_id, [r.thread_id]);
+  }
+  const rows: DbThread[] = [];
+  for (const [accountId, ids] of byAccount) rows.push(...(await getThreadsByIds(ids, accountId)));
+  const threads = await mapDbThreads(rows);
+  const rank = (t: Thread) => order.get(extrasKey(t.accountId, t.id)) ?? Number.MAX_SAFE_INTEGER;
+  return threads.sort((a, b) => Number(b.isPinned) - Number(a.isPinned) || rank(a) - rank(b));
+}

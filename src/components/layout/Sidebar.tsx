@@ -250,6 +250,8 @@ export function Sidebar({ collapsed, onAddAccount }: SidebarProps) {
   const setInboxViewMode = useUIStore((s) => s.setInboxViewMode);
   const activeCategory = useActiveCategory();
   const activeAccountId = useAccountStore((s) => s.activeAccountId);
+  // Shared smart folders count every account in the all-accounts view.
+  const countAccountId = useAccountStore((s) => (s.unifiedInbox && s.accounts.length > 1 ? null : s.activeAccountId));
   const labels = useLabelStore((s) => s.labels);
   const loadLabels = useLabelStore((s) => s.loadLabels);
   const deleteLabel = useLabelStore((s) => s.deleteLabel);
@@ -324,10 +326,12 @@ export function Sidebar({ collapsed, onAddAccount }: SidebarProps) {
   // Load smart folders when active account changes
   useEffect(() => {
     loadSmartFolders(activeAccountId ?? undefined);
-    if (activeAccountId) {
-      refreshSmartFolderCounts(activeAccountId);
-    }
-  }, [activeAccountId, loadSmartFolders, refreshSmartFolderCounts]);
+  }, [activeAccountId, loadSmartFolders]);
+  // Counted once the folders have loaded, and again when the account scope changes.
+  const smartFolderTotal = useSmartFolderStore((s) => s.folders.length);
+  useEffect(() => {
+    if (activeAccountId && smartFolderTotal > 0) refreshSmartFolderCounts(countAccountId);
+  }, [activeAccountId, countAccountId, smartFolderTotal, refreshSmartFolderCounts]);
 
   // Reload labels and smart folder counts on sync completion (debounced to avoid waterfall from multiple emitters)
   useEffect(() => {
@@ -337,7 +341,7 @@ export function Sidebar({ collapsed, onAddAccount }: SidebarProps) {
       timer = setTimeout(() => {
         if (activeAccountId) {
           loadLabels(activeAccountId);
-          refreshSmartFolderCounts(activeAccountId);
+          refreshSmartFolderCounts(countAccountId);
         }
         useUIStore.getState().setSyncingFolder(null);
       }, 500);
@@ -347,7 +351,7 @@ export function Sidebar({ collapsed, onAddAccount }: SidebarProps) {
       window.removeEventListener("velo-sync-done", handler);
       if (timer) clearTimeout(timer);
     };
-  }, [activeAccountId, loadLabels, refreshSmartFolderCounts]);
+  }, [activeAccountId, countAccountId, loadLabels, refreshSmartFolderCounts]);
 
   const handleDeleteLabel = useCallback(async (labelId: string) => {
     if (!activeAccountId) return;

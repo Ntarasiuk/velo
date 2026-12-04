@@ -46,22 +46,22 @@ export function resolveQueryTokens(query: string): string {
  */
 export function getSmartFolderSearchQuery(
   rawQuery: string,
-  accountId: string,
+  accountId: string | null,
   limit?: number,
 ): { sql: string; params: unknown[] } {
   const resolved = resolveQueryTokens(rawQuery);
   const parsed = parseSearchQuery(resolved);
-  return buildSearchQuery(parsed, accountId, limit ?? 50);
+  return buildSearchQuery(parsed, accountId ?? undefined, limit ?? 50);
 }
 
 /** Unread messages matching a smart folder's query, up to `limit` rows. */
 export function getSmartFolderUnreadQuery(
   rawQuery: string,
-  accountId: string,
+  accountId: string | null,
   limit: number,
 ): { sql: string; params: unknown[] } {
   const parsed = parseSearchQuery(resolveQueryTokens(rawQuery));
-  return buildSearchQuery({ ...parsed, isUnread: true }, accountId, limit);
+  return buildSearchQuery({ ...parsed, isUnread: true }, accountId ?? undefined, limit);
 }
 
 /**
@@ -70,18 +70,18 @@ export function getSmartFolderUnreadQuery(
  */
 export function getSmartFolderUnreadCount(
   rawQuery: string,
-  accountId: string,
+  accountId: string | null,
 ): { sql: string; params: unknown[] } {
   const resolved = resolveQueryTokens(rawQuery);
   const parsed = parseSearchQuery(resolved);
 
   // Force unread filter
   const withUnread = { ...parsed, isUnread: true };
-  const { sql: baseSql, params } = buildSearchQuery(withUnread, accountId, 999999);
+  const { sql: baseSql, params } = buildSearchQuery(withUnread, accountId ?? undefined, 999999);
 
   // Replace SELECT ... FROM with SELECT COUNT(DISTINCT ...) FROM and remove LIMIT
   const countSql = baseSql
-    .replace(/SELECT DISTINCT[\s\S]*?(?=\bFROM\s)/i, "SELECT COUNT(DISTINCT m.id) as count ")
+    .replace(/SELECT DISTINCT[\s\S]*?(?=\bFROM\s)/i, "SELECT COUNT(DISTINCT m.account_id || ':' || m.thread_id) as count ")
     .replace(/ORDER BY[\s\S]*?(?=LIMIT|$)/i, "")
     .replace(/LIMIT \$\d+/i, "");
 

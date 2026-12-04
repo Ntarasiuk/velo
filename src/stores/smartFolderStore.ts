@@ -50,7 +50,7 @@ interface SmartFolderState {
     updates: { name?: string; query?: string; icon?: string; color?: string },
   ) => Promise<void>;
   deleteFolder: (id: string) => Promise<void>;
-  refreshUnreadCounts: (accountId: string) => Promise<void>;
+  refreshUnreadCounts: (accountId: string | null) => Promise<void>;
 }
 
 export const useSmartFolderStore = create<SmartFolderState>((set, get) => ({
@@ -112,7 +112,7 @@ export const useSmartFolderStore = create<SmartFolderState>((set, get) => ({
     });
   },
 
-  refreshUnreadCounts: async (accountId: string) => {
+  refreshUnreadCounts: async (accountId: string | null) => {
     const { folders } = get();
     const counts: Record<string, number> = {};
 
@@ -120,9 +120,10 @@ export const useSmartFolderStore = create<SmartFolderState>((set, get) => ({
       const db = await getDb();
       for (const folder of folders) {
         try {
+          // Shared folders (no account) count every account in the all-accounts view.
           const { sql, params } = getSmartFolderUnreadCount(
             folder.query,
-            accountId,
+            folder.accountId ?? accountId,
           );
           const rows = await db.select<{ count: number }[]>(sql, params);
           counts[folder.id] = rows[0]?.count ?? 0;

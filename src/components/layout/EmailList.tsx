@@ -24,9 +24,9 @@ import { useSmartFolderStore } from "@/stores/smartFolderStore";
 import { useContextMenuStore } from "@/stores/contextMenuStore";
 import { useComposerStore } from "@/stores/composerStore";
 import { getMessagesForThread } from "@/services/db/messages";
-import { getSmartFolderSearchQuery, getSmartFolderUnreadQuery, mapSmartFolderRows, type SmartFolderRow } from "@/services/search/smartFolderQuery";
+import { getSmartFolderSearchQuery, getSmartFolderUnreadQuery, type SmartFolderRow } from "@/services/search/smartFolderQuery";
 import { getDb } from "@/services/db/connection";
-import { mapDbThreads } from "@/services/threadMapper";
+import { mapDbThreads, mapThreadRefs } from "@/services/threadMapper";
 import { extrasKey, getPileRefs, type Pile } from "@/services/db/threadExtras";
 import { getBundledSenders } from "@/services/db/senderRules";
 import { EXTRAS_CHANGED, mergeThreads } from "@/services/threadExtrasActions";
@@ -63,7 +63,10 @@ const GROUP_BY_OPTIONS: SelectOption<GroupChoice>[] = [
   { value: "time", label: "By time" },
 ];
 // Grouping needs the whole folder, not a page, to count each group.
-const GROUP_LIMIT = 2000;
+// Grouping and select-all load the whole folder so group counts are real.
+const GROUP_LIMIT = 50000;
+const SMART_FOLDER_PAGE = 1000;
+const SMART_FOLDER_ALL = 100000;
 const MARK_ALL_LIMIT = 20000;
 
 // Map sidebar labels to Gmail label IDs
@@ -97,8 +100,14 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
   const accounts = useAccountStore((s) => s.accounts);
   const unifiedInbox = useAccountStore((s) => s.unifiedInbox);
   const activeLabel = useActiveLabel();
-  // System folders can span accounts; custom labels and smart folders belong to one.
-  const isUnified = unifiedInbox && accounts.length > 1 && LABEL_MAP[activeLabel] !== undefined;
+  const smartFolders = useSmartFolderStore((s) => s.folders);
+  // Detect smart folder mode
+  const isSmartFolder = activeLabel.startsWith("smart-folder:");
+  const smartFolderId = isSmartFolder ? activeLabel.replace("smart-folder:", "") : null;
+  const activeSmartFolder = smartFolderId ? smartFolders.find((f) => f.id === smartFolderId) ?? null : null;
+  // System folders and shared smart folders can span accounts; custom labels belong to one.
+  const isUnified = unifiedInbox && accounts.length > 1
+    && (LABEL_MAP[activeLabel] !== undefined || (activeSmartFolder !== null && activeSmartFolder.accountId === null));
   // null = every account. Stays null while the active account follows the selected thread.
   const listAccountId = isUnified ? null : activeAccountId;
   const hasAccount = activeAccountId !== null;
@@ -116,12 +125,6 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
   const [bundledSenders, setBundledSenders] = useState<Set<string>>(() => new Set());
   const readingPanePosition = useUIStore((s) => s.readingPanePosition);
   const userLabels = useLabelStore((s) => s.labels);
-  const smartFolders = useSmartFolderStore((s) => s.folders);
-
-  // Detect smart folder mode
-  const isSmartFolder = activeLabel.startsWith("smart-folder:");
-  const smartFolderId = isSmartFolder ? activeLabel.replace("smart-folder:", "") : null;
-  const activeSmartFolder = smartFolderId ? smartFolders.find((f) => f.id === smartFolderId) ?? null : null;
 
   const inboxViewMode = useUIStore((s) => s.inboxViewMode);
   const routerCategory = useActiveCategory();
@@ -222,7 +225,7 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
     if (searching !== null || pile) {
       refs = loaded.filter((t) => !t.isRead).map((t) => ({ account_id: t.accountId, id: t.id }));
     } else if (isSmartFolder && activeSmartFolder) {
-      const { sql, params } = getSmartFolderUnreadQuery(activeSmartFolder.query, listAccountId!, MARK_ALL_LIMIT);
+      const { sql, params } = getSmartFolderUnreadQuery(activeSmartFolder.query, listAccountId, MARK_ALL_LIMIT);
       const rows = await (await getDb()).select<SmartFolderRow[]>(sql, params);
       refs = rows.map((r) => ({ account_id: r.account_id, id: r.thread_id }));
     } else {
@@ -310,14 +313,15 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
     try {
       // Smart folder query path
       if (isSmartFolder && activeSmartFolder) {
+        // Rows are messages, so the limit is set well above the thread count shown.
         const { sql, params } = getSmartFolderSearchQuery(
           activeSmartFolder.query,
-          listAccountId!,
-          PAGE_SIZE,
+          listAccountId,
+          pageSize === GROUP_LIMIT ? SMART_FOLDER_ALL : SMART_FOLDER_PAGE,
         );
         const db = await getDb();
         const rows = await db.select<SmartFolderRow[]>(sql, params);
-        const mapped = await mapSmartFolderRows(rows);
+        const mapped = await mapThreadRefs(rows);
         setThreads(mapped);
         setHasMore(false); // Smart folders load all at once
       } else if (pile) {
