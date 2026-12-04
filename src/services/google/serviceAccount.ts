@@ -65,7 +65,8 @@ export async function signServiceAccountJwt(
   const header = { alg: "RS256", typ: "JWT" };
   const claims = {
     iss: key.clientEmail,
-    sub: subject,
+    // No subject: act as the service account itself (e.g. Pub/Sub), not a delegated user.
+    ...(subject ? { sub: subject } : {}),
     scope: scopes.join(" "),
     aud: key.tokenUri ?? DEFAULT_TOKEN_URI,
     iat: nowSeconds,
@@ -107,6 +108,16 @@ async function requestToken(
       assertion,
     }),
   });
+}
+
+/** Token for the service account's own identity, for the given scopes. */
+export async function mintOwnServiceAccountToken(
+  key: ServiceAccountKey,
+  scopes: string[],
+): Promise<ServiceAccountToken> {
+  const response = await requestToken(key, "", scopes);
+  if (!response.ok) throw new Error(`Service account sign-in failed: ${await response.text()}`);
+  return response.json();
 }
 
 /**

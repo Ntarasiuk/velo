@@ -374,6 +374,10 @@ export const TOOLS: AgentTool[] = [
         allAccounts: acc.unifiedInbox,
         activeAccountId: acc.activeAccountId,
         path: window.location.hash.replace(/^#/, ""),
+        // Last Gmail push notification per account (ms since epoch).
+        pushNotified: Object.fromEntries(
+          (await import("@/services/gmail/pushService")).getLastNotified(),
+        ),
       };
     },
   },

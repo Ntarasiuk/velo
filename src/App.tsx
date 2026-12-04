@@ -347,6 +347,10 @@ export default function App() {
         // Start background sync for active accounts
         if (activeIds.length > 0) {
           startBackgroundSync(activeIds);
+          // Instant new mail where Gmail push is set up; polling stays as the fallback.
+          void import("./services/gmail/pushService")
+            .then((m) => m.startPush((accountId) => void triggerSync([accountId])))
+            .catch((err) => console.warn("Gmail push unavailable:", err));
         }
 
         // Start snooze, scheduled send, follow-up, bundle, and queue checkers
