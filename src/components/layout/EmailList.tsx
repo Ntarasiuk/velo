@@ -30,7 +30,7 @@ import { mapDbThreads } from "@/services/threadMapper";
 import { extrasKey, getPileRefs, type Pile } from "@/services/db/threadExtras";
 import { getBundledSenders } from "@/services/db/senderRules";
 import { EXTRAS_CHANGED, mergeThreads } from "@/services/threadExtrasActions";
-import { GitMerge, RefreshCw } from "lucide-react";
+import { GitMerge, RefreshCw, MailCheck } from "lucide-react";
 import { refreshMail } from "@/services/gmail/syncManager";
 import { navigateToLabel as goTo } from "@/router/navigate";
 import { Archive, Trash2, X, Ban, Filter, ChevronRight, Package, FolderSearch, Pencil, Mail, MailOpen } from "lucide-react";
@@ -64,6 +64,7 @@ const GROUP_BY_OPTIONS: SelectOption<GroupChoice>[] = [
 ];
 // Grouping needs the whole folder, not a page, to count each group.
 const GROUP_LIMIT = 2000;
+const MARK_ALL_LIMIT = 5000;
 
 // Map sidebar labels to Gmail label IDs
 const LABEL_MAP: Record<string, string> = {
@@ -209,6 +210,31 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
   }, [activeLabel, handleDraftClick]);
 
   const [bulkStatus, setBulkStatus] = useState<string | null>(null);
+
+  /**
+   * Every unread conversation in this view, not just the loaded page.
+   * Search results, piles and smart folders are already fully loaded.
+   */
+  const markAllRead = useCallback(async (): Promise<number> => {
+    let targets: Thread[];
+    const { searchThreadIds: searching, threads: loaded } = useThreadStore.getState();
+    if (searching !== null || pile || isSmartFolder) {
+      targets = loaded.filter((t) => !t.isRead);
+    } else {
+      const rows = activeLabel === "inbox" && activeCategory !== "All"
+        ? await getThreadsForCategory(listAccountId, activeCategory, MARK_ALL_LIMIT, 0, "unread")
+        : await getThreadsForAccount(listAccountId, (LABEL_MAP[activeLabel] ?? activeLabel) || undefined, MARK_ALL_LIMIT, 0, "unread");
+      targets = await mapDbThreads(rows);
+    }
+    if (targets.length === 0) return 0;
+    // Show them read at once; the server catches up in the background.
+    const ids = new Set(targets.map((t) => t.id));
+    const store = useThreadStore.getState();
+    store.setThreads(store.threads.map((t) => (ids.has(t.id) && !t.isRead ? { ...t, isRead: true } : t)));
+    await runBulkThreadAction(targets, "markRead", false);
+    window.dispatchEvent(new Event("velo-sync-done"));
+    return targets.length;
+  }, [pile, isSmartFolder, activeLabel, activeCategory, listAccountId]);
 
   const runBulk = async (action: BulkAction) => {
     const { selectedThreadIds: ids, threadMap } = useThreadStore.getState();
@@ -610,6 +636,7 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
         <RefreshButton />
+        {activeLabel !== "drafts" && activeLabel !== "sent" && <MarkAllReadButton run={markAllRead} />}
         <Select
           aria-label="Filter by read status"
           options={READ_FILTER_OPTIONS}
@@ -899,5 +926,27 @@ const RefreshButton = memo(function RefreshButton() {
       icon={<RefreshCw className={busy ? "size-4 animate-spin" : "size-4"} />}
       onClick={refresh}
     />
+  );
+});
+
+const MarkAllReadButton = memo(function MarkAllReadButton({ run }: { run: () => Promise<number> }) {
+  const [status, setStatus] = useState<string | null>(null);
+  const onClick = useCallback(() => {
+    setStatus("Marking…");
+    void run()
+      .then((n) => setStatus(n === 0 ? "Nothing unread" : `Marked ${n} read`))
+      .catch(() => setStatus("Couldn't mark all read"))
+      .finally(() => setTimeout(() => setStatus(null), 2500));
+  }, [run]);
+  return (
+    <>
+      {status && <span role="status" className="text-xs text-text-tertiary whitespace-nowrap">{status}</span>}
+      <IconButton
+        label="Mark all as read"
+        icon={<MailCheck className="size-4" />}
+        onClick={onClick}
+        disabled={status === "Marking…"}
+      />
+    </>
   );
 });
