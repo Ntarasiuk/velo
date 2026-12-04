@@ -13,7 +13,7 @@ import { getGmailClient } from "@/services/gmail/tokenManager";
 import { getMessagesForThread } from "@/services/db/messages";
 import { parseUnsubscribeUrl } from "@/components/email/MessageItem";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { triggerSync } from "@/services/gmail/syncManager";
+import { refreshMail } from "@/services/gmail/syncManager";
 
 /**
  * Parse a key binding string and check if it matches a keyboard event.
@@ -131,10 +131,7 @@ export function useKeyboardShortcuts() {
       // F5 sync works even when input is focused
       if (e.key === "F5") {
         e.preventDefault();
-        const syncActionId = singleKey.get("F5");
-        if (syncActionId) {
-          await executeAction(syncActionId);
-        }
+        await executeAction(singleKey.get("F5") ?? "app.syncFolder");
         return;
       }
 
@@ -474,11 +471,10 @@ async function executeAction(actionId: string): Promise<void> {
       window.dispatchEvent(new Event("velo-toggle-shortcuts-help"));
       break;
     case "app.syncFolder": {
-      if (activeAccountId) {
-        const currentLabel = getActiveLabel();
-        useUIStore.getState().setSyncingFolder(currentLabel);
-        triggerSync([activeAccountId]);
-      }
+      const currentLabel = getActiveLabel();
+      const ui = useUIStore.getState();
+      ui.setSyncingFolder(currentLabel);
+      void refreshMail().finally(() => ui.setSyncingFolder(null));
       break;
     }
   }

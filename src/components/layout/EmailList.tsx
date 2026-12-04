@@ -1,4 +1,4 @@
-import { useEffect, useCallback, useMemo, useRef, useState } from "react";
+import { useEffect, useCallback, useMemo, useRef, useState, memo } from "react";
 import { CSSTransition } from "react-transition-group";
 import { ThreadCard } from "../email/ThreadCard";
 import { GroupedThreadList } from "../email/GroupedThreadList";
@@ -30,7 +30,8 @@ import { mapDbThreads } from "@/services/threadMapper";
 import { extrasKey, getPileRefs, type Pile } from "@/services/db/threadExtras";
 import { getBundledSenders } from "@/services/db/senderRules";
 import { EXTRAS_CHANGED, mergeThreads } from "@/services/threadExtrasActions";
-import { GitMerge } from "lucide-react";
+import { GitMerge, RefreshCw } from "lucide-react";
+import { refreshMail } from "@/services/gmail/syncManager";
 import { navigateToLabel as goTo } from "@/router/navigate";
 import { Archive, Trash2, X, Ban, Filter, ChevronRight, Package, FolderSearch, Pencil, Mail, MailOpen } from "lucide-react";
 import { Tooltip } from "../ui/Tooltip";
@@ -608,6 +609,7 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
           <SearchBar />
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
+        <RefreshButton />
         <Select
           aria-label="Filter by read status"
           options={READ_FILTER_OPTIONS}
@@ -883,3 +885,19 @@ function EmptyStateForContext({
       return <EmptyState illustration={GenericEmptyIllustration} title="Nothing here" subtitle="No conversations with this label" />;
   }
 }
+
+const RefreshButton = memo(function RefreshButton() {
+  const [busy, setBusy] = useState(false);
+  const refresh = useCallback(() => {
+    setBusy(true);
+    void refreshMail().finally(() => setBusy(false));
+  }, []);
+  return (
+    <IconButton
+      label="Check for new mail"
+      shortcut="⌘R"
+      icon={<RefreshCw className={busy ? "size-4 animate-spin" : "size-4"} />}
+      onClick={refresh}
+    />
+  );
+});

@@ -18,6 +18,7 @@ import { getAllAccounts } from "./services/db/accounts";
 import { getSetting } from "./services/db/settings";
 import {
   startBackgroundSync,
+  refreshMailIfStale,
   stopBackgroundSync,
   syncAccount,
   triggerSync,
@@ -169,6 +170,19 @@ export default function App() {
       window.removeEventListener("velo-toggle-shortcuts-help", toggleHelp);
       window.removeEventListener("velo-toggle-ask-inbox", toggleAskInbox);
       window.removeEventListener("velo-move-to-folder", handleMoveToFolder);
+    };
+  }, []);
+
+  // Check for mail when the window comes back to the front
+  useEffect(() => {
+    const onFocus = () => {
+      if (!document.hidden) refreshMailIfStale(10_000);
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onFocus);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onFocus);
     };
   }, []);
 

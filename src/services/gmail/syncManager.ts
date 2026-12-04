@@ -11,7 +11,46 @@ import { hasCalendarSupport, getCalendarProvider } from "../calendar/providerFac
 import { getVisibleCalendars, upsertCalendar, updateCalendarSyncToken } from "../db/calendars";
 import { upsertCalendarEvent, deleteEventByRemoteId } from "../db/calendarEvents";
 
-const SYNC_INTERVAL_MS = 60_000; // 60 seconds — delta syncs are lightweight (single API call when idle)
+/** Delta syncs are one API call when idle, so short intervals are cheap. */
+export const DEFAULT_SYNC_INTERVAL_SECONDS = 60;
+export const SYNC_INTERVAL_SETTING = "sync_interval_seconds";
+
+let syncIntervalMs = DEFAULT_SYNC_INTERVAL_SECONDS * 1000;
+let syncAccountIds: string[] = [];
+let lastSyncAt = 0;
+
+function parseInterval(raw: string | null | undefined): number {
+  const seconds = parseInt(raw ?? "", 10);
+  return (seconds >= 10 ? seconds : DEFAULT_SYNC_INTERVAL_SECONDS) * 1000;
+}
+
+function armTimer(): void {
+  if (syncTimer) clearInterval(syncTimer);
+  syncTimer = setInterval(() => {
+    runSync(syncAccountIds);
+  }, syncIntervalMs);
+}
+
+/** Change how often mail is checked; applies immediately. */
+export function setSyncIntervalSeconds(seconds: number): void {
+  syncIntervalMs = parseInterval(String(seconds));
+  if (syncTimer) armTimer();
+}
+
+export function getSyncIntervalSeconds(): number {
+  return syncIntervalMs / 1000;
+}
+
+/** Check every account for new mail now. */
+export function refreshMail(): Promise<void> {
+  if (syncAccountIds.length === 0) return Promise.resolve();
+  return runSync(syncAccountIds);
+}
+
+/** Refresh unless a sync finished within the last `minAgeMs`. */
+export function refreshMailIfStale(minAgeMs: number): void {
+  if (Date.now() - lastSyncAt >= minAgeMs) void refreshMail();
+}
 
 /** Map IMAP sync phases to the SyncProgress phases the UI understands. */
 function mapImapPhase(phase: string): "labels" | "threads" | "messages" | "done" {
@@ -266,6 +305,7 @@ async function runSync(accountIds: string[]): Promise<void> {
       }
     } finally {
       syncPromise = null;
+      lastSyncAt = Date.now();
     }
 
     // Drain the queue — if something was queued while we were syncing, run it now
@@ -294,6 +334,7 @@ export async function syncAccount(accountId: string): Promise<void> {
  */
 export function startBackgroundSync(accountIds: string[], skipImmediateSync = false): void {
   stopBackgroundSync();
+  syncAccountIds = accountIds;
 
   if (!skipImmediateSync) {
     // Immediate sync
@@ -301,9 +342,13 @@ export function startBackgroundSync(accountIds: string[], skipImmediateSync = fa
   }
 
   // Periodic sync
-  syncTimer = setInterval(() => {
-    runSync(accountIds);
-  }, SYNC_INTERVAL_MS);
+  armTimer();
+  void getSetting(SYNC_INTERVAL_SETTING).then((raw) => {
+    const ms = parseInterval(raw);
+    if (ms === syncIntervalMs) return;
+    syncIntervalMs = ms;
+    if (syncTimer) armTimer();
+  });
 }
 
 /**

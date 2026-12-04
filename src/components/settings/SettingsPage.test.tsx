@@ -11,7 +11,7 @@ vi.mock("@/services/db/settings", () => ({
 }));
 vi.mock("@/services/db/accounts", () => ({ deleteAccount: vi.fn(), getAccount: vi.fn(async () => null) }));
 vi.mock("@/services/gmail/tokenManager", () => ({ removeClient: vi.fn(), reauthorizeAccount: vi.fn() }));
-vi.mock("@/services/gmail/syncManager", () => ({ triggerSync: vi.fn(), forceFullSync: vi.fn(), resyncAccount: vi.fn() }));
+vi.mock("@/services/gmail/syncManager", () => ({ triggerSync: vi.fn(), forceFullSync: vi.fn(), resyncAccount: vi.fn(), setSyncIntervalSeconds: vi.fn(), getSyncIntervalSeconds: () => 60, SYNC_INTERVAL_SETTING: "sync_interval_seconds" }));
 vi.mock("@/services/globalShortcut", () => ({ registerComposeShortcut: vi.fn(async () => {}), getCurrentShortcut: () => null, DEFAULT_SHORTCUT: "CmdOrCtrl+Shift+M" }));
 vi.mock("@/services/db/sendAsAliases", () => ({ getAliasesForAccount: vi.fn(async () => []), setDefaultAlias: vi.fn(), mapDbAlias: (a: unknown) => a }));
 vi.mock("@/services/db/pendingOperations", () => ({ getPendingOpsCount: async () => 0, getFailedOpsCount: async () => 2, retryFailedOperations: vi.fn(), clearFailedOperations: vi.fn() }));

@@ -8,7 +8,7 @@ import { GoogleConnectionsSection } from "./GoogleConnectionsSection";
 import { PROVIDER_MODELS, CLAUDE_CODE_MODELS, type AiProvider } from "@/services/ai/types";
 import { deleteAccount } from "@/services/db/accounts";
 import { removeClient, reauthorizeAccount } from "@/services/gmail/tokenManager";
-import { triggerSync, forceFullSync, resyncAccount } from "@/services/gmail/syncManager";
+import { triggerSync, forceFullSync, resyncAccount, setSyncIntervalSeconds, getSyncIntervalSeconds, SYNC_INTERVAL_SETTING } from "@/services/gmail/syncManager";
 import {
   registerComposeShortcut,
   getCurrentShortcut,
@@ -144,6 +144,13 @@ const SYNC_PERIOD_OPTIONS: SelectOption[] = [
   { value: "180", label: "Last 180 days" },
   { value: "365", label: "Last 1 year" },
 ];
+const SYNC_INTERVAL_OPTIONS: SelectOption[] = [
+  { value: "15", label: "Every 15 seconds" },
+  { value: "30", label: "Every 30 seconds" },
+  { value: "60", label: "Every minute" },
+  { value: "300", label: "Every 5 minutes" },
+  { value: "900", label: "Every 15 minutes" },
+];
 const AI_PROVIDER_OPTIONS: SelectOption<AiProvider>[] = [
   { value: "claude_code", label: "Claude subscription (Claude Code)" },
   { value: "claude", label: "Claude (Anthropic API key)" },
@@ -207,6 +214,7 @@ export function SettingsPage() {
   const [apiSettingsSaved, setApiSettingsSaved] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncPeriodDays, setSyncPeriodDays] = useState("365");
+  const [syncInterval, setSyncInterval] = useState(() => String(getSyncIntervalSeconds()));
   const [blockRemoteImages, setBlockRemoteImages] = useState(false);
   const [phishingDetectionEnabled, setPhishingDetectionEnabled] = useState(true);
   const [phishingSensitivity, setPhishingSensitivity] = useState<"low" | "default" | "high">("default");
@@ -1070,6 +1078,22 @@ export function SettingsPage() {
                     {isSyncing ? "Syncing..." : "Sync now"}
                   </Button>
                 </div>
+                <SettingRow label="Check automatically">
+                  <Select
+                    aria-label="Check automatically"
+                    options={SYNC_INTERVAL_OPTIONS}
+                    value={syncInterval}
+                    onValueChange={async (val) => {
+                      setSyncInterval(val);
+                      setSyncIntervalSeconds(Number(val));
+                      await setSetting(SYNC_INTERVAL_SETTING, val);
+                    }}
+                    className="w-48"
+                  />
+                </SettingRow>
+                <p className="text-xs text-text-tertiary">
+                  Also checks when you return to the window, or press ⌘R.
+                </p>
                 <div className="flex items-center justify-between">
                   <div>
                     <span className="text-sm text-text-secondary">
