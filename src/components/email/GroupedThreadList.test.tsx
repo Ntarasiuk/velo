@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, beforeAll, afterAll } from "vitest";
+import { useState } from "react";
 import { render, screen, fireEvent, act } from "@testing-library/react";
 import { GroupedThreadList } from "./GroupedThreadList";
 import type { Thread } from "@/stores/threadStore";
@@ -33,19 +34,38 @@ function makeThread(id: string): Thread {
   } as Thread;
 }
 
-function renderList() {
-  return render(
-    <GroupedThreadList
-      threads={[makeThread("t1"), makeThread("t2")]}
-      groupBy="sender"
-      selectedThreadId={null}
-      archiveRemoves
-      canTrash
-      onThreadClick={vi.fn()}
-      onThreadContextMenu={vi.fn()}
-      followUpThreadIds={new Set()}
-    />,
+/** jsdom has no layout: give scroll elements a viewport so the virtualizer renders rows. */
+const VIEWPORT = 600;
+let clientHeight: PropertyDescriptor | undefined;
+beforeAll(() => {
+  clientHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientHeight");
+  Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get: () => VIEWPORT });
+});
+afterAll(() => {
+  if (clientHeight) Object.defineProperty(HTMLElement.prototype, "clientHeight", clientHeight);
+});
+
+function Harness({ threads }: { threads: Thread[] }) {
+  const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null);
+  return (
+    <div ref={setScrollElement} style={{ overflowY: "auto" }}>
+      <GroupedThreadList
+        scrollElement={scrollElement}
+        threads={threads}
+        groupBy="sender"
+        selectedThreadId={null}
+        archiveRemoves
+        canTrash
+        onThreadClick={vi.fn()}
+        onThreadContextMenu={vi.fn()}
+        followUpThreadIds={new Set()}
+      />
+    </div>
   );
+}
+
+function renderList(threads = [makeThread("t1"), makeThread("t2")]) {
+  return render(<Harness threads={threads} />);
 }
 
 describe("GroupedThreadList", () => {
@@ -78,5 +98,26 @@ describe("GroupedThreadList", () => {
     fireEvent.keyDown(document.activeElement!, { key: "Enter" });
     expect(header).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByText("Subject t1")).toBeInTheDocument();
+  });
+
+  it("mounts only the group headers near the viewport", () => {
+    const threads = Array.from({ length: 2000 }, (_, i) => ({
+      ...makeThread(`t${i}`),
+      fromName: `Sender ${i}`,
+      fromAddress: `s${i}@example.com`,
+    }));
+    renderList(threads);
+    expect(screen.getByText("2,000 senders · 2,000 conversations")).toBeInTheDocument();
+    const headers = screen.getAllByRole("button", { expanded: false });
+    expect(headers.length).toBeGreaterThan(5);
+    expect(headers.length).toBeLessThan(40);
+  });
+
+  it("mounts only the open group's threads near the viewport", () => {
+    const threads = Array.from({ length: 60 }, (_, i) => makeThread(`t${i}`));
+    renderList(threads);
+    fireEvent.click(screen.getByRole("button", { expanded: false }));
+    expect(screen.getByText("Subject t0")).toBeInTheDocument();
+    expect(screen.queryByText("Subject t45")).not.toBeInTheDocument();
   });
 });

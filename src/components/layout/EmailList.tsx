@@ -1,4 +1,3 @@
-import { ListThread } from "../email/ListThread";
 import { useEffect, useCallback, useMemo, useRef, useState, memo } from "react";
 import { CSSTransition } from "react-transition-group";
 import { GroupedThreadList } from "../email/GroupedThreadList";
@@ -18,6 +17,7 @@ import { getThreadsForAccount, getThreadsForCategory, getThreadsByIds } from "@/
 import { getCategoriesForThreads, getCategoryUnreadCounts } from "@/services/db/threadCategories";
 import { getActiveFollowUpThreadIds } from "@/services/db/followUpReminders";
 import { getBundleRules, getHeldThreadIds, getBundleSummaries, type DbBundleRule } from "@/services/db/bundleRules";
+import type { RuleBundle } from "@/utils/inboxStream";
 import { getGmailClient } from "@/services/gmail/tokenManager";
 import { useLabelStore } from "@/stores/labelStore";
 import { useSmartFolderStore } from "@/stores/smartFolderStore";
@@ -33,7 +33,7 @@ import { EXTRAS_CHANGED, mergeThreads } from "@/services/threadExtrasActions";
 import { GitMerge, RefreshCw, MailCheck } from "lucide-react";
 import { refreshMail } from "@/services/gmail/syncManager";
 import { navigateToLabel as goTo } from "@/router/navigate";
-import { Archive, Trash2, X, Ban, Filter, ChevronRight, Package, FolderSearch, Pencil, Mail, MailOpen } from "lucide-react";
+import { Archive, Trash2, X, Ban, Filter, FolderSearch, Pencil, Mail, MailOpen } from "lucide-react";
 import { Tooltip } from "../ui/Tooltip";
 import { EmptyState } from "../ui/EmptyState";
 import { Button as UiButton } from "@ui-sdk/react/button";
@@ -47,6 +47,7 @@ import {
 } from "../ui/illustrations";
 
 const PAGE_SIZE = 50;
+const NO_RULE_BUNDLES: RuleBundle[] = [];
 
 const READ_FILTER_OPTIONS: SelectOption<"all" | "unread" | "read">[] = [
   { value: "all", label: "All" },
@@ -138,6 +139,12 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
   const [hasMore, setHasMore] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  // The lists virtualize against this element, so they re-render once it exists.
+  const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null);
+  const attachScrollContainer = useCallback((node: HTMLDivElement | null) => {
+    scrollContainerRef.current = node;
+    setScrollElement(node);
+  }, []);
   const [categoryMap, setCategoryMap] = useState<Map<string, string>>(() => new Map());
   const [categoryUnreadCounts, setCategoryUnreadCounts] = useState<Map<string, number>>(() => new Map());
   const [followUpThreadIds, setFollowUpThreadIds] = useState<Set<string>>(() => new Set());
@@ -291,6 +298,33 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
       return true;
     });
   }, [filteredThreads, activeLabel, activeCategory, categoryMap, bundledCategorySet, heldThreadIds]);
+
+  // Rule bundles listed above the stream in the "All" inbox, with the threads of open ones.
+  const ruleBundles = useMemo<RuleBundle[]>(() => {
+    if (activeLabel !== "inbox" || activeCategory !== "All" || bundleRules.length === 0) return NO_RULE_BUNDLES;
+    return bundleRules.flatMap((rule) => {
+      const summary = bundleSummaries.get(rule.category);
+      if (!summary || summary.count === 0) return [];
+      const expanded = expandedBundles.has(rule.category);
+      return [{
+        category: rule.category,
+        count: summary.count,
+        latestSender: summary.latestSender,
+        latestSubject: summary.latestSubject,
+        expanded,
+        threads: expanded ? filteredThreads.filter((t) => categoryMap.get(t.id) === rule.category) : [],
+      }];
+    });
+  }, [activeLabel, activeCategory, bundleRules, bundleSummaries, expandedBundles, filteredThreads, categoryMap]);
+
+  const toggleRuleBundle = useCallback((category: string) => {
+    setExpandedBundles((prev) => {
+      const next = new Set(prev);
+      if (next.has(category)) next.delete(category);
+      else next.add(category);
+      return next;
+    });
+  }, []);
 
   const clearSearch = useThreadStore((s) => s.clearSearch);
   const bundleInStream = activeLabel === "inbox" && activeCategory === "All" && searchThreadIds === null;
@@ -567,15 +601,6 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
     return () => window.removeEventListener(EXTRAS_CHANGED, refresh);
   }, [pile, loadThreads]);
 
-  // Auto-scroll selected thread into view (triggered by keyboard navigation)
-  useEffect(() => {
-    if (!selectedThreadId || !scrollContainerRef.current) return;
-    const el = scrollContainerRef.current.querySelector(`[data-thread-id="${CSS.escape(selectedThreadId)}"]`);
-    if (el) {
-      el.scrollIntoView({ block: "nearest" });
-    }
-  }, [selectedThreadId]);
-
   // Listen for sync completion to reload (debounced to avoid waterfall from multiple emitters)
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -740,7 +765,7 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
       </CSSTransition>
 
       {/* Thread list */}
-      <div ref={scrollContainerRef} className="flex-1 overflow-y-auto">
+      <div ref={attachScrollContainer} className="flex-1 overflow-y-auto">
         {isLoading && threads.length === 0 ? (
           <EmailListSkeleton />
         ) : filteredThreads.length === 0 && (isGrouped || bundleRules.length === 0) ? (
@@ -753,6 +778,7 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
           />
         ) : isGrouped ? (
           <GroupedThreadList
+            scrollElement={scrollElement}
             threads={filteredThreads}
             groupBy={groupBy}
             selectedThreadId={selectedThreadId}
@@ -765,64 +791,10 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
           />
         ) : (
           <>
-            {/* Bundle rows for "All" inbox view */}
-            {activeLabel === "inbox" && activeCategory === "All" && bundleRules.map((rule) => {
-              const summary = bundleSummaries.get(rule.category);
-              if (!summary || summary.count === 0) return null;
-              const isExpanded = expandedBundles.has(rule.category);
-              const bundledThreads = isExpanded
-                ? filteredThreads.filter((t) => categoryMap.get(t.id) === rule.category)
-                : [];
-              return (
-                <div key={`bundle-${rule.category}`}>
-                  <button
-                    onClick={() => {
-                      setExpandedBundles((prev) => {
-                        const next = new Set(prev);
-                        if (next.has(rule.category)) next.delete(rule.category);
-                        else next.add(rule.category);
-                        return next;
-                      });
-                    }}
-                    className="w-full text-left px-4 py-3 border-b border-border-secondary hover:bg-bg-hover transition-colors flex items-center gap-3"
-                  >
-                    <div className="w-9 h-9 rounded-full bg-accent/15 flex items-center justify-center shrink-0">
-                      <Package size={16} className="text-accent" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-semibold text-text-primary">
-                          {rule.category}
-                        </span>
-                        <span className="text-xs bg-accent/15 text-accent px-1.5 rounded-full">
-                          {summary.count}
-                        </span>
-                      </div>
-                      <span className="text-xs text-text-tertiary truncate block mt-0.5">
-                        {summary.latestSender && `${summary.latestSender}: `}{summary.latestSubject ?? ""}
-                      </span>
-                    </div>
-                    <ChevronRight
-                      size={14}
-                      className={`text-text-tertiary transition-transform shrink-0 ${isExpanded ? "rotate-90" : ""}`}
-                    />
-                  </button>
-                  {isExpanded && bundledThreads.map((thread) => (
-                    <div key={thread.id} className="pl-4">
-                      <ListThread
-                        thread={thread}
-                        isSelected={thread.id === selectedThreadId}
-                        onClick={handleThreadClick}
-                        onContextMenu={handleThreadContextMenu}
-                        category={rule.category}
-                        hasFollowUp={followUpThreadIds.has(thread.id)}
-                      />
-                    </div>
-                  ))}
-                </div>
-              );
-            })}
             <InboxStream
+              scrollElement={scrollElement}
+              ruleBundles={ruleBundles}
+              onToggleRuleBundle={toggleRuleBundle}
               threads={visibleThreads}
               categoryMap={bundleInStream ? categoryMap : null}
               canSweep={activeLabel === "inbox"}
