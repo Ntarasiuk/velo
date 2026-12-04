@@ -13,8 +13,10 @@ import type { ColorThemeId } from "./constants/themes";
 import type { ComposerMode } from "./stores/composerStore";
 
 export default function ComposerWindow() {
-  const { setTheme, setFontScale, setColorTheme } = useUIStore();
-  const { setAccounts } = useAccountStore();
+  const setTheme = useUIStore((s) => s.setTheme);
+  const setFontScale = useUIStore((s) => s.setFontScale);
+  const setColorTheme = useUIStore((s) => s.setColorTheme);
+  const setAccounts = useAccountStore((s) => s.setAccounts);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 

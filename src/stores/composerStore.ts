@@ -1,4 +1,4 @@
-import { create } from "zustand";
+import { createStore } from "./createStore";
 
 export type ComposerMode = "new" | "reply" | "replyAll" | "forward";
 export type ComposerViewMode = "modal" | "fullpage";
@@ -66,7 +66,7 @@ export interface ComposerState {
   setSignatureId: (id: string | null) => void;
 }
 
-export const useComposerStore = create<ComposerState>((set) => ({
+export const useComposerStore = createStore<ComposerState>((set) => ({
   isOpen: false,
   mode: "new",
   to: [],

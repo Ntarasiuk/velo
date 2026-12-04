@@ -24,7 +24,11 @@ export function AccountSwitcher({
   collapsed,
   onAddAccount,
 }: AccountSwitcherProps) {
-  const { accounts, activeAccountId, setActiveAccount, unifiedInbox, setUnifiedInbox } = useAccountStore();
+  const accounts = useAccountStore((s) => s.accounts);
+  const activeAccountId = useAccountStore((s) => s.activeAccountId);
+  const setActiveAccount = useAccountStore((s) => s.setActiveAccount);
+  const unifiedInbox = useAccountStore((s) => s.unifiedInbox);
+  const setUnifiedInbox = useAccountStore((s) => s.setUnifiedInbox);
   const showAll = unifiedInbox && accounts.length > 1;
 
   const activeAccount = accounts.find((a) => a.id === activeAccountId);

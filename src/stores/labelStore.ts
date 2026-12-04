@@ -1,4 +1,4 @@
-import { create } from "zustand";
+import { createStore } from "./createStore";
 import { getLabelsForAccount, deleteLabel as dbDeleteLabel, updateLabelSortOrder } from "@/services/db/labels";
 import { upsertLabel } from "@/services/db/labels";
 import { getGmailClient } from "@/services/gmail/tokenManager";
@@ -44,7 +44,7 @@ interface LabelState {
   reorderLabels: (accountId: string, labelIds: string[]) => Promise<void>;
 }
 
-export const useLabelStore = create<LabelState>((set, get) => ({
+export const useLabelStore = createStore<LabelState>((set, get) => ({
   labels: [],
   isLoading: false,
 

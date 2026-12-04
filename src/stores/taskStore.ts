@@ -1,4 +1,4 @@
-import { create } from "zustand";
+import { createStore } from "./createStore";
 import type { DbTask, TaskPriority } from "@/services/db/tasks";
 
 export type TaskGroupBy = "none" | "priority" | "dueDate" | "tag";
@@ -27,7 +27,7 @@ interface TaskState {
   setSearchQuery: (query: string) => void;
 }
 
-export const useTaskStore = create<TaskState>((set) => ({
+export const useTaskStore = createStore<TaskState>((set) => ({
   tasks: [],
   threadTasks: [],
   selectedTaskId: null,

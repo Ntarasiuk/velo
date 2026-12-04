@@ -1,4 +1,4 @@
-import { create } from "zustand";
+import { createStore } from "./createStore";
 
 export type ContextMenuType = "sidebarLabel" | "sidebarNav" | "thread" | "message" | null;
 
@@ -10,7 +10,7 @@ interface ContextMenuState {
   closeMenu: () => void;
 }
 
-export const useContextMenuStore = create<ContextMenuState>((set) => ({
+export const useContextMenuStore = createStore<ContextMenuState>((set) => ({
   menuType: null,
   position: { x: 0, y: 0 },
   data: {},

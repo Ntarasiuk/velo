@@ -1,4 +1,4 @@
-import { create } from "zustand";
+import { createStore } from "./createStore";
 
 export interface PromptRequest {
   title: string;
@@ -18,7 +18,7 @@ interface PromptState {
 }
 
 /** One text prompt for the whole app, so menus that close can still ask for input. */
-export const usePromptStore = create<PromptState>((set) => ({
+export const usePromptStore = createStore<PromptState>((set) => ({
   request: null,
   open: (request) => set({ request }),
   close: () => set({ request: null }),

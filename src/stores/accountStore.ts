@@ -1,4 +1,4 @@
-import { create } from "zustand";
+import { createStore } from "./createStore";
 import { setSetting } from "../services/db/settings";
 
 export interface Account {
@@ -22,7 +22,7 @@ interface AccountState {
   removeAccount: (id: string) => void;
 }
 
-export const useAccountStore = create<AccountState>((set) => ({
+export const useAccountStore = createStore<AccountState>((set) => ({
   accounts: [],
   activeAccountId: null,
   unifiedInbox: false,

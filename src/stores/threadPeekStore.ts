@@ -1,4 +1,4 @@
-import { create } from "zustand";
+import { createStore } from "./createStore";
 import type { Thread } from "./threadStore";
 import { useAccountStore } from "./accountStore";
 import { getThreadsByIds } from "@/services/db/threads";
@@ -9,7 +9,7 @@ interface ThreadPeekState {
   close: () => void;
 }
 
-export const useThreadPeekStore = create<ThreadPeekState>((set) => ({
+export const useThreadPeekStore = createStore<ThreadPeekState>((set) => ({
   thread: null,
   close: () => set({ thread: null }),
 }));

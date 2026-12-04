@@ -1,4 +1,4 @@
-import { create } from "zustand";
+import { createStore } from "./createStore";
 import { setSetting } from "@/services/db/settings";
 import type { ColorThemeId } from "@/constants/themes";
 
@@ -71,7 +71,7 @@ interface UIState {
   setSyncingFolder: (folder: string | null) => void;
 }
 
-export const useUIStore = create<UIState>((set) => ({
+export const useUIStore = createStore<UIState>((set) => ({
   theme: "system",
   sidebarCollapsed: false,
   contactSidebarVisible: true,

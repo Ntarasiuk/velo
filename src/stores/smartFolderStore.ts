@@ -1,4 +1,4 @@
-import { create } from "zustand";
+import { createStore } from "./createStore";
 import {
   getSmartFolders,
   insertSmartFolder,
@@ -53,7 +53,7 @@ interface SmartFolderState {
   refreshUnreadCounts: (accountId: string | null) => Promise<void>;
 }
 
-export const useSmartFolderStore = create<SmartFolderState>((set, get) => ({
+export const useSmartFolderStore = createStore<SmartFolderState>((set, get) => ({
   folders: [],
   unreadCounts: {},
   isLoading: false,

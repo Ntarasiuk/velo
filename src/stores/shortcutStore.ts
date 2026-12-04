@@ -1,4 +1,4 @@
-import { create } from "zustand";
+import { createStore } from "./createStore";
 import type { CustomHotkeys } from "@tanstack/react-hotkeys";
 import { migrateLegacyKeyMap } from "@/constants/shortcuts";
 import { getSetting, setSetting } from "@/services/db/settings";
@@ -19,7 +19,7 @@ interface ShortcutState {
   saveCustomHotkeys: (custom: CustomHotkeys) => void;
 }
 
-export const useShortcutStore = create<ShortcutState>((set) => ({
+export const useShortcutStore = createStore<ShortcutState>((set) => ({
   customHotkeys: undefined,
 
   loadCustomHotkeys: async () => {

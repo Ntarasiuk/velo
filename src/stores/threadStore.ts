@@ -1,4 +1,4 @@
-import { create } from "zustand";
+import { createStore } from "./createStore";
 import { useAccountStore } from "./accountStore";
 
 export interface Thread {
@@ -66,7 +66,7 @@ export function threadAccountId(threadId: string, fallback: string): string {
   return useThreadStore.getState().threadMap.get(threadId)?.accountId ?? fallback;
 }
 
-export const useThreadStore = create<ThreadState>((set, get) => ({
+export const useThreadStore = createStore<ThreadState>((set, get) => ({
   threads: [],
   threadMap: new Map(),
   selectedThreadId: null,

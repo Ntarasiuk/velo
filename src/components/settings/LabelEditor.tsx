@@ -11,7 +11,10 @@ const REORDER_DISABLED = "aria-disabled:opacity-30 aria-disabled:cursor-not-allo
 
 export function LabelEditor() {
   const activeAccountId = useAccountStore((s) => s.activeAccountId);
-  const { labels, loadLabels, deleteLabel, reorderLabels } = useLabelStore();
+  const labels = useLabelStore((s) => s.labels);
+  const loadLabels = useLabelStore((s) => s.loadLabels);
+  const deleteLabel = useLabelStore((s) => s.deleteLabel);
+  const reorderLabels = useLabelStore((s) => s.reorderLabels);
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
