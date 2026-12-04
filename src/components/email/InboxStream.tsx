@@ -1,6 +1,6 @@
+import { ListThread } from "./ListThread";
 import { memo, useCallback, useMemo, useState } from "react";
 import { CheckCheck, Flag, Group, Newspaper, Tag, Users, type LucideIcon } from "lucide-react";
-import { ThreadCard } from "./ThreadCard";
 import { IconButton } from "../ui/IconButton";
 import type { Thread } from "@/stores/threadStore";
 import { threadTitle } from "@/utils/threadTitle";
@@ -75,7 +75,7 @@ export function InboxStream({
 
   const renderThread = (thread: Thread) => (
     <div key={thread.id} data-thread-id={thread.id}>
-      <ThreadCard
+      <ListThread
         thread={thread}
         isSelected={thread.id === selectedThreadId}
         onClick={onThreadClick}

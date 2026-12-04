@@ -1,6 +1,6 @@
+import { ListThread } from "../email/ListThread";
 import { useEffect, useCallback, useMemo, useRef, useState, memo } from "react";
 import { CSSTransition } from "react-transition-group";
-import { ThreadCard } from "../email/ThreadCard";
 import { GroupedThreadList } from "../email/GroupedThreadList";
 import { InboxStream } from "../email/InboxStream";
 import { getAttachmentPreviews, type ThreadPreviews } from "@/services/attachments/previews";
@@ -772,7 +772,7 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
                   </button>
                   {isExpanded && bundledThreads.map((thread) => (
                     <div key={thread.id} className="pl-4">
-                      <ThreadCard
+                      <ListThread
                         thread={thread}
                         isSelected={thread.id === selectedThreadId}
                         onClick={handleThreadClick}

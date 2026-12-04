@@ -95,7 +95,7 @@ const THEME_OPTIONS: SelectOption<"light" | "dark" | "system">[] = [
 const READING_PANE_OPTIONS: SelectOption<"right" | "bottom" | "hidden">[] = [
   { value: "right", label: "Right" },
   { value: "bottom", label: "Bottom" },
-  { value: "hidden", label: "Off" },
+  { value: "hidden", label: "Off — expand in list" },
 ];
 const DENSITY_OPTIONS: SelectOption<"compact" | "default" | "spacious">[] = [
   { value: "compact", label: "Compact" },

@@ -1,6 +1,6 @@
+import { ListThread } from "./ListThread";
 import { memo, useCallback, useMemo, useState } from "react";
 import { Archive, Trash2, MailOpen, MailX, ChevronRight } from "lucide-react";
-import { ThreadCard } from "./ThreadCard";
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
 import type { Thread } from "@/stores/threadStore";
@@ -223,7 +223,7 @@ function GroupThreads({
     <div className="pl-4">
       {threads.slice(0, limit).map((thread) => (
         <div key={thread.id} data-thread-id={thread.id}>
-          <ThreadCard
+          <ListThread
             thread={thread}
             isSelected={thread.id === selectedThreadId}
             onClick={onThreadClick}
