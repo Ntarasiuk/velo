@@ -3,13 +3,16 @@ import { classifyError } from "@/utils/networkErrors";
 import { enqueueAll } from "@/utils/pacer";
 
 /**
- * Pacing for per-thread mail API calls made in bulk.
+ * Pacing for mail API calls made in bulk.
  *
- * Gmail allows ~250 quota units per user per second and threads.modify costs
- * 10, so each account gets its own lane: at most 5 calls in flight and 20
- * started per second. Lanes are shared, so two bulk actions on one account
- * share its budget while other accounts run in parallel. Calls that fail with
- * a rate limit are retried with exponential backoff.
+ * Each account gets its own lane: at most 5 per-thread calls in flight and 20
+ * calls started per second. Lanes are shared, so two bulk actions on one
+ * account share its budget while other accounts run in parallel. Calls that
+ * fail with a rate limit are retried with exponential backoff.
+ *
+ * Batched work (HTTP batch requests, messages.batchModify) spends the same
+ * per-second budget through `acquireCallSlots`: every call inside an HTTP
+ * batch counts as one call, since Google counts it that way against quota.
  */
 export const LANE_CONCURRENCY = 5;
 export const LANE_REQUESTS_PER_SECOND = 20;
@@ -70,6 +73,16 @@ function getLane(accountId: string): Lane {
   lane = { queuer, limiter };
   lanes.set(accountId, lane);
   return lane;
+}
+
+/**
+ * Wait until `count` calls fit in the account's per-second budget and spend
+ * them. Shared with the lanes above, so batches and per-thread calls on one
+ * account never add up to more than LANE_REQUESTS_PER_SECOND.
+ */
+export async function acquireCallSlots(accountId: string, count: number): Promise<void> {
+  const { limiter } = getLane(accountId);
+  for (let i = 0; i < count; i++) await takeSlot(limiter);
 }
 
 /**
