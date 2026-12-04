@@ -18,6 +18,7 @@ import { navigateToThread } from "@/router/navigate";
 import { formatRelativeDate } from "@/utils/date";
 import { formatFileSize, getFileIcon } from "@/utils/fileTypeHelpers";
 import { AuthBadge } from "./AuthBadge";
+import { SenderDelivery } from "@/components/hey/SenderDelivery";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
@@ -278,6 +279,8 @@ export function ContactSidebar({ email, name, accountId, onClose }: ContactSideb
             className={`rounded-lg! ${isVip ? "text-warning! hover:text-warning/80!" : "hover:text-warning!"}`}
           />
         </div>
+
+        <SenderDelivery email={email} />
 
         {/* Add / Edit Contact */}
         {!contact ? (

@@ -16,7 +16,17 @@ export interface Thread {
   labelIds: string[];
   fromName: string | null;
   fromAddress: string | null;
+  // Local extras (thread_extras); absent on threads nobody touched.
+  /** The user's own title; `subject` stays as received. */
+  subjectOverride?: string | null;
+  stickyNote?: string | null;
+  notify?: boolean;
+  pile?: "reply_later" | "set_aside" | null;
+  stageId?: string | null;
+  /** How many other threads were merged into this one. */
+  mergedCount?: number;
 }
+
 
 interface ThreadState {
   threads: Thread[];

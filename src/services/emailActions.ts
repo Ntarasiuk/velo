@@ -1,4 +1,5 @@
 import { useUIStore } from "@/stores/uiStore";
+import { getMergedChildIds } from "./db/threadExtras";
 import { useThreadStore } from "@/stores/threadStore";
 import { getEmailProvider } from "@/services/email/providerFactory";
 import { enqueuePendingOperation } from "@/services/db/pendingOperations";
@@ -300,10 +301,20 @@ async function executeViaProvider(
   }
 }
 
+const MERGE_FOLLOWS = new Set<EmailAction["type"]>(["archive", "trash", "permanentDelete", "markRead", "spam", "moveToFolder"]);
+
 export async function executeEmailAction(
   accountId: string,
   action: EmailAction,
 ): Promise<ActionResult> {
+  // Threads merged into this one follow it: archive, trash, read state and so on.
+  if (MERGE_FOLLOWS.has(action.type) && "threadId" in action && action.threadId) {
+    const children = await getMergedChildIds(accountId, action.threadId).catch(() => []);
+    for (const child of children) {
+      await executeEmailAction(accountId, { ...action, threadId: child, messageIds: [] } as EmailAction);
+    }
+  }
+
   // 1. Optimistic UI update
   applyOptimisticUpdate(action);
 
@@ -496,6 +507,10 @@ export async function sendEmail(
 
   // Notify the UI to refresh (so sent message appears in Sent folder)
   if (result.success) {
+    // Replying takes a thread off the Reply Later pile.
+    if (threadId) {
+      await import("./threadExtrasActions").then((m) => m.clearReplyLater(accountId, threadId)).catch(() => {});
+    }
     window.dispatchEvent(new Event("velo-sync-done"));
   }
 

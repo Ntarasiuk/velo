@@ -180,6 +180,62 @@ export const tasksRoute = createRoute({
   component: TasksPageWrapper,
 });
 
+// ---------- /screener ----------
+const ScreenerPage = lazy(() => import("@/components/hey/ScreenerPage").then((m) => ({ default: m.ScreenerPage })));
+export const screenerRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "screener",
+  component: () => (
+    <ErrorBoundary name="ScreenerPage">
+      <Suspense fallback={null}>
+        <ScreenerPage />
+      </Suspense>
+    </ErrorBoundary>
+  ),
+});
+
+// ---------- /feed ----------
+const FeedPage = lazy(() => import("@/components/hey/FeedPage").then((m) => ({ default: m.FeedPage })));
+export const feedRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "feed",
+  component: () => (
+    <ErrorBoundary name="FeedPage">
+      <Suspense fallback={null}>
+        <FeedPage />
+      </Suspense>
+    </ErrorBoundary>
+  ),
+});
+
+// ---------- /clips ----------
+const ClipsPage = lazy(() => import("@/components/hey/ClipsPage").then((m) => ({ default: m.ClipsPage })));
+export const clipsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "clips",
+  component: () => (
+    <ErrorBoundary name="ClipsPage">
+      <Suspense fallback={null}>
+        <ClipsPage />
+      </Suspense>
+    </ErrorBoundary>
+  ),
+});
+
+// ---------- /workflows ----------
+const WorkflowsPage = lazy(() => import("@/components/hey/WorkflowsPage").then((m) => ({ default: m.WorkflowsPage })));
+export const workflowsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "workflows",
+  component: () => (
+    <ErrorBoundary name="WorkflowsPage">
+      <Suspense fallback={null}>
+        <WorkflowsPage />
+      </Suspense>
+    </ErrorBoundary>
+  ),
+});
+
 // ---------- /calendar ----------
 export const calendarRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -214,6 +270,10 @@ export const routeTree = rootRoute.addChildren([
   attachmentsRoute,
   tasksRoute,
   calendarRoute,
+  screenerRoute,
+  feedRoute,
+  clipsRoute,
+  workflowsRoute,
   helpIndexRoute,
   helpTopicRoute,
 ]);

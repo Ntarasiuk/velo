@@ -150,6 +150,7 @@ export const MessageItem = memo(forwardRef<HTMLDivElement, MessageItemProps>(fun
               accountId={message.account_id}
               senderAllowlisted={senderAllowlisted}
               messageId={message.id}
+              threadId={message.thread_id}
               inlineAttachments={attachments.filter((a) => a.content_id)}
             />
           ) : (

@@ -4,6 +4,7 @@ import { router } from "./index";
 /** Known system labels that map to /mail/$label */
 const SYSTEM_LABELS = new Set([
   "inbox", "starred", "snoozed", "sent", "drafts", "trash", "spam", "all",
+  "reply-later", "set-aside",
 ]);
 
 /**
@@ -26,6 +27,11 @@ export function navigateToLabel(
 
   if (label === "attachments") {
     router.navigate({ to: "/attachments" });
+    return;
+  }
+
+  if (label === "screener" || label === "feed" || label === "clips" || label === "workflows") {
+    router.navigate({ to: `/${label}` });
     return;
   }
 

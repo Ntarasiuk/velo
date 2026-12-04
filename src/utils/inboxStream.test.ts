@@ -62,3 +62,43 @@ describe("bundleSenders", () => {
     expect(bundleSenders([thread("Ada"), thread("Ada"), thread("Shop")])).toBe("Ada, Shop");
   });
 });
+
+describe("buildStream options", () => {
+  const t = (id: string, over: Partial<Thread> = {}): Thread => ({
+    id,
+    accountId: "a",
+    subject: id,
+    snippet: null,
+    lastMessageAt: Date.now(),
+    messageCount: 1,
+    isRead: true,
+    isStarred: false,
+    isPinned: false,
+    isMuted: false,
+    hasAttachments: false,
+    labelIds: [],
+    fromName: null,
+    fromAddress: `${id}@x.com`,
+    ...over,
+  });
+
+  it("splits into New for you and Previously seen, new first", () => {
+    const sections = buildStream([t("read"), t("unread", { isRead: false })], null, Date.now(), { seenSplit: true });
+    expect(sections.map((s) => [s.key, s.threads.map((x) => x.id)])).toEqual([
+      ["new", ["unread"]],
+      ["seen", ["read"]],
+    ]);
+  });
+
+  it("collapses a bundled sender into one row", () => {
+    const sections = buildStream(
+      [t("a1", { fromAddress: "News@Shop.com", isRead: false }), t("b"), t("a2", { fromAddress: "news@shop.com" })],
+      null,
+      Date.now(),
+      { bundledSenders: new Set(["news@shop.com"]) },
+    );
+    const items = sections[0]!.items;
+    expect(items.map((i) => i.kind)).toEqual(["senderBundle", "thread"]);
+    expect(items[0]).toMatchObject({ email: "news@shop.com", unreadCount: 1 });
+  });
+});

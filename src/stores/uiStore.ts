@@ -25,6 +25,12 @@ interface UIState {
   readFilter: ReadFilter;
   /** Group the thread list for bulk cleanup. */
   groupBy: GroupBy;
+  /** Inbox split into New for you / Previously seen. */
+  newForYou: boolean;
+  /** Focus & Reply: only the reading pane, stepping through the Reply Later pile. */
+  focusReply: boolean;
+  setFocusReply: (on: boolean) => void;
+  setNewForYou: (on: boolean) => void;
   setGroupBy: (groupBy: GroupBy) => void;
   emailListWidth: number;
   emailDensity: EmailDensity;
@@ -72,6 +78,9 @@ export const useUIStore = create<UIState>((set) => ({
   readingPanePosition: "right",
   readFilter: "all",
   groupBy: "none",
+  newForYou: false,
+  focusReply: false,
+  setFocusReply: (focusReply) => set({ focusReply }),
   emailListWidth: 320,
   emailDensity: "default",
   defaultReplyMode: "reply",
@@ -105,6 +114,10 @@ export const useUIStore = create<UIState>((set) => ({
   setReadingPanePosition: (readingPanePosition) => {
     setSetting("reading_pane_position", readingPanePosition).catch(() => {});
     set({ readingPanePosition });
+  },
+  setNewForYou: (newForYou) => {
+    setSetting("new_for_you", newForYou ? "true" : "false").catch(() => {});
+    set({ newForYou });
   },
   setGroupBy: (groupBy) => {
     setSetting("group_by", groupBy).catch(() => {});

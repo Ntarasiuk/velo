@@ -149,6 +149,18 @@ Custom window events: `velo-sync-done`, `velo-toggle-command-palette`, `velo-tog
 
 Multi-select: click to toggle, Shift+click for range. All keyboard actions work on multi-selected threads.
 
+## HEY-style features (fork)
+
+Local-only state, never written to the mailbox except where noted. Migration 26.
+
+- `thread_extras` (PK account_id, thread_id; no FK so a resync keeps it): `subject_override` (rename), `sticky_note`, `notify`, `pile` (`reply_later` | `set_aside`), `stage_id` (workflow), `merged_into`. Read by `services/threadMapper.ts` (`mapDbThreads`, the one place list threads are built; folds merged threads into their target), written through `services/threadExtrasActions.ts`, which also updates `threadStore` and fires `velo-extras-changed`.
+- Merged threads: `getMessagesForThread` returns the children's messages too, and `executeEmailAction` repeats archive/trash/read/spam/move on the children.
+- `sender_rules` (PK lower-cased email): Screener `decision` (`in` | `out` | `pending`), `destination` (category the sender delivers to), `bundle` (one row per sender in the stream). `services/screener/screener.ts` runs `runSenderRules()` after every sync, before `velo-sync-done`. While `screener_enabled` is on, inbox queries hide senders that are not `in` (`db/threads.ts` `SCREEN_CLAUSE`), screened-out mail is archived (the only mailbox write), and unscreened senders do not notify. Speakeasy code: setting `speakeasy_code`, matched in subjects.
+- `thread_notes`, `clips`, `workflows` + `workflow_stages`.
+- Views: `/screener`, `/feed`, `/clips`, `/workflows` (`components/hey/`), and the pseudo-labels `reply-later` / `set-aside` under `/mail/$label` (loaded from `thread_extras` in `EmailList`). Focus & Reply is `uiStore.focusReply` on the `reply-later` label (`MailLayout`). `peekThread()` opens any thread in a dialog from a page with no reading pane.
+- Tracking pixels are stripped in `EmailRenderer` by `utils/trackerDetector.ts` regardless of the image setting. "New for you" is `uiStore.newForYou` (unread-first query order + `buildStream` `seenSplit`).
+- Show a thread's title with `threadTitle()` (`utils/threadTitle.ts`), not `thread.subject`.
+
 ## Styling
 
 Tailwind CSS v4 — uses `@import "tailwindcss"`, `@theme {}` for custom properties, and `@custom-variant dark` in `src/styles/globals.css`. Dark mode toggles via `<html class="dark">` which swaps CSS custom properties. Font scaling via `font-scale-{small|default|large|xlarge}` classes on `<html>`.

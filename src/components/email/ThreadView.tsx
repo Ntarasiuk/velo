@@ -22,6 +22,12 @@ import { AiTaskExtractDialog } from "@/components/tasks/AiTaskExtractDialog";
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 import { MessageSkeleton } from "@/components/ui/Skeleton";
 import { RawMessageModal } from "./RawMessageModal";
+import { ThreadNotes } from "@/components/hey/ThreadNotes";
+import { IconButton } from "@/components/ui/IconButton";
+import { PencilLine, NotebookPen, CornerUpLeft, SquareStack, BellPlus } from "lucide-react";
+import { promptText } from "@/stores/promptStore";
+import { threadTitle } from "@/utils/threadTitle";
+import { renameThread, setPile, setThreadNotify } from "@/services/threadExtrasActions";
 import { Tooltip } from "@/components/ui/Tooltip";
 
 interface ThreadViewProps {
@@ -64,6 +70,7 @@ export function ThreadView({ thread }: ThreadViewProps) {
   const toggleContactSidebar = useUIStore((s) => s.toggleContactSidebar);
   const taskSidebarVisible = useUIStore((s) => s.taskSidebarVisible);
   const [showTaskExtract, setShowTaskExtract] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
   const updateThread = useThreadStore((s) => s.updateThread);
   const [messages, setMessages] = useState<DbMessage[]>([]);
   const [loading, setLoading] = useState(true);
@@ -404,7 +411,44 @@ export function ThreadView({ thread }: ThreadViewProps) {
         {/* Thread subject */}
         <div className="px-6 py-3 border-b border-border-primary">
           <h1 className="text-lg font-semibold text-text-primary flex items-center gap-2">
-            {thread.subject ?? "(No subject)"}
+            <span className="min-w-0 truncate" title={thread.subjectOverride ? `Original: ${thread.subject ?? "(No subject)"}` : undefined}>
+              {threadTitle(thread)}
+            </span>
+            <span className="ml-auto flex items-center gap-0.5 shrink-0 font-normal">
+              <IconButton
+                label="Rename subject (only you see it)"
+                icon={<PencilLine className="size-4" />}
+                onClick={() =>
+                  promptText({
+                    title: "Rename subject",
+                    label: "Shown only to you. Leave empty to restore the original.",
+                    defaultValue: thread.subjectOverride ?? thread.subject ?? "",
+                    allowEmpty: true,
+                    onSubmit: (value) => void renameThread(thread, value),
+                  })
+                }
+              />
+              <IconButton
+                label={notesOpen ? "Hide note box" : "Add a note to self"}
+                icon={<NotebookPen className="size-4" />}
+                onClick={() => setNotesOpen((v) => !v)}
+              />
+              <IconButton
+                label={thread.pile === "reply_later" ? "Remove from Reply Later" : "Reply later"}
+                icon={<CornerUpLeft className={`size-4 ${thread.pile === "reply_later" ? "text-accent" : ""}`} />}
+                onClick={() => void setPile(thread, thread.pile === "reply_later" ? null : "reply_later")}
+              />
+              <IconButton
+                label={thread.pile === "set_aside" ? "Remove from Set Aside" : "Set aside"}
+                icon={<SquareStack className={`size-4 ${thread.pile === "set_aside" ? "text-accent" : ""}`} />}
+                onClick={() => void setPile(thread, thread.pile === "set_aside" ? null : "set_aside")}
+              />
+              <IconButton
+                label={thread.notify ? "Stop notifying me of replies" : "Notify me of replies"}
+                icon={<BellPlus className={`size-4 ${thread.notify ? "text-accent" : ""}`} />}
+                onClick={() => void setThreadNotify(thread, !thread.notify)}
+              />
+            </span>
             {thread.isMuted && (
               <Tooltip content="Muted" type="label">
                 <span role="img" aria-label="Muted" className="text-warning shrink-0">
@@ -417,6 +461,10 @@ export function ThreadView({ thread }: ThreadViewProps) {
             {messages.length} message{messages.length !== 1 ? "s" : ""} in this thread
           </div>
         </div>
+
+        {activeAccountId && (
+          <ThreadNotes accountId={thread.accountId} threadId={thread.id} open={notesOpen} />
+        )}
 
         {/* AI Summary */}
         {activeAccountId && (

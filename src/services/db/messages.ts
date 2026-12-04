@@ -36,7 +36,10 @@ export async function getMessagesForThread(
 ): Promise<DbMessage[]> {
   const db = await getDb();
   return db.select<DbMessage[]>(
-    "SELECT * FROM messages WHERE account_id = $1 AND thread_id = $2 ORDER BY date ASC",
+    // Threads merged into this one read as part of it.
+    `SELECT * FROM messages WHERE account_id = $1 AND (thread_id = $2 OR thread_id IN (
+       SELECT thread_id FROM thread_extras WHERE account_id = $1 AND merged_into = $2))
+     ORDER BY date ASC`,
     [accountId, threadId],
   );
 }

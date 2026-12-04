@@ -796,6 +796,70 @@ const MIGRATIONS = [
         ON CONFLICT(key) DO UPDATE SET value = 'false';
     `,
   },
+  {
+    version: 26,
+    description: "Per-thread extras, notes, clips, sender rules and workflows",
+    sql: `
+      -- Local-only state about a thread. Kept apart from threads so a resync cannot drop it.
+      CREATE TABLE IF NOT EXISTS thread_extras (
+        account_id TEXT NOT NULL,
+        thread_id TEXT NOT NULL,
+        subject_override TEXT,
+        sticky_note TEXT,
+        notify INTEGER NOT NULL DEFAULT 0,
+        pile TEXT,
+        pile_at INTEGER,
+        stage_id TEXT,
+        merged_into TEXT,
+        PRIMARY KEY (account_id, thread_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_thread_extras_pile ON thread_extras(pile);
+      CREATE INDEX IF NOT EXISTS idx_thread_extras_merged ON thread_extras(account_id, merged_into);
+      CREATE INDEX IF NOT EXISTS idx_thread_extras_stage ON thread_extras(stage_id);
+
+      CREATE TABLE IF NOT EXISTS thread_notes (
+        id TEXT PRIMARY KEY,
+        account_id TEXT NOT NULL,
+        thread_id TEXT NOT NULL,
+        body TEXT NOT NULL,
+        created_at INTEGER DEFAULT (unixepoch())
+      );
+      CREATE INDEX IF NOT EXISTS idx_thread_notes_thread ON thread_notes(account_id, thread_id);
+
+      CREATE TABLE IF NOT EXISTS clips (
+        id TEXT PRIMARY KEY,
+        account_id TEXT NOT NULL,
+        thread_id TEXT NOT NULL,
+        message_id TEXT,
+        text TEXT NOT NULL,
+        created_at INTEGER DEFAULT (unixepoch())
+      );
+
+      -- One row per sender address: the Screener decision and where their mail goes.
+      CREATE TABLE IF NOT EXISTS sender_rules (
+        email TEXT PRIMARY KEY,
+        decision TEXT NOT NULL DEFAULT 'in',
+        destination TEXT,
+        bundle INTEGER NOT NULL DEFAULT 0,
+        decided_at INTEGER,
+        created_at INTEGER DEFAULT (unixepoch())
+      );
+      CREATE INDEX IF NOT EXISTS idx_sender_rules_decision ON sender_rules(decision);
+
+      CREATE TABLE IF NOT EXISTS workflows (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        position INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER DEFAULT (unixepoch())
+      );
+      CREATE TABLE IF NOT EXISTS workflow_stages (
+        id TEXT PRIMARY KEY,
+        workflow_id TEXT NOT NULL REFERENCES workflows(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        position INTEGER NOT NULL DEFAULT 0
+      );
+    `,
+  },
 ];
 
 /**

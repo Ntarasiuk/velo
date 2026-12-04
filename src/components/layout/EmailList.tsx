@@ -14,7 +14,7 @@ import { useAccountStore } from "@/stores/accountStore";
 import { useUIStore } from "@/stores/uiStore";
 import { useActiveLabel, useSelectedThreadId, useActiveCategory } from "@/hooks/useRouteNavigation";
 import { navigateToThread, navigateToLabel } from "@/router/navigate";
-import { getThreadsForAccount, getThreadsForCategory, getThreadsByIds, getThreadLabelIds } from "@/services/db/threads";
+import { getThreadsForAccount, getThreadsForCategory, getThreadsByIds } from "@/services/db/threads";
 import { getCategoriesForThreads, getCategoryUnreadCounts } from "@/services/db/threadCategories";
 import { getActiveFollowUpThreadIds } from "@/services/db/followUpReminders";
 import { getBundleRules, getHeldThreadIds, getBundleSummaries, type DbBundleRule } from "@/services/db/bundleRules";
@@ -26,6 +26,11 @@ import { useComposerStore } from "@/stores/composerStore";
 import { getMessagesForThread } from "@/services/db/messages";
 import { getSmartFolderSearchQuery, mapSmartFolderRows, type SmartFolderRow } from "@/services/search/smartFolderQuery";
 import { getDb } from "@/services/db/connection";
+import { mapDbThreads } from "@/services/threadMapper";
+import { extrasKey, getPileRefs, type Pile } from "@/services/db/threadExtras";
+import { getBundledSenders } from "@/services/db/senderRules";
+import { EXTRAS_CHANGED } from "@/services/threadExtrasActions";
+import { navigateToLabel as goTo } from "@/router/navigate";
 import { Archive, Trash2, X, Ban, Filter, ChevronRight, Package, FolderSearch, Pencil, Mail, MailOpen } from "lucide-react";
 import { Tooltip } from "../ui/Tooltip";
 import { EmptyState } from "../ui/EmptyState";
@@ -47,8 +52,10 @@ const READ_FILTER_OPTIONS: SelectOption<"all" | "unread" | "read">[] = [
   { value: "read", label: "Read" },
 ];
 
-const GROUP_BY_OPTIONS: SelectOption<"none" | "sender" | "subject" | "time">[] = [
+type GroupChoice = "none" | "seen" | "sender" | "subject" | "time";
+const GROUP_BY_OPTIONS: SelectOption<GroupChoice>[] = [
   { value: "none", label: "No grouping" },
+  { value: "seen", label: "New for you" },
   { value: "sender", label: "By sender" },
   { value: "subject", label: "By subject" },
   { value: "time", label: "By time" },
@@ -66,7 +73,13 @@ const LABEL_MAP: Record<string, string> = {
   spam: "SPAM",
   snoozed: "SNOOZED",
   all: "", // no filter
+  // Local piles, not mailbox labels: loaded from thread_extras.
+  "reply-later": "",
+  "set-aside": "",
 };
+
+const PILES: Record<string, Pile> = { "reply-later": "reply_later", "set-aside": "set_aside" };
+const VIEW_TITLES: Record<string, string> = { "reply-later": "Reply Later", "set-aside": "Set Aside", all: "All Mail" };
 
 export function EmailList({ width, listRef }: { width?: number; listRef?: React.Ref<HTMLDivElement> }) {
   const threads = useThreadStore((s) => s.threads);
@@ -94,6 +107,10 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
   const setReadFilter = useUIStore((s) => s.setReadFilter);
   const groupBy = useUIStore((s) => s.groupBy);
   const setGroupBy = useUIStore((s) => s.setGroupBy);
+  const newForYou = useUIStore((s) => s.newForYou);
+  const setNewForYou = useUIStore((s) => s.setNewForYou);
+  const pile = PILES[activeLabel] ?? null;
+  const [bundledSenders, setBundledSenders] = useState<Set<string>>(() => new Set());
   const readingPanePosition = useUIStore((s) => s.readingPanePosition);
   const userLabels = useLabelStore((s) => s.labels);
   const smartFolders = useSmartFolderStore((s) => s.folders);
@@ -238,47 +255,6 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
     });
   }, [filteredThreads, activeLabel, activeCategory, categoryMap, bundledCategorySet, heldThreadIds]);
 
-  const mapDbThreads = useCallback(async (dbThreads: Awaited<ReturnType<typeof getThreadsForAccount>>): Promise<Thread[]> => {
-    // Large loads (grouped view) read every label in one query instead of one per thread.
-    let labelsByThread: Map<string, string[]> | null = null;
-    if (dbThreads.length > 100) {
-      const db = await getDb();
-      const rows = await db.select<{ account_id: string; thread_id: string; label_id: string }[]>(
-        "SELECT account_id, thread_id, label_id FROM thread_labels",
-      );
-      labelsByThread = new Map();
-      for (const r of rows) {
-        const key = `${r.account_id}\u0000${r.thread_id}`;
-        const list = labelsByThread.get(key);
-        if (list) list.push(r.label_id);
-        else labelsByThread.set(key, [r.label_id]);
-      }
-    }
-    return Promise.all(
-      dbThreads.map(async (t) => {
-        const labelIds = labelsByThread
-          ? labelsByThread.get(`${t.account_id}\u0000${t.id}`) ?? []
-          : await getThreadLabelIds(t.account_id, t.id);
-        return {
-          id: t.id,
-          accountId: t.account_id,
-          subject: t.subject,
-          snippet: t.snippet,
-          lastMessageAt: t.last_message_at ?? 0,
-          messageCount: t.message_count,
-          isRead: t.is_read === 1,
-          isStarred: t.is_starred === 1,
-          isPinned: t.is_pinned === 1,
-          isMuted: t.is_muted === 1,
-          hasAttachments: t.has_attachments === 1,
-          labelIds,
-          fromName: t.from_name,
-          fromAddress: t.from_address,
-        };
-      }),
-    );
-  }, []);
-
   const clearSearch = useThreadStore((s) => s.clearSearch);
   const bundleInStream = activeLabel === "inbox" && activeCategory === "All" && searchThreadIds === null;
   const isGrouped = groupBy !== "none";
@@ -310,11 +286,21 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
         const mapped = await mapSmartFolderRows(rows);
         setThreads(mapped);
         setHasMore(false); // Smart folders load all at once
+      } else if (pile) {
+        // A pile is a short local list, shown in the order threads were added.
+        const refs = await getPileRefs(pile, listAccountId);
+        const order = new Map(refs.map((r, i) => [extrasKey(r.account_id, r.thread_id), i]));
+        const rows = (await getThreadsByIds([...new Set(refs.map((r) => r.thread_id))], listAccountId))
+          .filter((t) => order.has(extrasKey(t.account_id, t.id)));
+        const mapped = await mapDbThreads(rows);
+        mapped.sort((a, b) => order.get(extrasKey(a.accountId, a.id))! - order.get(extrasKey(b.accountId, b.id))!);
+        setThreads(mapped);
+        setHasMore(false);
       } else {
         let dbThreads;
         // Server-side category filtering for inbox
         if (activeLabel === "inbox" && activeCategory !== "All") {
-          dbThreads = await getThreadsForCategory(listAccountId, activeCategory, pageSize, 0, readFilter);
+          dbThreads = await getThreadsForCategory(listAccountId, activeCategory, pageSize, 0, readFilter, newForYou);
         } else {
           const gmailLabelId = LABEL_MAP[activeLabel] ?? activeLabel;
           dbThreads = await getThreadsForAccount(
@@ -323,6 +309,7 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
             pageSize,
             0,
             readFilter,
+            newForYou,
           );
         }
 
@@ -339,7 +326,7 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
     } finally {
       setLoading(false);
     }
-  }, [hasAccount, listAccountId, activeLabel, activeCategory, readFilter, isSmartFolder, activeSmartFolder, isGrouped, pageSize, setThreads, setLoading, mapDbThreads]);
+  }, [hasAccount, listAccountId, activeLabel, activeCategory, readFilter, isSmartFolder, activeSmartFolder, isGrouped, pageSize, pile, newForYou, setThreads, setLoading]);
 
   const loadMore = useCallback(async () => {
     if (!hasAccount || loadingMore || !hasMore) return;
@@ -349,7 +336,7 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
       const offset = threads.length;
       let dbThreads;
       if (activeLabel === "inbox" && activeCategory !== "All") {
-        dbThreads = await getThreadsForCategory(listAccountId, activeCategory, PAGE_SIZE, offset, readFilter);
+        dbThreads = await getThreadsForCategory(listAccountId, activeCategory, PAGE_SIZE, offset, readFilter, newForYou);
       } else {
         const gmailLabelId = LABEL_MAP[activeLabel] ?? activeLabel;
         dbThreads = await getThreadsForAccount(
@@ -358,6 +345,7 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
           PAGE_SIZE,
           offset,
           readFilter,
+          newForYou,
         );
       }
 
@@ -371,7 +359,7 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
     } finally {
       setLoadingMore(false);
     }
-  }, [hasAccount, listAccountId, activeLabel, activeCategory, readFilter, threads, loadingMore, hasMore, setThreads, mapDbThreads]);
+  }, [hasAccount, listAccountId, activeLabel, activeCategory, readFilter, newForYou, threads, loadingMore, hasMore, setThreads]);
 
   // Leaving the folder, account or category ends the search. Declared before the load effect so it runs first.
   useEffect(() => {
@@ -530,6 +518,17 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
     return () => { cancelled = true; };
   }, [threadIdKey, activeLabel, activeCategory, hasAccount, listAccountId]);
 
+  // Per-sender bundles, and pile views follow changes made elsewhere (context menu, thread view).
+  useEffect(() => {
+    const refresh = () => {
+      getBundledSenders().then(setBundledSenders).catch(() => {});
+      if (pile) void loadThreads();
+    };
+    getBundledSenders().then(setBundledSenders).catch(() => {});
+    window.addEventListener(EXTRAS_CHANGED, refresh);
+    return () => window.removeEventListener(EXTRAS_CHANGED, refresh);
+  }, [pile, loadThreads]);
+
   // Auto-scroll selected thread into view (triggered by keyboard navigation)
   useEffect(() => {
     if (!selectedThreadId || !scrollContainerRef.current) return;
@@ -597,7 +596,7 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
               : activeLabel === "inbox" && inboxViewMode === "split" && activeCategory !== "All"
                 ? `Inbox — ${activeCategory}`
                 : LABEL_MAP[activeLabel] !== undefined
-                  ? activeLabel
+                  ? VIEW_TITLES[activeLabel] ?? activeLabel
                   : userLabels.find((l) => l.id === activeLabel)?.name ?? activeLabel}
           </h2>
           <span className="block text-xs text-text-tertiary truncate">
@@ -617,9 +616,23 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
         <Select
           aria-label="Group conversations"
           options={GROUP_BY_OPTIONS}
-          value={groupBy}
-          onValueChange={setGroupBy}
+          value={newForYou && groupBy === "none" ? "seen" : groupBy}
+          onValueChange={(choice: GroupChoice) => {
+            setNewForYou(choice === "seen");
+            setGroupBy(choice === "seen" ? "none" : choice);
+          }}
         />
+        {activeLabel === "reply-later" && filteredThreads.length > 0 && (
+          <UiButton
+            onClick={() => {
+              useUIStore.getState().setFocusReply(true);
+              goTo("reply-later", { threadId: filteredThreads[0]!.id });
+            }}
+            className="h-7 px-2.5 text-xs border-0 bg-accent text-white hover:bg-accent-hover"
+          >
+            Focus & Reply
+          </UiButton>
+        )}
         </div>
       </div>
 
@@ -764,6 +777,8 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
               followUpThreadIds={followUpThreadIds}
               accountEmails={isUnified ? accountEmails : undefined}
               attachmentPreviews={attachmentPreviews}
+              seenSplit={newForYou && !pile}
+              bundledSenders={searchThreadIds === null && !pile ? bundledSenders : undefined}
             />
             {loadingMore && (
               <div className="px-4 py-3 text-center text-xs text-text-tertiary">

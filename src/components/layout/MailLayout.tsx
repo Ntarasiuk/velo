@@ -3,6 +3,8 @@ import { EmailList } from "./EmailList";
 import { ReadingPane } from "./ReadingPane";
 import { useUIStore } from "@/stores/uiStore";
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
+import { FocusReplyBar } from "@/components/hey/FocusReplyBar";
+import { useActiveLabel } from "@/hooks/useRouteNavigation";
 
 function ResizableEmailLayout() {
   const emailListWidth = useUIStore((s) => s.emailListWidth);
@@ -51,6 +53,23 @@ function ResizableEmailLayout() {
 
 export function MailLayout() {
   const readingPanePosition = useUIStore((s) => s.readingPanePosition);
+  const focusReply = useUIStore((s) => s.focusReply);
+  const activeLabel = useActiveLabel();
+
+  if (focusReply && activeLabel === "reply-later") {
+    return (
+      <div className="@container flex flex-1 min-w-0 flex-col">
+        {/* The list stays mounted, hidden, so the pile keeps loading into the store. */}
+        <div className="hidden">
+          <EmailList />
+        </div>
+        <FocusReplyBar />
+        <ErrorBoundary name="ReadingPane">
+          <ReadingPane />
+        </ErrorBoundary>
+      </div>
+    );
+  }
 
   if (readingPanePosition === "right") {
     return (

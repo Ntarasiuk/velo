@@ -1,4 +1,9 @@
 import { useState, useEffect } from "react";
+import { CornerUpLeft, SquareStack, PencilLine, StickyNote, BellPlus, GitMerge, Split, Group, Kanban } from "lucide-react";
+import { promptText } from "@/stores/promptStore";
+import { renameThread, setStickyNote, setThreadNotify, setPile, setStage, mergeThreads, unmergeThread, EXTRAS_CHANGED } from "@/services/threadExtrasActions";
+import { getWorkflows, type Workflow } from "@/services/db/workflows";
+import { getBundledSenders, setSenderRule } from "@/services/db/senderRules";
 import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
 import { useContextMenuStore } from "@/stores/contextMenuStore";
 import { useThreadStore, threadAccountId } from "@/stores/threadStore";
@@ -228,10 +233,20 @@ function ThreadMenu({
     : [threadId];
   const isMulti = targetIds.length > 1;
 
+  const [workflows, setWorkflows] = useState<Workflow[]>([]);
+  const [bundledSenders, setBundledSenders] = useState<Set<string>>(() => new Set());
+  useEffect(() => {
+    getWorkflows().then(setWorkflows).catch(() => {});
+    getBundledSenders().then(setBundledSenders).catch(() => {});
+  }, []);
+
   const thread = threads.find((t) => t.id === threadId);
   if (!thread || !activeAccountId) {
     return <ContextMenu items={[]} position={position} onClose={onClose} />;
   }
+
+  const targetIdSet = new Set(targetIds);
+  const targetThreads = threads.filter((t) => targetIdSet.has(t.id));
 
   const isTrashView = activeLabel === "trash";
   const isDraftsView = activeLabel === "drafts";
@@ -593,6 +608,115 @@ function ThreadMenu({
             }),
           } as ContextMenuItem,
         ]
+      : []),
+    { id: "sep-hey", label: "", separator: true },
+    {
+      id: "reply-later",
+      label: !isMulti && thread.pile === "reply_later" ? "Remove from Reply Later" : "Reply Later",
+      icon: CornerUpLeft,
+      action: () => {
+        const off = !isMulti && thread.pile === "reply_later";
+        for (const t of targetThreads) void setPile(t, off ? null : "reply_later");
+      },
+    },
+    {
+      id: "set-aside",
+      label: !isMulti && thread.pile === "set_aside" ? "Remove from Set Aside" : "Set Aside",
+      icon: SquareStack,
+      action: () => {
+        const off = !isMulti && thread.pile === "set_aside";
+        for (const t of targetThreads) void setPile(t, off ? null : "set_aside");
+      },
+    },
+    {
+      id: "rename",
+      label: "Rename Subject...",
+      icon: PencilLine,
+      disabled: isMulti,
+      action: () =>
+        promptText({
+          title: "Rename subject",
+          label: "Shown only to you. Leave empty to restore the original.",
+          defaultValue: thread.subjectOverride ?? thread.subject ?? "",
+          allowEmpty: true,
+          onSubmit: (value) => void renameThread(thread, value),
+        }),
+    },
+    {
+      id: "sticky",
+      label: thread.stickyNote ? "Edit Sticky Note..." : "Add Sticky Note...",
+      icon: StickyNote,
+      disabled: isMulti,
+      action: () =>
+        promptText({
+          title: "Sticky note",
+          label: "Shown on this conversation's row. Leave empty to remove.",
+          defaultValue: thread.stickyNote ?? "",
+          allowEmpty: true,
+          onSubmit: (value) => void setStickyNote(thread, value),
+        }),
+    },
+    {
+      id: "notify",
+      label: "Notify Me of Replies",
+      icon: BellPlus,
+      checked: !isMulti && !!thread.notify,
+      disabled: isMulti,
+      action: () => void setThreadNotify(thread, !thread.notify),
+    },
+    ...(isMulti
+      ? [{
+          id: "merge",
+          label: `Merge ${targetThreads.length} Conversations into This One`,
+          icon: GitMerge,
+          action: () => void mergeThreads(thread, targetThreads),
+        }]
+      : thread.mergedCount
+        ? [{
+            id: "unmerge",
+            label: `Unmerge ${thread.mergedCount} Conversation${thread.mergedCount === 1 ? "" : "s"}`,
+            icon: Split,
+            action: () => void unmergeThread(thread),
+          }]
+        : []),
+    ...(thread.fromAddress
+      ? [{
+          id: "bundle-sender",
+          label: bundledSenders.has(thread.fromAddress.toLowerCase()) ? "Stop Bundling This Sender" : "Bundle This Sender",
+          icon: Group,
+          disabled: isMulti,
+          action: async () => {
+            const email = thread.fromAddress!.toLowerCase();
+            await setSenderRule(email, { bundle: bundledSenders.has(email) ? 0 : 1 });
+            window.dispatchEvent(new Event(EXTRAS_CHANGED));
+          },
+        }]
+      : []),
+    ...(workflows.length > 0
+      ? [{
+          id: "workflow",
+          label: "Move to Workflow Stage",
+          icon: Kanban,
+          children: [
+            ...workflows.flatMap((w) =>
+              w.stages.map((st) => ({
+                id: `stage-${st.id}`,
+                label: workflows.length > 1 ? `${w.name}: ${st.name}` : st.name,
+                checked: !isMulti && thread.stageId === st.id,
+                action: () => {
+                  for (const t of targetThreads) void setStage(t, st.id);
+                },
+              })),
+            ),
+            {
+              id: "stage-none",
+              label: "Remove from workflow",
+              action: () => {
+                for (const t of targetThreads) void setStage(t, null);
+              },
+            },
+          ],
+        }]
       : []),
     {
       id: "pop-out",

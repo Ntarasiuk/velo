@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { setPile } from "@/services/threadExtrasActions";
 import {
   DndContext,
   PointerSensor,
@@ -33,6 +34,14 @@ export interface DragData {
  * Determine which Gmail labels to add/remove when moving threads between labels.
  * Returns null if no change should be made (same label, or invalid).
  */
+const PILE_TARGETS: Record<string, "reply_later" | "set_aside"> = {
+  "reply-later": "reply_later",
+  "set-aside": "set_aside",
+};
+const NOT_MAIL_FOLDERS = new Set([
+  "reply-later", "set-aside", "screener", "feed", "clips", "workflows", "tasks", "calendar", "attachments",
+]);
+
 export function resolveLabelChange(
   targetSidebarId: string,
   sourceLabel: string,
@@ -89,6 +98,20 @@ export function DndProvider({ children }: DndProviderProps) {
     if (!over || !dragData || !activeAccountId) return;
 
     const targetLabel = over.id as string;
+
+    // Piles are local, not mailbox labels: dropping on one files the thread there.
+    const pile = PILE_TARGETS[targetLabel];
+    if (pile) {
+      const { threadMap } = useThreadStore.getState();
+      for (const threadId of dragData.threadIds) {
+        const thread = threadMap.get(threadId);
+        if (thread) void setPile(thread, pile);
+      }
+      return;
+    }
+    // Pages and local views are not places mail can be moved to or from.
+    if (NOT_MAIL_FOLDERS.has(targetLabel) || NOT_MAIL_FOLDERS.has(dragData.sourceLabel)) return;
+
     const change = resolveLabelChange(targetLabel, dragData.sourceLabel);
     if (!change) return;
 

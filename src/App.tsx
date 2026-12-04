@@ -1,4 +1,6 @@
 import { SenderMailDialog } from "./components/email/SenderMailDialog";
+import { PromptHost } from "./components/ui/PromptHost";
+import { ThreadPeekDialog } from "./components/hey/ThreadPeekDialog";
 import { useEffect, useState, useCallback, useRef } from "react";
 import { Outlet } from "@tanstack/react-router";
 import { Sidebar } from "./components/layout/Sidebar";
@@ -217,10 +219,14 @@ export default function App() {
           ui.setReadingPanePosition(savedPanePos);
         }
 
+        if ((await getSetting("new_for_you")) === "true") useUIStore.setState({ newForYou: true });
         const savedGroupBy = await getSetting("group_by");
         if (savedGroupBy === "sender" || savedGroupBy === "subject" || savedGroupBy === "time") {
           useUIStore.setState({ groupBy: savedGroupBy });
         }
+
+        // The inbox query needs this before the first list load.
+        await import("./services/screener/state").then((m) => m.isScreenerEnabled());
 
         // Restore read filter
         const savedReadFilter = await getSetting("read_filter");
@@ -414,8 +420,13 @@ export default function App() {
       } else if (status === "done") {
         setSyncStatus("Sync complete");
         setTimeout(() => setSyncStatus(null), 2_000);
-        window.dispatchEvent(new Event("velo-sync-done"));
-        updateBadgeCount();
+        // Screen new senders and route mail before the lists reload.
+        void import("./services/screener/screener")
+          .then((m) => m.runSenderRules())
+          .finally(() => {
+            window.dispatchEvent(new Event("velo-sync-done"));
+            updateBadgeCount();
+          });
 
         // Backfill uncategorized threads after first successful sync
         if (!backfillDoneRef.current) {
@@ -617,6 +628,8 @@ export default function App() {
       </ErrorBoundary>
       <ContextMenuPortal />
       <SenderMailDialog />
+      <PromptHost />
+      <ThreadPeekDialog />
       <MoveToFolderDialog
         isOpen={moveToFolderState.open}
         threadIds={moveToFolderState.threadIds}

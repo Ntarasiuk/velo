@@ -1,8 +1,9 @@
 import { memo, useCallback, useMemo, useState } from "react";
-import { CheckCheck, Flag, Newspaper, Tag, Users, type LucideIcon } from "lucide-react";
+import { CheckCheck, Flag, Group, Newspaper, Tag, Users, type LucideIcon } from "lucide-react";
 import { ThreadCard } from "./ThreadCard";
 import { IconButton } from "../ui/IconButton";
 import type { Thread } from "@/stores/threadStore";
+import { threadTitle } from "@/utils/threadTitle";
 import type { ThreadPreviews } from "@/services/attachments/previews";
 import {
   buildStream,
@@ -32,7 +33,13 @@ interface InboxStreamProps {
   followUpThreadIds: Set<string>;
   accountEmails?: Map<string, string>;
   attachmentPreviews?: Map<string, ThreadPreviews>;
+  /** Section by New for you / Previously seen instead of by date. */
+  seenSplit?: boolean;
+  /** Senders whose threads share one row. */
+  bundledSenders?: Set<string>;
 }
+
+const SENDER_BUNDLE_STYLE = { icon: Group, text: "text-text-primary", chip: "bg-accent/15 text-accent" };
 
 export function InboxStream({
   threads,
@@ -44,10 +51,12 @@ export function InboxStream({
   followUpThreadIds,
   accountEmails,
   attachmentPreviews,
+  seenSplit,
+  bundledSenders,
 }: InboxStreamProps) {
   const sections = useMemo(
-    () => buildStream(threads, categoryMap ? (id) => categoryMap.get(id) : null),
-    [threads, categoryMap],
+    () => buildStream(threads, categoryMap ? (id) => categoryMap.get(id) : null, Date.now(), { seenSplit, bundledSenders }),
+    [threads, categoryMap, seenSplit, bundledSenders],
   );
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
 
@@ -142,14 +151,21 @@ const BundleRow = memo(function BundleRow({
   onToggle,
   onSweep,
 }: {
-  item: StreamItem & { kind: "bundle" };
+  item: StreamItem & { kind: "bundle" | "senderBundle" };
   isExpanded: boolean;
   canSweep: boolean;
   onToggle: (key: string) => void;
   onSweep: (threads: Thread[]) => void;
 }) {
-  const style = BUNDLE_STYLE[item.category];
+  const style =
+    item.kind === "bundle"
+      ? BUNDLE_STYLE[item.category]
+      : { ...SENDER_BUNDLE_STYLE, label: item.name };
   const Icon = style.icon;
+  const summary =
+    item.kind === "bundle"
+      ? bundleSenders(item.threads)
+      : item.threads.slice(0, 4).map((t) => threadTitle(t)).join(" · ");
   return (
     <div className="group/bundle flex items-center hover:bg-bg-hover">
       <button
@@ -172,7 +188,7 @@ const BundleRow = memo(function BundleRow({
                 {item.unreadCount} new
               </span>
             )}
-            <span className="truncate text-text-secondary">{bundleSenders(item.threads)}</span>
+            <span className="truncate text-text-secondary">{summary}</span>
           </span>
         </span>
       </button>

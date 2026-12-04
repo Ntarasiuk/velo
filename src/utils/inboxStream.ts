@@ -6,7 +6,15 @@ export type BundleCategory = (typeof BUNDLE_CATEGORIES)[number];
 
 export type StreamItem =
   | { kind: "thread"; thread: Thread }
-  | { kind: "bundle"; key: string; category: BundleCategory; threads: Thread[]; unreadCount: number };
+  | { kind: "bundle"; key: string; category: BundleCategory; threads: Thread[]; unreadCount: number }
+  | { kind: "senderBundle"; key: string; email: string; name: string; threads: Thread[]; unreadCount: number };
+
+export interface StreamOptions {
+  /** Section by unread ("New for you") and read ("Previously seen") instead of by date. */
+  seenSplit?: boolean;
+  /** Lower-cased addresses whose threads collapse into one row per section. */
+  bundledSenders?: Set<string>;
+}
 
 export interface StreamSection {
   key: string;
@@ -28,19 +36,45 @@ export function buildStream(
   threads: Thread[],
   categoryOf: ((threadId: string) => string | undefined) | null,
   now = Date.now(),
+  options: StreamOptions = {},
 ): StreamSection[] {
-  const sections = new Map<string, StreamSection & { bundles: Map<string, StreamItem & { kind: "bundle" }> }>();
+  type Bundle = StreamItem & { kind: "bundle" | "senderBundle" };
+  const sections = new Map<string, StreamSection & { bundles: Map<string, Bundle> }>();
 
   for (const thread of threads) {
     const bucket = thread.isPinned
       ? { key: "pinned", title: "Pinned" }
-      : timeBucket(thread.lastMessageAt, now);
+      : options.seenSplit
+        ? thread.isRead
+          ? { key: "seen", title: "Previously seen" }
+          : { key: "new", title: "New for you" }
+        : timeBucket(thread.lastMessageAt, now);
     let section = sections.get(bucket.key);
     if (!section) {
       section = { key: bucket.key, title: bucket.title, items: [], threads: [], bundles: new Map() };
       sections.set(bucket.key, section);
     }
     section.threads.push(thread);
+
+    const sender = thread.fromAddress?.toLowerCase();
+    if (!thread.isPinned && sender && options.bundledSenders?.has(sender)) {
+      let bundle = section.bundles.get(sender);
+      if (!bundle) {
+        bundle = {
+          kind: "senderBundle",
+          key: `${bucket.key}:${sender}`,
+          email: sender,
+          name: thread.fromName ?? sender,
+          threads: [],
+          unreadCount: 0,
+        };
+        section.bundles.set(sender, bundle);
+        section.items.push(bundle);
+      }
+      bundle.threads.push(thread);
+      if (!thread.isRead) bundle.unreadCount++;
+      continue;
+    }
 
     const category = thread.isPinned ? undefined : categoryOf?.(thread.id);
     if (isBundleCategory(category)) {
@@ -57,7 +91,12 @@ export function buildStream(
     }
   }
 
-  return [...sections.values()].map(({ bundles: _bundles, ...section }) => section);
+  const list = [...sections.values()].map(({ bundles: _bundles, ...section }) => section);
+  if (options.seenSplit) {
+    const order = ["pinned", "new", "seen"];
+    list.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
+  }
+  return list;
 }
 
 /** "Ada, Shop, Sam" — distinct sender names of a bundle, newest first. */

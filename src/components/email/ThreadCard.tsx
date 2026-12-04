@@ -6,10 +6,11 @@ import type { ThreadPreviews } from "@/services/attachments/previews";
 import { useDraggable } from "@dnd-kit/core";
 import type { Thread } from "@/stores/threadStore";
 import { useThreadStore } from "@/stores/threadStore";
+import { threadTitle } from "@/utils/threadTitle";
 import { useUIStore } from "@/stores/uiStore";
 import { useActiveLabel } from "@/hooks/useRouteNavigation";
 import { formatRelativeDate } from "@/utils/date";
-import { Paperclip, Star, Check, Pin, BellRing, VolumeX, Square } from "lucide-react";
+import { Paperclip, Star, Check, Pin, BellRing, VolumeX, Square, CornerUpLeft, SquareStack, BellPlus, GitMerge } from "lucide-react";
 import type { DragData } from "@/components/dnd/DndProvider";
 
 const CATEGORY_COLORS: Record<string, string> = {
@@ -105,7 +106,7 @@ export const ThreadCard = memo(function ThreadCard({ thread, isSelected, onClick
       {...listeners}
       onClick={handleClick}
       onContextMenu={handleContextMenu}
-      aria-label={`${thread.isRead ? "" : "Unread "}email from ${sender}: ${thread.subject ?? "(No subject)"}`}
+      aria-label={`${thread.isRead ? "" : "Unread "}email from ${sender}: ${threadTitle(thread)}`}
       aria-selected={isSelected}
       className={`w-full text-left group ${
         emailDensity === "compact" ? "px-3 py-1.5" : emailDensity === "spacious" ? "px-4 py-3" : "px-4 py-2"
@@ -165,8 +166,13 @@ export const ThreadCard = memo(function ThreadCard({ thread, isSelected, onClick
 
           <div className="min-w-0 flex-1 truncate text-sm">
             <span className={thread.isRead ? "text-text-secondary" : "font-medium text-text-primary"}>
-              {thread.subject ?? "(No subject)"}
+              {threadTitle(thread)}
             </span>
+            {thread.stickyNote && (
+              <span className="ml-2 rounded bg-warning/20 px-1.5 py-0.5 text-xs text-text-primary" title={thread.stickyNote}>
+                {thread.stickyNote}
+              </span>
+            )}
             {emailDensity !== "compact" && thread.snippet && (
               <span className="text-text-tertiary"> — {thread.snippet}</span>
             )}
@@ -185,6 +191,26 @@ export const ThreadCard = memo(function ThreadCard({ thread, isSelected, onClick
               className="hidden @md:block max-w-32 truncate rounded-full bg-bg-tertiary px-1.5 text-[0.625rem] leading-4 text-text-tertiary"
             >
               {accountLabel}
+            </span>
+          )}
+          {thread.pile === "reply_later" && (
+            <span className="text-accent" title="Reply later">
+              <CornerUpLeft size={12} />
+            </span>
+          )}
+          {thread.pile === "set_aside" && (
+            <span className="text-accent" title="Set aside">
+              <SquareStack size={12} />
+            </span>
+          )}
+          {thread.notify && (
+            <span className="text-accent" title="Notifying you of replies">
+              <BellPlus size={12} />
+            </span>
+          )}
+          {!!thread.mergedCount && (
+            <span className="text-text-tertiary" title={`${thread.mergedCount} merged conversation${thread.mergedCount === 1 ? "" : "s"}`}>
+              <GitMerge size={12} />
             </span>
           )}
           {hasFollowUp && (

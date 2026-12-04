@@ -1,5 +1,8 @@
 import { useRef, useCallback, useLayoutEffect, useMemo, useState, useEffect } from "react";
-import { ImageOff } from "lucide-react";
+import { ImageOff, EyeOff, Scissors } from "lucide-react";
+import { stripTrackers } from "@/utils/trackerDetector";
+import { addClip } from "@/services/db/clips";
+import { EXTRAS_CHANGED } from "@/services/threadExtrasActions";
 import { Button as UiButton } from "@ui-sdk/react/button";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { stripRemoteImages, hasBlockedImages } from "@/utils/imageBlocker";
@@ -20,6 +23,8 @@ interface EmailRendererProps {
   senderAllowlisted?: boolean;
   messageId?: string | null;
   inlineAttachments?: DbAttachment[];
+  /** With a thread id, selected text can be saved as a clip. */
+  threadId?: string | null;
 }
 
 export function EmailRenderer({
@@ -31,7 +36,10 @@ export function EmailRenderer({
   senderAllowlisted = false,
   messageId,
   inlineAttachments,
+  threadId,
 }: EmailRendererProps) {
+  const [selection, setSelection] = useState("");
+  const [clipSaved, setClipSaved] = useState(false);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const observerRef = useRef<ResizeObserver | null>(null);
   const rafRef = useRef<number>(0);
@@ -88,9 +96,11 @@ export function EmailRenderer({
   }, [accountId, messageId, inlineAttachments]);
 
   // Sanitize once — reused by both content and blocked-image check
-  const sanitizedBody = useMemo(() => {
-    if (!html) return null;
-    return sanitizeHtml(html);
+  // Tracking pixels are removed whether or not other remote images are shown.
+  const { sanitizedBody, trackers } = useMemo(() => {
+    if (!html) return { sanitizedBody: null, trackers: [] as string[] };
+    const result = stripTrackers(sanitizeHtml(html));
+    return { sanitizedBody: result.html, trackers: result.trackers };
   }, [html]);
 
   const isPlainText = !sanitizedBody;
@@ -199,7 +209,15 @@ export function EmailRenderer({
     };
     doc.addEventListener("click", handleClick);
 
+    // Track the selection so it can be saved as a clip.
+    const handleSelection = () => {
+      setSelection(doc.getSelection()?.toString().trim() ?? "");
+      setClipSaved(false);
+    };
+    doc.addEventListener("selectionchange", handleSelection);
+
     return () => {
+      doc.removeEventListener("selectionchange", handleSelection);
       doc.removeEventListener("click", handleClick);
       observerRef.current?.disconnect();
       cancelAnimationFrame(rafRef.current);
@@ -217,8 +235,35 @@ export function EmailRenderer({
     setOverrideShow(true);
   }, [accountId, senderAddress]);
 
+  const saveClip = async () => {
+    if (!accountId || !threadId || !selection) return;
+    await addClip(accountId, threadId, messageId ?? null, selection);
+    setClipSaved(true);
+    window.dispatchEvent(new Event(EXTRAS_CHANGED));
+  };
+
   return (
-    <div>
+    <div className="relative">
+      {threadId && accountId && selection && (
+        // Zero-height sticky row: floats over the message without shifting the selected text.
+        <div className="sticky top-2 z-10 flex h-0 justify-end pr-2">
+          <UiButton
+            onClick={saveClip}
+            className="h-7 gap-1.5 rounded-md border-0 bg-accent px-2.5 text-xs font-medium text-white shadow-md hover:bg-accent-hover"
+          >
+            <Scissors size={12} aria-hidden="true" />
+            {clipSaved ? "Saved to Clips" : "Save clip"}
+          </UiButton>
+        </div>
+      )}
+      {trackers.length > 0 && (
+        <div className="flex items-center gap-2 px-3 py-1.5 mb-2 text-xs bg-bg-tertiary rounded-md border border-border-secondary">
+          <EyeOff size={14} className="text-text-tertiary shrink-0" aria-hidden="true" />
+          <span className="text-text-secondary">
+            Blocked {trackers.length === 1 ? "a tracker" : `${trackers.length} trackers`} from {trackers.join(", ")}.
+          </span>
+        </div>
+      )}
       {blocked && (
         <div className="flex items-center gap-2 px-3 py-2 mb-2 text-xs bg-bg-tertiary rounded-md border border-border-secondary">
           <ImageOff size={14} className="text-text-tertiary shrink-0" />

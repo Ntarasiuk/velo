@@ -9,6 +9,8 @@ import { shouldNotifyForMessage, queueNewEmailNotification } from "../notificati
 import { applyFiltersToMessages } from "../filters/filterEngine";
 import { getSetting } from "../db/settings";
 import { getMutedThreadIds } from "../db/threads";
+import { shouldNotifyThread } from "../db/threadExtras";
+import { senderMayNotify } from "../screener/screener";
 import { getThreadCategory } from "../db/threadCategories";
 import { getVipSenders } from "../db/notificationVips";
 import { getPendingOpsForResource } from "../db/pendingOperations";
@@ -387,7 +389,9 @@ export async function deltaSync(
           for (const parsed of parsedMessages) {
             if (newInboxMessageIds.has(parsed.id) && !mutedThreadIds.has(threadId)) {
               const fromAddr = parsed.fromAddress ?? undefined;
-              if (shouldNotifyForMessage(smartNotifications, notifyCategories, vipSenders, await getThreadCategory(accountId, threadId), fromAddr)) {
+              // A thread the user asked to hear about always notifies; a sender the Screener has not let in never does.
+              const wanted = await shouldNotifyThread(accountId, threadId);
+              if (wanted || ((await senderMayNotify(fromAddr)) && shouldNotifyForMessage(smartNotifications, notifyCategories, vipSenders, await getThreadCategory(accountId, threadId), fromAddr))) {
                 const sender = parsed.fromName ?? parsed.fromAddress ?? "Unknown";
                 queueNewEmailNotification(
                   sender,

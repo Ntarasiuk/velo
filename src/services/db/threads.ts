@@ -1,4 +1,5 @@
 import { getDb } from "./connection";
+import { screenerEnabledSync } from "../screener/state";
 
 /**
  * The message whose sender represents a thread in a list: the newest one from
@@ -38,24 +39,35 @@ export type ReadFilter = "all" | "read" | "unread";
 const readClause = (filter: ReadFilter) =>
   filter === "unread" ? " AND t.is_read = 0" : filter === "read" ? " AND t.is_read = 1" : "";
 
+/**
+ * Inbox only, while the Screener is on: hide threads whose sender is waiting
+ * for a decision or was screened out. `m` is the display message.
+ */
+const SCREEN_CLAUSE = ` AND NOT EXISTS (SELECT 1 FROM sender_rules sr
+  WHERE sr.email = LOWER(m.from_address) AND sr.decision <> 'in')`;
+const screenClause = (labelId: string | undefined) =>
+  labelId === "INBOX" && screenerEnabledSync() ? SCREEN_CLAUSE : "";
+
 export async function getThreadsForAccount(
   accountId: string | null,
   labelId?: string,
   limit = 50,
   offset = 0,
   readFilter: ReadFilter = "all",
+  unreadFirst = false,
 ): Promise<DbThread[]> {
   const db = await getDb();
   const read = readClause(readFilter);
+  const order = unreadFirst ? " t.is_read ASC," : "";
   if (labelId) {
     return db.select<DbThread[]>(
       `SELECT t.*, m.from_name, m.from_address FROM threads t
        INNER JOIN thread_labels tl ON tl.account_id = t.account_id AND tl.thread_id = t.id
        LEFT JOIN messages m ON m.account_id = t.account_id AND m.thread_id = t.id
          AND m.id = ${DISPLAY_MESSAGE}
-       WHERE ($1 IS NULL OR t.account_id = $1) AND tl.label_id = $2${read}
+       WHERE ($1 IS NULL OR t.account_id = $1) AND tl.label_id = $2${read}${screenClause(labelId)}
        GROUP BY t.account_id, t.id
-       ORDER BY t.is_pinned DESC, t.last_message_at DESC
+       ORDER BY t.is_pinned DESC,${order} t.last_message_at DESC
        LIMIT $3 OFFSET $4`,
       [accountId, labelId, limit, offset],
     );
@@ -65,7 +77,7 @@ export async function getThreadsForAccount(
      LEFT JOIN messages m ON m.account_id = t.account_id AND m.thread_id = t.id
        AND m.id = ${DISPLAY_MESSAGE}
      WHERE ($1 IS NULL OR t.account_id = $1)${read}
-     ORDER BY t.is_pinned DESC, t.last_message_at DESC LIMIT $2 OFFSET $3`,
+     ORDER BY t.is_pinned DESC,${order} t.last_message_at DESC LIMIT $2 OFFSET $3`,
     [accountId, limit, offset],
   );
 }
@@ -76,9 +88,11 @@ export async function getThreadsForCategory(
   limit = 50,
   offset = 0,
   readFilter: ReadFilter = "all",
+  unreadFirst = false,
 ): Promise<DbThread[]> {
   const db = await getDb();
   const read = readClause(readFilter);
+  const order = unreadFirst ? " t.is_read ASC," : "";
   if (category === "Primary") {
     // Primary includes threads with NULL category (uncategorized)
     return db.select<DbThread[]>(
@@ -87,9 +101,9 @@ export async function getThreadsForCategory(
        LEFT JOIN thread_categories tc ON tc.account_id = t.account_id AND tc.thread_id = t.id
        LEFT JOIN messages m ON m.account_id = t.account_id AND m.thread_id = t.id
          AND m.id = ${DISPLAY_MESSAGE}
-       WHERE ($1 IS NULL OR t.account_id = $1) AND tl.label_id = 'INBOX' AND (tc.category IS NULL OR tc.category = 'Primary')${read}
+       WHERE ($1 IS NULL OR t.account_id = $1) AND tl.label_id = 'INBOX' AND (tc.category IS NULL OR tc.category = 'Primary')${read}${screenClause("INBOX")}
        GROUP BY t.account_id, t.id
-       ORDER BY t.is_pinned DESC, t.last_message_at DESC
+       ORDER BY t.is_pinned DESC,${order} t.last_message_at DESC
        LIMIT $2 OFFSET $3`,
       [accountId, limit, offset],
     );
@@ -100,9 +114,9 @@ export async function getThreadsForCategory(
      INNER JOIN thread_categories tc ON tc.account_id = t.account_id AND tc.thread_id = t.id
      LEFT JOIN messages m ON m.account_id = t.account_id AND m.thread_id = t.id
        AND m.id = ${DISPLAY_MESSAGE}
-     WHERE ($1 IS NULL OR t.account_id = $1) AND tl.label_id = 'INBOX' AND tc.category = $2${read}
+     WHERE ($1 IS NULL OR t.account_id = $1) AND tl.label_id = 'INBOX' AND tc.category = $2${read}${screenClause("INBOX")}
      GROUP BY t.account_id, t.id
-     ORDER BY t.is_pinned DESC, t.last_message_at DESC
+     ORDER BY t.is_pinned DESC,${order} t.last_message_at DESC
      LIMIT $3 OFFSET $4`,
     [accountId, category, limit, offset],
   );

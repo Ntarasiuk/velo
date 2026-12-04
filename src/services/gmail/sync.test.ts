@@ -48,6 +48,12 @@ vi.mock("@/services/db/pendingOperations", () => ({
 
 const mockNotify = vi.fn();
 const mockShouldNotify = vi.fn().mockReturnValue(true);
+vi.mock("../db/threadExtras", () => ({
+  shouldNotifyThread: vi.fn().mockResolvedValue(false),
+}));
+vi.mock("../screener/screener", () => ({
+  senderMayNotify: vi.fn().mockResolvedValue(true),
+}));
 vi.mock("../notifications/notificationManager", () => ({
   queueNewEmailNotification: (...args: unknown[]) => mockNotify(...args),
   shouldNotifyForMessage: (...args: unknown[]) => mockShouldNotify(...args),

@@ -1,4 +1,8 @@
 import { useEffect, useState, useCallback, useMemo, type ReactElement, type ReactNode } from "react";
+import { ShieldQuestion, CornerUpLeft, SquareStack, Scissors, Kanban } from "lucide-react";
+import { getPendingSenderCount } from "@/services/db/senderRules";
+import { getPileCounts } from "@/services/db/threadExtras";
+import { EXTRAS_CHANGED } from "@/services/threadExtrasActions";
 import { useDroppable } from "@dnd-kit/core";
 import { Button as UiButton } from "@ui-sdk/react/button";
 import { Toggle } from "@ui-sdk/react/toggle";
@@ -54,6 +58,10 @@ interface SidebarProps {
 
 export const ALL_NAV_ITEMS: { id: string; label: string; icon: LucideIcon }[] = [
   { id: "inbox", label: "Inbox", icon: Inbox },
+  { id: "screener", label: "Screener", icon: ShieldQuestion },
+  { id: "reply-later", label: "Reply Later", icon: CornerUpLeft },
+  { id: "set-aside", label: "Set Aside", icon: SquareStack },
+  { id: "feed", label: "The Feed", icon: Newspaper },
   { id: "starred", label: "Starred", icon: Star },
   { id: "snoozed", label: "Snoozed", icon: Clock },
   { id: "sent", label: "Sent", icon: Send },
@@ -64,6 +72,8 @@ export const ALL_NAV_ITEMS: { id: string; label: string; icon: LucideIcon }[] = 
   { id: "tasks", label: "Tasks", icon: CheckSquare },
   { id: "calendar", label: "Calendar", icon: Calendar },
   { id: "attachments", label: "Attachments", icon: Paperclip },
+  { id: "clips", label: "Clips", icon: Scissors },
+  { id: "workflows", label: "Workflows", icon: Kanban },
   { id: "smart-folders", label: "Smart Folders", icon: FolderSearch },
   { id: "labels", label: "Labels", icon: Tag },
 ];
@@ -277,6 +287,21 @@ export function Sidebar({ collapsed, onAddAccount }: SidebarProps) {
 
   const [labelsExpanded, setLabelsExpanded] = useState(false);
 
+  // Counts for the Screener and the two piles.
+  const [heyCounts, setHeyCounts] = useState<Record<string, number>>({});
+  useEffect(() => {
+    const refresh = () => {
+      Promise.all([getPendingSenderCount(), getPileCounts()])
+        .then(([pending, piles]) =>
+          setHeyCounts({ screener: pending, "reply-later": piles.reply_later, "set-aside": piles.set_aside }),
+        )
+        .catch(() => {});
+    };
+    refresh();
+    window.addEventListener(EXTRAS_CHANGED, refresh);
+    return () => window.removeEventListener(EXTRAS_CHANGED, refresh);
+  }, []);
+
   // Inline label editing state
   const [editingLabelId, setEditingLabelId] = useState<string | null>(null);
   const [showNewLabelForm, setShowNewLabelForm] = useState(false);
@@ -424,6 +449,11 @@ export function Sidebar({ collapsed, onAddAccount }: SidebarProps) {
                     )}
                     {!collapsed && (
                       <span className="flex-1 truncate">{item.label}</span>
+                    )}
+                    {!collapsed && (heyCounts[item.id] ?? 0) > 0 && (
+                      <span className="text-[0.625rem] bg-accent/15 text-accent px-1.5 rounded-full leading-normal">
+                        {heyCounts[item.id]}
+                      </span>
                     )}
                     {item.id === "tasks" && taskIncompleteCount > 0 && !collapsed && (
                       <span className="text-[0.625rem] bg-accent/15 text-accent px-1.5 rounded-full leading-normal">

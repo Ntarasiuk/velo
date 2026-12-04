@@ -31,6 +31,9 @@ export function useActiveLabel(): string {
     if (match.routeId === "/settings/$tab" || match.routeId === "/settings") {
       return "settings";
     }
+    if (match.routeId === "/screener" || match.routeId === "/feed" || match.routeId === "/clips" || match.routeId === "/workflows") {
+      return match.routeId.slice(1);
+    }
     if (match.routeId === "/calendar") {
       return "calendar";
     }
