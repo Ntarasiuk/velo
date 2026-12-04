@@ -866,6 +866,8 @@ const MIGRATIONS = [
     sql: `
       -- JSON array of Gmail label ids, NULL until the message is next fetched
       ALTER TABLE messages ADD COLUMN label_ids TEXT;
+      -- History id up to which those labels were kept current (another build may sync without them)
+      ALTER TABLE accounts ADD COLUMN labels_history_id TEXT;
     `,
   },
 ];

@@ -221,6 +221,12 @@ export async function clearMessageLabelIds(accountId: string, threadIds: string[
   }
 }
 
+/** Forget the stored labels of every message of an account. */
+export async function clearAllMessageLabelIds(accountId: string): Promise<void> {
+  const db = await getDb();
+  await db.execute("UPDATE messages SET label_ids = NULL WHERE account_id = $1 AND label_ids IS NOT NULL", [accountId]);
+}
+
 /** Delete messages and their attachment rows. */
 export async function deleteMessages(accountId: string, messageIds: string[]): Promise<void> {
   const db = await getDb();

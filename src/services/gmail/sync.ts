@@ -4,7 +4,8 @@ import { upsertLabel } from "../db/labels";
 import { upsertThread, setThreadLabels } from "../db/threads";
 import { applyHistoryDelta, collectHistory, removeLabelFromStoredMessages, storeParsedMessage } from "./history";
 import { createConcurrencyLimit } from "@/utils/pacer";
-import { updateAccountSyncState } from "../db/accounts";
+import { getLabelsHistoryId, updateGmailSyncState } from "../db/accounts";
+import { clearAllMessageLabelIds } from "../db/messages";
 import { shouldNotifyForMessage, queueNewEmailNotification } from "../notifications/notificationManager";
 import { applyFiltersToMessages } from "../filters/filterEngine";
 import { getSetting } from "../db/settings";
@@ -271,7 +272,7 @@ export async function initialSync(
   await Promise.all(batches);
 
   // Store the latest history ID for delta sync
-  await updateAccountSyncState(accountId, historyId);
+  await updateGmailSyncState(accountId, historyId);
 
   onProgress?.({
     phase: "done",
@@ -313,10 +314,17 @@ export async function deltaSync(
   lastHistoryId: string,
 ): Promise<void> {
   try {
+    // Stored message labels are only current if this code ran the last sync. A
+    // build without them may have moved the history id on; then re-read labels
+    // as threads change instead of applying changes onto stale ones.
+    if ((await getLabelsHistoryId(accountId)) !== lastHistoryId) {
+      await clearAllMessageLabelIds(accountId);
+    }
+
     const delta = await collectHistory(client, lastHistoryId);
 
     if (delta.threads.size === 0) {
-      await updateAccountSyncState(accountId, delta.historyId);
+      await updateGmailSyncState(accountId, delta.historyId);
       return;
     }
 
@@ -403,7 +411,7 @@ export async function deltaSync(
       },
     });
 
-    await updateAccountSyncState(accountId, delta.historyId);
+    await updateGmailSyncState(accountId, delta.historyId);
 
     // Fire-and-forget AI categorization for new threads
     import("@/services/ai/categorizationManager")

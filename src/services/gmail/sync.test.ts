@@ -148,7 +148,7 @@ describe("deltaSync notifications", () => {
       history: [newMail("r1", "t1")],
       answer: (c) => (c.path.startsWith("/messages/r1") ? ok(reply) : status(500)),
     });
-    await deltaSync(client, A, "150");
+    await deltaSync(client, A, "200");
     expect(calls.map((c) => c.path)).toEqual(["/messages/r1?format=full"]);
     expect(mockNotify).toHaveBeenCalledWith("Bob", "Re: hi", "t1", A, "bob@example.com");
   });
@@ -160,7 +160,7 @@ describe("deltaSync", () => {
     const { client, calls } = fakeClient({
       history: [{ id: "101", labelsRemoved: [{ message: { id: "msg-t1", threadId: "t1" } as never, labelIds: ["UNREAD", "INBOX"] }] }],
     });
-    await deltaSync(client, A, "150");
+    await deltaSync(client, A, "200");
     expect(client.getHistory).toHaveBeenCalledTimes(1);
     expect(calls).toEqual([]);
     expect(await labelsOf("t1")).toEqual([]);
@@ -174,7 +174,7 @@ describe("deltaSync", () => {
     await seedThread("t1", ["Label_1"], "UPDATE threads SET is_muted = 1 WHERE id = $1");
     const reply = gmailMessage("r1", "t1", ["INBOX", "UNREAD"], { date: 1_800_000_000_000 });
     const { client } = fakeClient({ history: [newMail("r1", "t1")], answer: () => ok(reply) });
-    await deltaSync(client, A, "150");
+    await deltaSync(client, A, "200");
     expect(client.modifyThread).toHaveBeenCalledWith("t1", undefined, ["INBOX"]);
     expect(await labelsOf("t1")).toEqual(["Label_1", "UNREAD"]);
     const [m] = await db.select<{ label_ids: string }[]>("SELECT label_ids FROM messages WHERE id = 'r1'");
@@ -189,7 +189,7 @@ describe("deltaSync", () => {
     const { client, calls } = fakeClient({
       history: [{ id: "101", labelsAdded: [{ message: { id: "msg-t1", threadId: "t1" } as never, labelIds: ["INBOX"] }] }],
     });
-    await deltaSync(client, A, "150");
+    await deltaSync(client, A, "200");
     expect(calls).toEqual([]);
     expect(client.modifyThread).toHaveBeenCalledWith("t1", undefined, ["INBOX"]);
     expect(await labelsOf("t1")).toEqual(["Label_1"]);
@@ -206,8 +206,21 @@ describe("deltaSync", () => {
     const { client } = fakeClient({
       history: [{ id: "101", labelsRemoved: [{ message: { id: "msg-t1", threadId: "t1" } as never, labelIds: ["INBOX"] }] }],
     });
-    await deltaSync(client, A, "150");
+    await deltaSync(client, A, "200");
     expect(await labelsOf("t1")).toEqual(["INBOX", "UNREAD"]);
+  });
+
+  it("re-reads labels instead of applying changes when another build synced last", async () => {
+    await seedThread("t1", ["INBOX", "UNREAD"]);
+    // The stored labels are current up to 200, but the account resumes from 300.
+    const { client, calls } = fakeClient({
+      history: [{ id: "301", labelsRemoved: [{ message: { id: "msg-t1", threadId: "t1" } as never, labelIds: ["UNREAD"] }] }],
+      answer: () => ok({ id: "t1", messages: [{ id: "msg-t1", labelIds: [] }] }),
+    });
+    await deltaSync(client, A, "300");
+    expect(calls.map((c) => c.path.split("?")[0])).toEqual(["/threads/t1"]);
+    expect(calls[0]!.path).toContain("format=minimal");
+    expect(await labelsOf("t1")).toEqual([]);
   });
 
   it("asks for a full re-sync when the history id is too old", async () => {

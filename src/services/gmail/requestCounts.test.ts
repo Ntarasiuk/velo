@@ -102,7 +102,9 @@ afterAll(() => {
   console.log(`\nGmail request counts\n${results.join("\n")}\n`);
 });
 
+/** Store threads as a previous sync of this code would have, up to history id 100. */
 async function seed(threads: { id: string; messages: number; labels: string[] }[]) {
+  await db.execute("UPDATE accounts SET history_id = '100', labels_history_id = '100'");
   for (const t of threads) {
     await db.execute("INSERT INTO threads (id, account_id) VALUES ($1, 'acc')", [t.id]);
     for (let i = 0; i < t.messages; i++) {
