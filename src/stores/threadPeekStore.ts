@@ -1,4 +1,4 @@
-import { createStore } from "./createStore";
+import { batch, createStore } from "./createStore";
 import type { Thread } from "./threadStore";
 import { useAccountStore } from "./accountStore";
 import { getThreadsByIds } from "@/services/db/threads";
@@ -26,6 +26,8 @@ export async function peekThread(accountId: string, threadId: string): Promise<v
   const thread = await loadThread(accountId, threadId);
   if (!thread) return;
   // Thread actions work on the active account.
-  useAccountStore.getState().setActiveAccount(accountId);
-  useThreadPeekStore.setState({ thread });
+  batch(() => {
+    useAccountStore.getState().setActiveAccount(accountId);
+    useThreadPeekStore.setState({ thread });
+  });
 }

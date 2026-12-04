@@ -1,6 +1,7 @@
 import { useUIStore } from "@/stores/uiStore";
 import { getMergedChildIds } from "./db/threadExtras";
 import { useThreadStore } from "@/stores/threadStore";
+import { batch } from "@/stores/createStore";
 import { getEmailProvider } from "@/services/email/providerFactory";
 import { enqueuePendingOperation } from "@/services/db/pendingOperations";
 import { classifyError } from "@/utils/networkErrors";
@@ -98,10 +99,11 @@ function applyOptimisticUpdate(action: EmailAction): void {
     case "spam":
     case "moveToFolder": {
       const nextId = getNextThreadId(action.threadId);
-      store.removeThread(action.threadId);
-      if (nextId) {
-        navigateToThread(nextId);
-      }
+      // Remove and focus the next thread's account in one notification.
+      batch(() => {
+        store.removeThread(action.threadId);
+        if (nextId) navigateToThread(nextId);
+      });
       break;
     }
     case "markRead":
