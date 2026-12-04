@@ -53,6 +53,9 @@ import {
   stopBackgroundSync,
   triggerSync,
   onSyncStatus,
+  refreshMail,
+  refreshMailIfStale,
+  setSyncIntervalSeconds,
 } from "./syncManager";
 import { getAccount } from "../db/accounts";
 import { getGmailClient } from "./tokenManager";
@@ -296,6 +299,107 @@ describe("syncManager", () => {
 
       expect(errors).toHaveLength(1);
       expect(errors[0]).toBe("Unknown error");
+    });
+  });
+
+  describe("sync queue", () => {
+    function slowDelta() {
+      const releases: (() => void)[] = [];
+      mockDeltaSync.mockImplementation(() => new Promise<void>((r) => releases.push(r)));
+      return async () => {
+        // Release whatever is running, then let the queue start the next one.
+        await wait(5);
+        while (releases.length > 0) {
+          releases.shift()!();
+          await wait(5);
+        }
+      };
+    }
+
+    beforeEach(() => {
+      mockGetAccount.mockImplementation(async (id: string) => makeGmailAccount(id, "100"));
+    });
+
+    it("does not queue an account twice while it is waiting", async () => {
+      const drain = slowDelta();
+      const synced: string[] = [];
+      const unsub = onSyncStatus((id, status) => {
+        if (status === "syncing") synced.push(id);
+      });
+
+      const first = triggerSync(["a1", "a2"]);
+      const second = triggerSync(["a2"]);
+      const third = triggerSync(["a2"]);
+      await wait(0);
+      await drain();
+      await Promise.all([first, second, third]);
+      unsub();
+
+      expect(synced).toEqual(["a1", "a2"]);
+    });
+
+    it("syncs an account again when asked while it is syncing", async () => {
+      const drain = slowDelta();
+      const first = syncAccount("a1");
+      await wait(0);
+      const again = syncAccount("a1");
+      await drain();
+      await Promise.all([first, again]);
+      expect(mockDeltaSync).toHaveBeenCalledTimes(2);
+    });
+
+    it("refreshMailIfStale skips while a sync runs and right after one", async () => {
+      startBackgroundSync(["a1"], true);
+      const drain = slowDelta();
+
+      const running = refreshMail();
+      await wait(0);
+      refreshMailIfStale(0);
+      await drain();
+      await running;
+      expect(mockDeltaSync).toHaveBeenCalledTimes(1);
+
+      refreshMailIfStale(60_000);
+      await wait(0);
+      expect(mockDeltaSync).toHaveBeenCalledTimes(1);
+
+      refreshMailIfStale(0);
+      await drain();
+      expect(mockDeltaSync).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe("background interval", () => {
+    /** Let a sync's promise chain finish without moving the clock. */
+    const settle = async () => {
+      for (let i = 0; i < 50; i++) await Promise.resolve();
+    };
+
+    afterEach(() => {
+      vi.useRealTimers();
+      setSyncIntervalSeconds(60);
+    });
+
+    it("syncs every interval and picks up a changed interval right away", async () => {
+      vi.useFakeTimers();
+      mockGetAccount.mockResolvedValue(makeGmailAccount("a1", "100"));
+      vi.mocked((await import("../db/settings")).getSetting).mockResolvedValue(null);
+
+      startBackgroundSync(["a1"], true);
+      await vi.advanceTimersByTimeAsync(59_000);
+      expect(mockDeltaSync).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1_000);
+      await settle();
+      expect(mockDeltaSync).toHaveBeenCalledTimes(1);
+
+      setSyncIntervalSeconds(10);
+      await vi.advanceTimersByTimeAsync(10_000);
+      await settle();
+      expect(mockDeltaSync).toHaveBeenCalledTimes(2);
+
+      stopBackgroundSync();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(mockDeltaSync).toHaveBeenCalledTimes(2);
     });
   });
 });
