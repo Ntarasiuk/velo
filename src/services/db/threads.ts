@@ -6,7 +6,7 @@ import { screenerEnabledSync } from "../screener/state";
  * someone else. A thread you replied to last still shows who you are talking
  * to; only a thread with no one else in it falls back to your own message.
  */
-const DISPLAY_MESSAGE = `(SELECT m2.id FROM messages m2
+export const DISPLAY_MESSAGE = `(SELECT m2.id FROM messages m2
   WHERE m2.account_id = t.account_id AND m2.thread_id = t.id
   ORDER BY (LOWER(COALESCE(m2.from_address, '')) IN (
     SELECT LOWER(email) FROM accounts UNION SELECT LOWER(email) FROM send_as_aliases
@@ -45,7 +45,7 @@ const readClause = (filter: ReadFilter) =>
  */
 const SCREEN_CLAUSE = ` AND NOT EXISTS (SELECT 1 FROM sender_rules sr
   WHERE sr.email = LOWER(m.from_address) AND sr.decision <> 'in')`;
-const screenClause = (labelId: string | undefined) =>
+export const screenClause = (labelId: string | undefined) =>
   labelId === "INBOX" && screenerEnabledSync() ? SCREEN_CLAUSE : "";
 
 export async function getThreadsForAccount(
@@ -239,7 +239,9 @@ export async function getUnreadInboxCount(): Promise<number> {
   const rows = await db.select<{ count: number }[]>(
     `SELECT COUNT(*) as count FROM threads t
      INNER JOIN thread_labels tl ON tl.account_id = t.account_id AND tl.thread_id = t.id
-     WHERE tl.label_id = 'INBOX' AND t.is_read = 0`,
+     LEFT JOIN messages m ON m.account_id = t.account_id AND m.thread_id = t.id
+       AND m.id = ${DISPLAY_MESSAGE}
+     WHERE tl.label_id = 'INBOX' AND t.is_read = 0${screenClause("INBOX")}`,
   );
   return rows[0]?.count ?? 0;
 }

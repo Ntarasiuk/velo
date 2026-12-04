@@ -1,4 +1,5 @@
 import { getDb } from "./connection";
+import { DISPLAY_MESSAGE, screenClause } from "./threads";
 
 export type ThreadCategory = "Primary" | "Updates" | "Promotions" | "Social" | "Newsletters";
 
@@ -127,7 +128,10 @@ export async function getCategoryUnreadCounts(
      FROM threads t
      INNER JOIN thread_labels tl ON tl.account_id = t.account_id AND tl.thread_id = t.id
      LEFT JOIN thread_categories tc ON tc.account_id = t.account_id AND tc.thread_id = t.id
-     WHERE ($1 IS NULL OR t.account_id = $1) AND tl.label_id = 'INBOX' AND t.is_read = 0
+     LEFT JOIN messages m ON m.account_id = t.account_id AND m.thread_id = t.id
+       AND m.id = ${DISPLAY_MESSAGE}
+     -- Senders held by the Screener are hidden from the list, so they aren't counted either.
+     WHERE ($1 IS NULL OR t.account_id = $1) AND tl.label_id = 'INBOX' AND t.is_read = 0${screenClause("INBOX")}
      GROUP BY tc.category`,
     [accountId],
   );
