@@ -1,5 +1,6 @@
 import { runBulkThreadAction } from "./bulkThreadActions";
 import { useThreadStore, type Thread } from "@/stores/threadStore";
+import { resetPacingLanes } from "./gmailPacing";
 
 const ok = { success: true };
 const archiveThread = vi.fn(async () => ok);
@@ -38,16 +39,18 @@ const thread = (id: string, accountId: string): Thread => ({
 describe("runBulkThreadAction", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetPacingLanes();
     useThreadStore.getState().setThreads([thread("t1", "a"), thread("t2", "b"), thread("t3", "a")]);
   });
 
   it("acts on each thread with its own account and removes them from the list", async () => {
     const failed = await runBulkThreadAction(useThreadStore.getState().threads, "archive", true);
     expect(failed).toBe(0);
-    expect(archiveThread.mock.calls.map((c) => (c as unknown[]).slice(0, 2))).toEqual([
+    // Accounts run in parallel lanes, so only the set of calls is fixed.
+    expect(archiveThread.mock.calls.map((c) => (c as unknown[]).slice(0, 2)).sort()).toEqual([
       ["a", "t1"],
-      ["b", "t2"],
       ["a", "t3"],
+      ["b", "t2"],
     ]);
     expect(useThreadStore.getState().threads).toHaveLength(0);
   });
@@ -72,5 +75,16 @@ describe("runBulkThreadAction", () => {
     expect([...useThreadStore.getState().selectedThreadIds]).toEqual(["t1", "t2"]);
     useThreadStore.getState().selectAll();
     expect(useThreadStore.getState().selectedThreadIds.size).toBe(3);
+  });
+
+  it("reports progress for every thread and counts thrown errors as failures", async () => {
+    archiveThread.mockRejectedValueOnce(new Error("Gmail API error: 404 Not Found"));
+    const progress = vi.fn();
+    const threads = Array.from({ length: 12 }, (_, i) => thread(`p${i}`, i % 2 ? "a" : "b"));
+    const failed = await runBulkThreadAction(threads, "archive", false, progress);
+    expect(failed).toBe(1);
+    expect(archiveThread).toHaveBeenCalledTimes(12);
+    expect(progress).toHaveBeenCalledTimes(12);
+    expect(progress).toHaveBeenLastCalledWith(12, 12);
   });
 });

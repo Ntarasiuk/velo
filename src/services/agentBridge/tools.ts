@@ -32,6 +32,7 @@ import { useSmartFolderStore } from "@/stores/smartFolderStore";
 import { useUIStore } from "@/stores/uiStore";
 import { navigateToLabel } from "@/router/navigate";
 import { actOnSender, getLocalThreadsFromSender, unsubscribeSender } from "../senderMail";
+import { runPacedPerAccount } from "../gmailPacing";
 
 type Args = Record<string, unknown>;
 type Schema = { type: "object"; properties: Record<string, unknown>; required?: string[] };
@@ -517,20 +518,10 @@ export const TOOLS: AgentTool[] = [
         }
       };
 
-      let failed = 0;
-      let next = 0;
-      const worker = async () => {
-        while (next < ids.length) {
-          const id = ids[next++]!;
-          try {
-            const result = await one(id);
-            if (!result.success) failed++;
-          } catch {
-            failed++;
-          }
-        }
-      };
-      await Promise.all(Array.from({ length: Math.min(4, ids.length) }, worker));
+      const failed = await runPacedPerAccount(
+        ids.map((id) => ({ accountId, id })),
+        async ({ id }) => (await one(id)).success,
+      );
       refreshLists();
       return { done: ids.length - failed, failed };
     },

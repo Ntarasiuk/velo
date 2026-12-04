@@ -16,6 +16,7 @@ import { getAllAccounts } from "@/services/db/accounts";
 import { getGmailClient } from "@/services/gmail/tokenManager";
 import { normalizeEmail } from "@/utils/emailUtils";
 import { getGravatarUrl } from "./gravatar";
+import { createConcurrencyLimit } from "@/utils/pacer";
 
 const MISS_TTL_SECONDS = 7 * 24 * 3600;
 const MAX_IMAGE_BYTES = 200 * 1024;
@@ -46,19 +47,8 @@ const memory = new Map<string, string | null>();
 const inFlight = new Map<string, Promise<string | null>>();
 const listeners = new Map<string, Set<(url: string | null) => void>>();
 
-let active = 0;
-const waiting: (() => void)[] = [];
-
-async function withSlot<T>(fn: () => Promise<T>): Promise<T> {
-  if (active >= MAX_CONCURRENT) await new Promise<void>((r) => waiting.push(r));
-  active++;
-  try {
-    return await fn();
-  } finally {
-    active--;
-    waiting.shift()?.();
-  }
-}
+/** Network lookups run at most MAX_CONCURRENT at a time. */
+const withSlot = createConcurrencyLimit(MAX_CONCURRENT);
 
 function now(): number {
   return Math.floor(Date.now() / 1000);
