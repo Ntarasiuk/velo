@@ -15,6 +15,8 @@ export function navigateToLabel(
   label: string,
   opts?: { category?: string; threadId?: string },
 ): void {
+  // Thread actions run on the active account; in the all-accounts view that must be the thread's own.
+  if (opts?.threadId) focusThreadAccount(opts.threadId);
   if (label === "settings") {
     router.navigate({ to: "/settings/$tab", params: { tab: "general" } });
     return;

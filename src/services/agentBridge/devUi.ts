@@ -57,7 +57,7 @@ export const devUiTool: AgentTool = {
   inputSchema: {
     type: "object",
     properties: {
-      op: { type: "string", enum: ["read", "click", "fill", "select_email_text", "path", "errors", "html", "email_selection", "drag"] },
+      op: { type: "string", enum: ["read", "click", "fill", "select_email_text", "path", "errors", "html", "email_selection", "drag", "type"] },
       name: { type: "string", description: "Accessible name or visible text of the control" },
       value: { type: "string" },
       enter: { type: "boolean" },
@@ -106,6 +106,16 @@ export const devUiTool: AgentTool = {
       return { filled: el.getAttribute("aria-label") ?? el.placeholder };
     }
 
+    if (op === "type") {
+      // Rich-text editors are contenteditable, not inputs.
+      const editors = [...root.querySelectorAll<HTMLElement>("[contenteditable=true]")];
+      const el = editors[editors.length - 1];
+      if (!el) throw new Error("No editor");
+      el.focus();
+      document.execCommand("insertText", false, String(args["value"] ?? ""));
+      await settle(wait);
+      return { typed: el.innerText.slice(0, 80) };
+    }
     if (op === "drag") {
       // HTML5 drag and drop between two elements, as the workflow board uses.
       const from = document.querySelector<HTMLElement>(String(args["selector"] ?? ""));
