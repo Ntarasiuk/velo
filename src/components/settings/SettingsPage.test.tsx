@@ -31,15 +31,28 @@ vi.mock("./GoogleConnectionsSection", () => ({ GoogleConnectionsSection: () => n
 import { SettingsPage } from "./SettingsPage";
 import { useAccountStore } from "@/stores/accountStore";
 import { useUIStore } from "@/stores/uiStore";
+import { useShortcutStore } from "@/stores/shortcutStore";
+import { ShortcutsProvider } from "@/components/shortcuts/ShortcutsProvider";
+import { HotkeyManager } from "@tanstack/react-hotkeys";
+import type { ReactNode } from "react";
+
+const MAC = { platform: "mac" } as const;
+function Shortcuts({ children }: { children: ReactNode }) {
+  return <ShortcutsProvider defaultOptions={MAC}>{children}</ShortcutsProvider>;
+}
 
 describe("SettingsPage", () => {
+  afterEach(() => {
+    HotkeyManager.resetInstance();
+    useShortcutStore.setState({ customHotkeys: undefined });
+  });
   beforeEach(() => {
     useAccountStore.setState({ accounts: [{ id: "a1", email: "a@b.c", displayName: "A", isActive: true, provider: "gmail_api" } as never], activeAccountId: "a1" } as never);
   });
   for (const t of ["general", "notifications", "composing", "mail-rules", "people", "accounts", "shortcuts", "ai"]) {
     it(`renders ${t}`, async () => {
       tab = t;
-      render(<SettingsPage />);
+      render(<SettingsPage />, { wrapper: Shortcuts });
       await act(async () => {});
       expect(screen.getByRole("tab", { selected: true })).toBeInTheDocument();
       expect(screen.getByRole("tabpanel")).toBeInTheDocument();
@@ -47,7 +60,7 @@ describe("SettingsPage", () => {
   }
   it("general controls work", async () => {
     tab = "general";
-    render(<SettingsPage />);
+    render(<SettingsPage />, { wrapper: Shortcuts });
     await act(async () => {});
     const sw = screen.getByRole("switch", { name: "Reduce motion" });
     const before = useUIStore.getState().reduceMotion;
@@ -62,7 +75,7 @@ describe("SettingsPage", () => {
   });
   it("notifications chips + bundle", async () => {
     tab = "notifications";
-    render(<SettingsPage />);
+    render(<SettingsPage />, { wrapper: Shortcuts });
     await act(async () => {});
     const primary = screen.getByRole("button", { name: "Primary" });
     expect(primary).toHaveAttribute("aria-pressed", "true");
@@ -72,10 +85,44 @@ describe("SettingsPage", () => {
   });
   it("ai bundle", async () => {
     tab = "ai";
-    render(<SettingsPage />);
+    render(<SettingsPage />, { wrapper: Shortcuts });
     await act(async () => {});
     expect(screen.getByRole("checkbox", { name: "Bundle", checked: true })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Newsletters delivery time" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Mon" })).toHaveAttribute("aria-pressed", "true");
+  });
+  describe("shortcuts", () => {
+    const pressKey = (key: string, init: KeyboardEventInit = {}) =>
+      fireEvent.keyDown(window, { key, code: key.length === 1 ? `Key${key.toUpperCase()}` : key, ...init });
+
+    it("rebinds a shortcut with the recorder and saves it", async () => {
+      tab = "shortcuts";
+      render(<SettingsPage />, { wrapper: Shortcuts });
+      await act(async () => {});
+      fireEvent.click(screen.getByRole("button", { name: "E" }));
+      expect(screen.getByRole("button", { name: "Press key..." })).toBeInTheDocument();
+      pressKey("q");
+      await act(async () => {});
+      expect(screen.getByRole("button", { name: "Q" })).toBeInTheDocument();
+      expect(setSetting).toHaveBeenCalledWith("custom_hotkeys", JSON.stringify({ "action.archive": "Q" }));
+
+      fireEvent.click(screen.getByRole("button", { name: "Reset to E" }));
+      await act(async () => {});
+      expect(setSetting).toHaveBeenLastCalledWith("custom_hotkeys", "{}");
+    });
+
+    it("rejects a key another shortcut uses and keeps listening", async () => {
+      tab = "shortcuts";
+      render(<SettingsPage />, { wrapper: Shortcuts });
+      await act(async () => {});
+      fireEvent.click(screen.getByRole("button", { name: "E" }));
+      pressKey("j");
+      await act(async () => {});
+      expect(screen.getByRole("alert")).toHaveTextContent('Already used by "Next thread"');
+      pressKey("Escape");
+      await act(async () => {});
+      expect(screen.getByRole("button", { name: "E" })).toBeInTheDocument();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
   });
 });

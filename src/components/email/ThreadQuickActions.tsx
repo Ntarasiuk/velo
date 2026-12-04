@@ -4,6 +4,7 @@ import { IconButton } from "../ui/IconButton";
 import { useThreadStore, type Thread } from "@/stores/threadStore";
 import { archiveThread, markThreadRead, trashThread } from "@/services/emailActions";
 import { pinThread, unpinThread } from "@/services/db/threads";
+import { useShortcutLabel } from "@/hooks/useShortcutLabel";
 
 async function togglePin(thread: Thread) {
   const pinned = !thread.isPinned;
@@ -20,6 +21,7 @@ async function togglePin(thread: Thread) {
 export function ThreadQuickActions({ thread, selected }: { thread: Thread; selected?: boolean }) {
   const inTrash = thread.labelIds.includes("TRASH");
   const inInbox = thread.labelIds.includes("INBOX");
+  const shortcutLabel = useShortcutLabel();
   return (
     <div
       className={`absolute inset-y-0 right-0 flex items-center gap-0.5 pl-6 pr-2 bg-linear-to-r from-transparent to-20% ${
@@ -29,7 +31,7 @@ export function ThreadQuickActions({ thread, selected }: { thread: Thread; selec
       {inInbox && (
         <IconButton
           label="Archive"
-          shortcut="e"
+          shortcut={shortcutLabel("action.archive")}
           icon={<Archive className="size-4" />}
           onClick={() => void archiveThread(thread.accountId, thread.id, [])}
         />
@@ -37,7 +39,7 @@ export function ThreadQuickActions({ thread, selected }: { thread: Thread; selec
       {!inTrash && (
         <IconButton
           label="Delete"
-          shortcut="#"
+          shortcut={shortcutLabel("action.delete")}
           icon={<Trash2 className="size-4" />}
           onClick={() => void trashThread(thread.accountId, thread.id, [])}
         />
@@ -56,7 +58,7 @@ export function ThreadQuickActions({ thread, selected }: { thread: Thread; selec
       )}
       <IconButton
         label={thread.isPinned ? "Unpin" : "Pin"}
-        shortcut="p"
+        shortcut={shortcutLabel("action.pin")}
         icon={thread.isPinned ? <PinOff className="size-4" /> : <Pin className="size-4" />}
         onClick={() => void togglePin(thread)}
       />

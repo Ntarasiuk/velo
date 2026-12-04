@@ -23,6 +23,9 @@ import {
 } from "@/services/ai/writingStyleService";
 import type { DbMessage } from "@/services/db/messages";
 import type { Thread } from "@/stores/threadStore";
+import { useHotkey } from "@tanstack/react-hotkeys";
+import { appHotkeys, firesInInputs, getEffectiveHotkey } from "@/constants/shortcuts";
+import { useShortcutStore } from "@/stores/shortcutStore";
 
 type ReplyMode = "reply" | "replyAll" | "forward";
 
@@ -329,25 +332,22 @@ export function InlineReply({ thread, messages, accountId, noReply, onSent }: In
     };
   }, []);
 
-  // Handle Ctrl+Enter to send, Escape to close
-  useEffect(() => {
-    if (!mode) return;
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-        e.preventDefault();
-        handleSend();
-      }
-      if (e.key === "Escape") {
-        e.preventDefault();
-        editor?.commands.setContent("");
-        setMode(null);
-        setHasAutoDraft(false);
-        autoDraftAbortRef.current = true;
-      }
-    };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, [mode, handleSend, editor]);
+  // Send with the "Send email" shortcut (Cmd/Ctrl+Enter) and close with Escape, even from the editor.
+  const closeReply = useCallback(() => {
+    editor?.commands.setContent("");
+    setMode(null);
+    setHasAutoDraft(false);
+    autoDraftAbortRef.current = true;
+  }, [editor]);
+  const sendReply = useCallback(() => void handleSend(), [handleSend]);
+  const replyOpen = mode !== null;
+  // Sends from the editor only when bound to a Cmd/Ctrl combo, so a plain key never eats typing.
+  const sendFromEditor = useShortcutStore((s) => {
+    const hotkey = getEffectiveHotkey("app.send", s.customHotkeys);
+    return hotkey !== null && firesInInputs(hotkey);
+  });
+  useHotkey(appHotkeys["app.send"], sendReply, { enabled: replyOpen, ignoreInputs: !sendFromEditor });
+  useHotkey("Escape", closeReply, { enabled: replyOpen, ignoreInputs: false, conflictBehavior: "allow" });
 
   if (!lastMessage) return null;
 

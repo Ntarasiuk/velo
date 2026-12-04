@@ -6,6 +6,7 @@ import { useThreadStore } from "@/stores/threadStore";
 import { useUIStore } from "@/stores/uiStore";
 import { useSelectedThreadId } from "@/hooks/useRouteNavigation";
 import { navigateToLabel } from "@/router/navigate";
+import { useShortcutLabel } from "@/hooks/useShortcutLabel";
 
 /**
  * Focus & Reply: step through the Reply Later pile with nothing else on
@@ -15,6 +16,7 @@ export function FocusReplyBar() {
   const threads = useThreadStore((s) => s.threads);
   const selectedId = useSelectedThreadId();
   const setFocusReply = useUIStore((s) => s.setFocusReply);
+  const replyKey = useShortcutLabel()("action.reply");
 
   const queue = useMemo(() => threads.filter((t) => t.pile === "reply_later"), [threads]);
   const index = queue.findIndex((t) => t.id === selectedId);
@@ -46,7 +48,9 @@ export function FocusReplyBar() {
       <span className="text-xs text-text-tertiary tabular-nums" role="status">
         {index === -1 ? "" : `${index + 1} of ${queue.length}`}
       </span>
-      <span className="text-xs text-text-tertiary hidden @2xl:inline">Press r to reply. Sending takes it off the pile.</span>
+      <span className="text-xs text-text-tertiary hidden @2xl:inline">
+        {replyKey ? `Press ${replyKey} to reply. ` : ""}Sending takes it off the pile.
+      </span>
       <div className="ml-auto flex items-center gap-0.5">
         <IconButton label="Previous" icon={<ChevronLeft className="size-4" />} disabled={queue.length < 2} onClick={() => go(-1)} />
         <IconButton label="Skip to next" icon={<ChevronRight className="size-4" />} disabled={queue.length < 2} onClick={() => go(1)} />

@@ -33,6 +33,9 @@ import { getTemplatesForAccount, type DbTemplate } from "@/services/db/templates
 import { readFileAsBase64 } from "@/utils/fileUtils";
 import { interpolateVariables } from "@/utils/templateVariables";
 import { sanitizeHtml } from "@/utils/sanitize";
+import { isHotkeySequence, matchesKeyboardEvent, useDefaultHotkeysOptions } from "@tanstack/react-hotkeys";
+import { firesInInputs, getEffectiveHotkey } from "@/constants/shortcuts";
+import { useShortcutStore } from "@/stores/shortcutStore";
 
 export function Composer() {
   // Individual selectors — only re-render when each specific value changes
@@ -434,8 +437,12 @@ export function Composer() {
       ? "Draft saved"
       : null;
 
+  // The modal keeps keys from reaching document-level hotkeys, so match "Send email" here.
+  const sendHotkey = useShortcutStore((s) => getEffectiveHotkey("app.send", s.customHotkeys));
+  const { platform } = useDefaultHotkeysOptions();
   const handlePanelKeyDown = useCallback((e: React.KeyboardEvent) => {
-    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+    // Only a Cmd/Ctrl combo: every field here takes typing.
+    if (sendHotkey && !isHotkeySequence(sendHotkey) && firesInInputs(sendHotkey) && matchesKeyboardEvent(e.nativeEvent, sendHotkey, platform)) {
       e.preventDefault();
       handleSend();
       return;
@@ -447,7 +454,7 @@ export function Composer() {
         e.stopPropagation();
       }
     }
-  }, [handleSend]);
+  }, [handleSend, sendHotkey, platform]);
 
   const toggleViewMode = useCallback(
     () => setViewMode(isFullpage ? "modal" : "fullpage"),

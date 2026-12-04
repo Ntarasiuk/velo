@@ -15,6 +15,7 @@ import type { DbMessage } from "@/services/db/messages";
 import { insertFollowUpReminder, getFollowUpForThread, cancelFollowUpForThread } from "@/services/db/followUpReminders";
 import { Toolbar, ToolbarButton, ToolbarSeparator } from "@ui-sdk/react/toolbar";
 import { IconButton } from "@/components/ui/IconButton";
+import { useShortcutLabel } from "@/hooks/useShortcutLabel";
 
 interface ActionBarProps {
   thread: Thread;
@@ -42,6 +43,7 @@ export function ActionBar({ thread, messages, noReply, defaultReplyMode = "reply
   const [showFollowUp, setShowFollowUp] = useState(false);
   const [hasFollowUp, setHasFollowUp] = useState(false);
   const isSpamView = activeLabel === "spam";
+  const shortcutLabel = useShortcutLabel();
   const hasLastMessage = !!messages?.length;
 
   // Check if thread has an active follow-up reminder
@@ -215,7 +217,7 @@ export function ActionBar({ thread, messages, noReply, defaultReplyMode = "reply
                 <IconButton
                   variant="secondary"
                   label={noReply ? noReplyLabel : replyPrimary ? "Reply All" : "Reply"}
-                  shortcut={noReply ? undefined : "r"}
+                  shortcut={noReply ? undefined : shortcutLabel("action.reply")}
                   icon={replyPrimary ? <ReplyAll size={15} /> : <Reply size={15} />}
                   onClick={replyPrimary ? onReplyAll : onReply}
                 />
@@ -227,19 +229,19 @@ export function ActionBar({ thread, messages, noReply, defaultReplyMode = "reply
                 <IconButton
                   variant="secondary"
                   label={noReply ? noReplyLabel : replyPrimary ? "Reply" : "Reply All"}
-                  shortcut={noReply ? undefined : "a"}
+                  shortcut={noReply ? undefined : shortcutLabel("action.replyAll")}
                   icon={replyPrimary ? <Reply size={15} /> : <ReplyAll size={15} />}
                   onClick={replyPrimary ? onReply : onReplyAll}
                 />
               }
             />
-            <ToolbarButton render={<IconButton variant="secondary" label="Forward" shortcut="f" icon={<Forward size={15} />} onClick={onForward} />} />
+            <ToolbarButton render={<IconButton variant="secondary" label="Forward" shortcut={shortcutLabel("action.forward")} icon={<Forward size={15} />} onClick={onForward} />} />
             <ToolbarSeparator className="mx-1 my-0 h-5 self-center bg-border-secondary" />
           </>
         )}
 
-        <ToolbarButton render={<IconButton variant="secondary" label="Archive" shortcut="e" icon={<Archive size={15} />} onClick={handleArchive} />} />
-        <ToolbarButton render={<IconButton variant="secondary" label="Delete" shortcut="#" icon={<Trash2 size={15} />} onClick={handleDelete} />} />
+        <ToolbarButton render={<IconButton variant="secondary" label="Archive" shortcut={shortcutLabel("action.archive")} icon={<Archive size={15} />} onClick={handleArchive} />} />
+        <ToolbarButton render={<IconButton variant="secondary" label="Delete" shortcut={shortcutLabel("action.delete")} icon={<Trash2 size={15} />} onClick={handleDelete} />} />
         <ToolbarButton
           render={
             <IconButton
@@ -255,7 +257,7 @@ export function ActionBar({ thread, messages, noReply, defaultReplyMode = "reply
             <IconButton
               variant="secondary"
               label={thread.isStarred ? "Unstar" : "Star"}
-              shortcut="s"
+              shortcut={shortcutLabel("action.star")}
               icon={<Star size={15} className={thread.isStarred ? "fill-current" : ""} />}
               onClick={handleToggleStar}
               className={thread.isStarred ? "text-warning!" : ""}
@@ -268,7 +270,7 @@ export function ActionBar({ thread, messages, noReply, defaultReplyMode = "reply
             <IconButton
               variant="secondary"
               label={isSpamView ? "Not Spam" : "Report Spam"}
-              shortcut="!"
+              shortcut={shortcutLabel("action.spam")}
               icon={<Ban size={15} />}
               onClick={handleSpam}
             />
@@ -279,7 +281,7 @@ export function ActionBar({ thread, messages, noReply, defaultReplyMode = "reply
             <IconButton
               variant="secondary"
               label="Move to folder"
-              shortcut="v"
+              shortcut={shortcutLabel("action.moveToFolder")}
               icon={<FolderInput size={15} />}
               onClick={() => {
                 if (!activeAccountId) return;
@@ -293,7 +295,7 @@ export function ActionBar({ thread, messages, noReply, defaultReplyMode = "reply
             <IconButton
               variant="secondary"
               label={thread.isPinned ? "Unpin" : "Pin"}
-              shortcut="p"
+              shortcut={shortcutLabel("action.pin")}
               icon={<Pin size={15} className={thread.isPinned ? "fill-current" : ""} />}
               onClick={handleTogglePin}
               className={thread.isPinned ? "text-accent!" : ""}
@@ -305,7 +307,7 @@ export function ActionBar({ thread, messages, noReply, defaultReplyMode = "reply
             <IconButton
               variant="secondary"
               label={thread.isMuted ? "Unmute" : "Mute"}
-              shortcut="m"
+              shortcut={shortcutLabel("action.mute")}
               icon={<VolumeX size={15} className={thread.isMuted ? "fill-current" : ""} />}
               onClick={handleToggleMute}
               className={thread.isMuted ? "text-warning!" : ""}
@@ -342,7 +344,7 @@ export function ActionBar({ thread, messages, noReply, defaultReplyMode = "reply
               <IconButton
                 variant="secondary"
                 label={unsubscribeStatus === "loading" ? "Unsubscribing..." : unsubscribeStatus === "done" ? "Unsubscribed" : "Unsubscribe"}
-                shortcut={unsubscribeStatus === "idle" ? "u" : undefined}
+                shortcut={unsubscribeStatus === "idle" ? shortcutLabel("action.unsubscribe") : undefined}
                 icon={<MailMinus size={15} />}
                 onClick={handleUnsubscribe}
                 className={unsubscribeStatus === "done" ? "text-success!" : ""}

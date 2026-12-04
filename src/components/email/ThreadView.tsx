@@ -31,6 +31,8 @@ import { promptText } from "@/stores/promptStore";
 import { threadTitle } from "@/utils/threadTitle";
 import { renameThread, setPile, setThreadNotify, setStickyNote, setStage, unmergeThread, EXTRAS_CHANGED } from "@/services/threadExtrasActions";
 import { Tooltip } from "@/components/ui/Tooltip";
+import { useHotkey } from "@tanstack/react-hotkeys";
+import { appHotkeys } from "@/constants/shortcuts";
 
 interface ThreadViewProps {
   thread: Thread;
@@ -266,37 +268,19 @@ export function ThreadView({ thread }: ThreadViewProps) {
     }
   }, [focusedMsgIdx]);
 
-  // Arrow key handler for message navigation (only in full-screen thread view)
-  // In split-pane mode, arrows navigate the thread list instead (handled by useKeyboardShortcuts)
+  // Arrow keys step through messages only in full-screen thread view.
+  // In split-pane mode, they move through the thread list instead (useKeyboardShortcuts).
   const readingPanePosition = useUIStore((s) => s.readingPanePosition);
-  useEffect(() => {
-    if (readingPanePosition !== "hidden") return;
-
-    const handler = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement;
-      const isInputFocused =
-        target.tagName === "INPUT" ||
-        target.tagName === "TEXTAREA" ||
-        target.isContentEditable;
-      if (isInputFocused) return;
-
-      if (e.key === "ArrowDown") {
-        e.preventDefault();
-        setFocusedMsgIdx((prev) => {
-          const next = prev + 1;
-          return next < messages.length ? next : prev;
-        });
-      } else if (e.key === "ArrowUp") {
-        e.preventDefault();
-        setFocusedMsgIdx((prev) => {
-          const next = prev - 1;
-          return next >= 0 ? next : prev;
-        });
-      }
-    };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, [messages.length, readingPanePosition]);
+  const messageCount = messages.length;
+  const stepThroughMessages = readingPanePosition === "hidden";
+  const nextMessage = useCallback(() => {
+    setFocusedMsgIdx((prev) => (prev + 1 < messageCount ? prev + 1 : prev));
+  }, [messageCount]);
+  const prevMessage = useCallback(() => {
+    setFocusedMsgIdx((prev) => (prev - 1 >= 0 ? prev - 1 : prev));
+  }, []);
+  useHotkey(appHotkeys["nav.msgNext"], nextMessage, { enabled: stepThroughMessages, ignoreInputs: true, conflictBehavior: "allow" });
+  useHotkey(appHotkeys["nav.msgPrev"], prevMessage, { enabled: stepThroughMessages, ignoreInputs: true, conflictBehavior: "allow" });
 
   const [rawMessageTarget, setRawMessageTarget] = useState<{
     messageId: string;

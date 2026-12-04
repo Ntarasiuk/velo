@@ -3,6 +3,10 @@ import { render, screen, fireEvent, act, cleanup } from "@testing-library/react"
 import { Composer } from "./Composer";
 import { useComposerStore } from "@/stores/composerStore";
 import { useAccountStore } from "@/stores/accountStore";
+import { detectPlatform } from "@tanstack/react-hotkeys";
+import { useShortcutStore } from "@/stores/shortcutStore";
+
+const MOD = detectPlatform() === "mac" ? { metaKey: true } : { ctrlKey: true };
 
 const startAutoSave = vi.fn();
 const stopAutoSave = vi.fn();
@@ -74,24 +78,40 @@ describe("Composer", () => {
     expect(startAutoSave).toHaveBeenCalledWith("acc-1");
   });
 
-  it("sends with Ctrl+Enter and with Cmd+Enter", async () => {
-    for (const mod of [{ ctrlKey: true }, { metaKey: true }]) {
+  it("sends with the platform's Mod+Enter (Cmd on macOS, Ctrl elsewhere)", async () => {
+    await openComposer({ to: ["a@b.com"] });
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Subject" }), { key: "Enter", ...MOD });
+    await act(async () => {});
+    expect(useComposerStore.getState().isOpen).toBe(false);
+    expect(useComposerStore.getState().undoSendVisible).toBe(true);
+    expect(stopAutoSave).toHaveBeenCalled();
+    await act(async () => {
+      await vi.runAllTimersAsync();
+    });
+  });
+
+  it("sends with a rebound Send shortcut", async () => {
+    useShortcutStore.setState({ customHotkeys: { "app.send": "Mod+Shift+Enter" } });
+    try {
       await openComposer({ to: ["a@b.com"] });
-      fireEvent.keyDown(screen.getByRole("textbox", { name: "Subject" }), { key: "Enter", ...mod });
+      const subject = screen.getByRole("textbox", { name: "Subject" });
+      fireEvent.keyDown(subject, { key: "Enter", ...MOD });
+      await act(async () => {});
+      expect(useComposerStore.getState().isOpen).toBe(true);
+      fireEvent.keyDown(subject, { key: "Enter", shiftKey: true, ...MOD });
       await act(async () => {});
       expect(useComposerStore.getState().isOpen).toBe(false);
-      expect(useComposerStore.getState().undoSendVisible).toBe(true);
-      expect(stopAutoSave).toHaveBeenCalled();
       await act(async () => {
         await vi.runAllTimersAsync();
       });
-      cleanup();
+    } finally {
+      useShortcutStore.setState({ customHotkeys: undefined });
     }
   });
 
-  it("does not send with Ctrl+Enter when there are no recipients", async () => {
+  it("does not send with Mod+Enter when there are no recipients", async () => {
     await openComposer();
-    fireEvent.keyDown(screen.getByRole("textbox", { name: "Subject" }), { key: "Enter", ctrlKey: true });
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Subject" }), { key: "Enter", ...MOD });
     await act(async () => {});
     expect(useComposerStore.getState().isOpen).toBe(true);
   });

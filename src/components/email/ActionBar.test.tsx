@@ -78,7 +78,7 @@ describe("ActionBar", () => {
     render(<ActionBar thread={thread} messages={messages} />);
     const archive = screen.getByRole("button", { name: "Archive" });
     const tooltipId = archive.getAttribute("aria-labelledby");
-    expect(document.getElementById(tooltipId!)).toHaveTextContent("Archivee");
+    expect(document.getElementById(tooltipId!)).toHaveTextContent("ArchiveE");
   });
 
   it("archives on click", async () => {

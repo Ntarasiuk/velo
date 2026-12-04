@@ -12,7 +12,7 @@ import { ShortcutsHelp } from "./components/search/ShortcutsHelp";
 import { AskInbox } from "./components/search/AskInbox";
 import { useUIStore } from "./stores/uiStore";
 import { useAccountStore } from "./stores/accountStore";
-import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
+import { KeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import { runMigrations } from "./services/db/migrations";
 import { getAllAccounts } from "./services/db/accounts";
 import { getSetting } from "./services/db/settings";
@@ -66,7 +66,6 @@ import { getGmailClient } from "./services/gmail/tokenManager";
 import { invoke } from "@tauri-apps/api/core";
 import { DndProvider } from "./components/dnd/DndProvider";
 import { TitleBar } from "./components/layout/TitleBar";
-import { useShortcutStore } from "./stores/shortcutStore";
 import { getIncompleteTaskCount } from "./services/db/tasks";
 import { useTaskStore } from "./stores/taskStore";
 import { ContextMenuPortal } from "./components/ui/ContextMenuPortal";
@@ -115,9 +114,6 @@ export default function App() {
 
   // Sync bridge: router state → Zustand stores (temporary)
   useRouterSyncBridge();
-
-  // Register global keyboard shortcuts
-  useKeyboardShortcuts();
 
   // Network status detection
   useEffect(() => {
@@ -317,9 +313,6 @@ export default function App() {
             if (Array.isArray(parsed)) ui.restoreSidebarNavConfig(parsed);
           } catch { /* ignore malformed JSON */ }
         }
-
-        // Load custom keyboard shortcuts
-        await useShortcutStore.getState().loadKeyMap();
 
         const dbAccounts = await getAllAccounts();
         const mapped = dbAccounts.map((a) => ({
@@ -566,6 +559,7 @@ export default function App() {
   if (!initialized) {
     return (
       <div className="flex h-screen items-center justify-center bg-bg-primary">
+        <KeyboardShortcuts />
         <div className="flex flex-col items-center gap-4">
           <div className="relative w-10 h-10">
             <div className="absolute inset-0 rounded-full border-2 border-accent/20" />
@@ -579,6 +573,7 @@ export default function App() {
 
   return (
     <div className="flex flex-col h-screen overflow-hidden text-text-primary">
+      <KeyboardShortcuts />
       <OfflineBanner />
       {/* Animated gradient blobs for glassmorphism effect */}
       <div className="animated-bg" aria-hidden="true">
