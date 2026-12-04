@@ -13,6 +13,7 @@ import {
 import { isVipSender, addVipSender, removeVipSender } from "@/services/db/notificationVips";
 import { getAvatar } from "@/services/contacts/avatarService";
 import { useThreadStore } from "@/stores/threadStore";
+import { appendToOpenLists } from "@/services/threads/threadCollections";
 import { useComposerStore } from "@/stores/composerStore";
 import { getThreadById, getThreadLabelIds } from "@/services/db/threads";
 import { navigateToThread } from "@/router/navigate";
@@ -77,7 +78,8 @@ export function ContactSidebar({ email, name, accountId, onClose }: ContactSideb
       fromName: dbThread.from_name,
       fromAddress: dbThread.from_address,
     };
-    setThreads([...threads, mapped]);
+    // The list owns its rows: the thread joins it there, or the store directly when no list is open.
+    if (!appendToOpenLists(mapped)) setThreads([...threads, mapped]);
     navigateToThread(threadId);
   }, [accountId]);
 

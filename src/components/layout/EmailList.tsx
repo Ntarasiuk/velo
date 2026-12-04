@@ -5,16 +5,17 @@ import { InboxStream } from "../email/InboxStream";
 import { getAttachmentPreviews, type ThreadPreviews } from "@/services/attachments/previews";
 import { runBulkThreadAction, type BulkAction } from "@/services/bulkThreadActions";
 import { Checkbox } from "../ui/Checkbox";
-import { CategoryTabs } from "../email/CategoryTabs";
+import { InboxCategoryTabs } from "../email/CategoryTabs";
 import { SearchBar } from "../search/SearchBar";
 import { EmailListSkeleton } from "../ui/Skeleton";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useThreadStore, focusThreadAccount, type Thread } from "@/stores/threadStore";
 import { useAccountStore } from "@/stores/accountStore";
 import { useUIStore } from "@/stores/uiStore";
 import { useActiveLabel, useSelectedThreadId, useActiveCategory } from "@/hooks/useRouteNavigation";
 import { navigateToThread, navigateToLabel } from "@/router/navigate";
-import { getThreadsForAccount, getThreadsForCategory, getThreadsByIds } from "@/services/db/threads";
-import { getCategoriesForThreads, getCategoryUnreadCounts } from "@/services/db/threadCategories";
+import { getThreadsForAccount, getThreadsForCategory } from "@/services/db/threads";
+import { getCategoriesForThreads } from "@/services/db/threadCategories";
 import { getActiveFollowUpThreadIds } from "@/services/db/followUpReminders";
 import { getBundleRules, getHeldThreadIds, getBundleSummaries, type DbBundleRule } from "@/services/db/bundleRules";
 import type { RuleBundle } from "@/utils/inboxStream";
@@ -24,15 +25,17 @@ import { useSmartFolderStore } from "@/stores/smartFolderStore";
 import { useContextMenuStore } from "@/stores/contextMenuStore";
 import { useComposerStore } from "@/stores/composerStore";
 import { getMessagesForThread } from "@/services/db/messages";
-import { getSmartFolderSearchQuery, getSmartFolderUnreadQuery, type SmartFolderRow } from "@/services/search/smartFolderQuery";
+import { getSmartFolderUnreadQuery, type SmartFolderRow } from "@/services/search/smartFolderQuery";
 import { getDb } from "@/services/db/connection";
-import { mapDbThreads, mapThreadRefs } from "@/services/threadMapper";
-import { extrasKey, getPileRefs, type Pile } from "@/services/db/threadExtras";
+import type { Pile } from "@/services/db/threadExtras";
 import { getBundledSenders } from "@/services/db/senderRules";
-import { EXTRAS_CHANGED, mergeThreads } from "@/services/threadExtrasActions";
+import { mergeThreads } from "@/services/threadExtrasActions";
+import { idsSignature, queryKeys, type ThreadViewKey } from "@/services/query/keys";
+import { applyThreadChange, threadKey } from "@/services/threads/threadCollections";
+import { PAGE_SIZE } from "@/services/threads/threadViewQuery";
+import { useThreadList } from "@/hooks/useThreadList";
 import { GitMerge, RefreshCw, MailCheck } from "lucide-react";
 import { refreshMail } from "@/services/gmail/syncManager";
-import { useSyncDone } from "@/hooks/useSyncDone";
 import { navigateToLabel as goTo } from "@/router/navigate";
 import { Archive, Trash2, X, Ban, Filter, FolderSearch, Pencil, Mail, MailOpen } from "lucide-react";
 import { Tooltip } from "../ui/Tooltip";
@@ -48,8 +51,24 @@ import {
   GenericEmptyIllustration,
 } from "../ui/illustrations";
 
-const PAGE_SIZE = 50;
 const NO_RULE_BUNDLES: RuleBundle[] = [];
+const NO_CATEGORIES = new Map<string, string>();
+const NO_IDS = new Set<string>();
+const NO_PREVIEWS = new Map<string, ThreadPreviews>();
+const NO_BUNDLES: { rules: DbBundleRule[]; summaries: Map<string, BundleSummary> } = { rules: [], summaries: new Map() };
+type BundleSummary = { count: number; latestSubject: string | null; latestSender: string | null };
+
+/** One number per search result set, so its query key stays small. */
+const searchTokens = new WeakMap<ReadonlySet<string>, number>();
+let nextSearchToken = 0;
+function searchToken(ids: ReadonlySet<string>): number {
+  let token = searchTokens.get(ids);
+  if (token === undefined) {
+    token = ++nextSearchToken;
+    searchTokens.set(ids, token);
+  }
+  return token;
+}
 
 const READ_FILTER_OPTIONS: SelectOption<"all" | "unread" | "read">[] = [
   { value: "all", label: "All" },
@@ -65,11 +84,6 @@ const GROUP_BY_OPTIONS: SelectOption<GroupChoice>[] = [
   { value: "subject", label: "By subject" },
   { value: "time", label: "By time" },
 ];
-// Grouping needs the whole folder, not a page, to count each group.
-// Grouping and select-all load the whole folder so group counts are real.
-const GROUP_LIMIT = 50000;
-const SMART_FOLDER_PAGE = 1000;
-const SMART_FOLDER_ALL = 100000;
 const MARK_ALL_LIMIT = 20000;
 
 // Map sidebar labels to Gmail label IDs
@@ -95,9 +109,6 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
   const selectedThreadId = useSelectedThreadId();
   const selectedThreadIds = useThreadStore((s) => s.selectedThreadIds);
   const shortcutLabel = useShortcutLabel();
-  const isLoading = useThreadStore((s) => s.isLoading);
-  const setThreads = useThreadStore((s) => s.setThreads);
-  const setLoading = useThreadStore((s) => s.setLoading);
   const clearMultiSelect = useThreadStore((s) => s.clearMultiSelect);
   const selectAll = useThreadStore((s) => s.selectAll);
   const activeAccountId = useAccountStore((s) => s.activeAccountId);
@@ -126,7 +137,6 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
   const newForYou = useUIStore((s) => s.newForYou);
   const setNewForYou = useUIStore((s) => s.setNewForYou);
   const pile = PILES[activeLabel] ?? null;
-  const [bundledSenders, setBundledSenders] = useState<Set<string>>(() => new Set());
   const readingPanePosition = useUIStore((s) => s.readingPanePosition);
   const userLabels = useLabelStore((s) => s.labels);
 
@@ -135,12 +145,10 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
 
   // In split mode, use the router's category; in unified mode, always use "All"
   const activeCategory = inboxViewMode === "split" ? routerCategory : "All";
-  const setActiveCategory = inboxViewMode === "split"
-    ? (cat: string) => navigateToLabel("inbox", { category: cat })
-    : () => {};
+  const setActiveCategory = useCallback((cat: string) => {
+    if (inboxViewMode === "split") navigateToLabel("inbox", { category: cat });
+  }, [inboxViewMode]);
 
-  const [hasMore, setHasMore] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   // The lists virtualize against this element, so they re-render once it exists.
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null);
@@ -148,14 +156,38 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
     scrollContainerRef.current = node;
     setScrollElement(node);
   }, []);
-  const [categoryMap, setCategoryMap] = useState<Map<string, string>>(() => new Map());
-  const [categoryUnreadCounts, setCategoryUnreadCounts] = useState<Map<string, number>>(() => new Map());
-  const [followUpThreadIds, setFollowUpThreadIds] = useState<Set<string>>(() => new Set());
-  const [attachmentPreviews, setAttachmentPreviews] = useState<Map<string, ThreadPreviews>>(() => new Map());
-  const [bundleRules, setBundleRules] = useState<DbBundleRule[]>([]);
-  const [heldThreadIds, setHeldThreadIds] = useState<Set<string>>(() => new Set());
   const [expandedBundles, setExpandedBundles] = useState<Set<string>>(() => new Set());
-  const [bundleSummaries, setBundleSummaries] = useState<Map<string, { count: number; latestSubject: string | null; latestSender: string | null }>>(() => new Map());
+  const searchThreadIds = useThreadStore((s) => s.searchThreadIds);
+  const searchQuery = useThreadStore((s) => s.searchQuery);
+  const isGrouped = groupBy !== "none";
+  // Select-all needs every conversation in the folder loaded, the same as grouping does.
+  const [loadAll, setLoadAll] = useState(false);
+  const selectAfterLoad = useRef(false);
+  const full = isGrouped || loadAll;
+
+  // The list on screen, as a query key. A search owns the list until it is cleared.
+  const view = useMemo<ThreadViewKey | null>(() => {
+    if (!hasAccount) return null;
+    if (searchThreadIds !== null) {
+      return { kind: "search", accountId: listAccountId, hits: searchToken(searchThreadIds), readFilter };
+    }
+    if (isSmartFolder) {
+      return activeSmartFolder
+        ? { kind: "smartFolder", accountId: listAccountId, folderId: activeSmartFolder.id, query: activeSmartFolder.query, readFilter, full }
+        : null;
+    }
+    if (pile) return { kind: "pile", accountId: listAccountId, pile, readFilter };
+    // Server-side category filtering for inbox
+    if (activeLabel === "inbox" && activeCategory !== "All") {
+      return { kind: "category", accountId: listAccountId, category: activeCategory, readFilter, unreadFirst: newForYou, full };
+    }
+    return { kind: "label", accountId: listAccountId, labelId: LABEL_MAP[activeLabel] ?? activeLabel, readFilter, unreadFirst: newForYou, full };
+  }, [hasAccount, searchThreadIds, listAccountId, readFilter, isSmartFolder, activeSmartFolder, full, pile, activeLabel, activeCategory, newForYou]);
+
+  const list = useThreadList(view, searchThreadIds ?? undefined);
+  const isLoading = list.isLoading;
+  const hasMore = list.hasNextPage;
+  const loadingMore = list.isFetchingNextPage;
 
   const openMenu = useContextMenuStore((s) => s.openMenu);
   const multiSelectCount = selectedThreadIds.size;
@@ -247,9 +279,7 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
     const targets = [...unique.values()].map((r) => ({ accountId: r.account_id, id: r.id }) as Thread);
     if (targets.length === 0) return 0;
     // Show them read at once; the server catches up as each one goes through.
-    const keys = new Set(unique.keys());
-    const store = useThreadStore.getState();
-    store.setThreads(store.threads.map((t) => (!t.isRead && keys.has(`${t.accountId}:${t.id}`) ? { ...t, isRead: true } : t)));
+    applyThreadChange({ keys: targets.map((t) => threadKey(t.accountId, t.id)), update: (d) => { d.isRead = true; } });
     await runBulkThreadAction(targets, "markRead", false, onProgress);
     window.dispatchEvent(new Event("velo-sync-done"));
     return targets.length;
@@ -269,21 +299,71 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
     setBulkStatus(failed > 0 ? `${failed} of ${targets.length} failed` : null);
   };
 
-  const searchThreadIds = useThreadStore((s) => s.searchThreadIds);
-  const searchQuery = useThreadStore((s) => s.searchQuery);
+  // The list's live query already applies the search, the read filter and the category.
+  const filteredThreads = threads;
 
-  const filteredThreads = useMemo(() => {
-    let filtered = threads;
-    // Apply search filter
-    if (searchThreadIds !== null) {
-      filtered = filtered.filter((t) => searchThreadIds.has(t.id));
-    }
-    // Apply read filter
-    if (readFilter === "unread") filtered = filtered.filter((t) => !t.isRead);
-    else if (readFilter === "read") filtered = filtered.filter((t) => t.isRead);
-    // Category filtering is now server-side (Phase 4) — no client-side filter needed
-    return filtered;
-  }, [threads, readFilter, searchThreadIds]);
+  // Row extras keyed by the loaded ids: they refetch only when the set of rows changes.
+  const threadIdKey = useMemo(() => threads.map((t) => t.id).join(","), [threads]);
+  const idsSig = useMemo(() => idsSignature(threadIdKey), [threadIdKey]);
+  const isInbox = activeLabel === "inbox";
+  const isAllCategory = activeCategory === "All";
+  const hasRows = threadIdKey !== "";
+
+  const categoriesQuery = useQuery({
+    queryKey: queryKeys.threads.categoriesOf(listAccountId, idsSig),
+    queryFn: () => getCategoriesForThreads(listAccountId, threadIdKey.split(",")),
+    enabled: hasAccount && isInbox && isAllCategory && hasRows,
+    placeholderData: keepPreviousData,
+  });
+  const categoryMap = isInbox && isAllCategory && hasRows ? categoriesQuery.data ?? NO_CATEGORIES : NO_CATEGORIES;
+
+  const followUpsQuery = useQuery({
+    queryKey: queryKeys.threads.followUpsOf(listAccountId, idsSig),
+    queryFn: () => getActiveFollowUpThreadIds(listAccountId, threadIdKey.split(",")).catch(() => new Set<string>()),
+    enabled: hasAccount && hasRows,
+    placeholderData: keepPreviousData,
+  });
+  const followUpThreadIds = hasRows ? followUpsQuery.data ?? NO_IDS : NO_IDS;
+
+  // Attachment previews, only for threads that have attachments
+  const previewsQuery = useQuery({
+    queryKey: queryKeys.threads.previewsOf(idsSig),
+    queryFn: () =>
+      getAttachmentPreviews(useThreadStore.getState().threads.filter((t) => t.hasAttachments).map((t) => t.id))
+        .catch(() => new Map<string, ThreadPreviews>()),
+    enabled: hasAccount,
+    placeholderData: keepPreviousData,
+  });
+  const attachmentPreviews = previewsQuery.data ?? NO_PREVIEWS;
+
+  // Bundle rules + held threads (only for a single account's inbox)
+  const bundleAccountId = isInbox && hasAccount ? listAccountId : null;
+  const bundlesQuery = useQuery({
+    queryKey: queryKeys.bundles.rules(bundleAccountId ?? ""),
+    queryFn: async () => {
+      const rules = (await getBundleRules(bundleAccountId!).catch(() => [])).filter((r) => r.is_bundled);
+      // Batch-fetch all summaries in 2 queries instead of 2N
+      const summaries: Map<string, BundleSummary> = rules.length > 0
+        ? await getBundleSummaries(bundleAccountId!, rules.map((r) => r.category)).catch(() => new Map())
+        : new Map();
+      return { rules, summaries };
+    },
+    enabled: bundleAccountId !== null,
+  });
+  const { rules: bundleRules, summaries: bundleSummaries } = bundleAccountId ? bundlesQuery.data ?? NO_BUNDLES : NO_BUNDLES;
+  const heldQuery = useQuery({
+    queryKey: queryKeys.bundles.held(bundleAccountId ?? ""),
+    queryFn: () => getHeldThreadIds(bundleAccountId!).catch(() => new Set<string>()),
+    enabled: bundleAccountId !== null,
+  });
+  const heldThreadIds = bundleAccountId ? heldQuery.data ?? NO_IDS : NO_IDS;
+
+  // Per-sender bundles follow changes made elsewhere (context menu, thread view).
+  const bundledSendersQuery = useQuery({
+    queryKey: queryKeys.bundles.senders(),
+    queryFn: () => getBundledSenders().catch(() => new Set<string>()),
+  });
+  const bundledSenders = bundledSendersQuery.data ?? NO_IDS;
 
   // Pre-compute bundled category Set for O(1) lookups in filter
   const bundledCategorySet = useMemo(
@@ -331,112 +411,14 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
 
   const clearSearch = useThreadStore((s) => s.clearSearch);
   const bundleInStream = activeLabel === "inbox" && activeCategory === "All" && searchThreadIds === null;
-  const isGrouped = groupBy !== "none";
-  // Select-all needs every conversation in the folder loaded, the same as grouping does.
-  const [loadAll, setLoadAll] = useState(false);
-  const selectAfterLoad = useRef(false);
-  const pageSize = isGrouped || loadAll ? GROUP_LIMIT : PAGE_SIZE;
 
-  const loadThreads = useCallback(async () => {
-    if (!hasAccount) {
-      setThreads([]);
-      return;
-    }
+  const { fetchNextPage } = list;
+  const loadMore = useCallback(() => {
+    if (!hasMore || loadingMore) return;
+    void fetchNextPage().catch((err: unknown) => console.error("Failed to load more threads:", err));
+  }, [hasMore, loadingMore, fetchNextPage]);
 
-    // A search owns the list until it is cleared; a background sync must not replace its results.
-    if (useThreadStore.getState().searchThreadIds !== null) return;
-    setLoading(true);
-    setHasMore(true);
-    try {
-      // Smart folder query path
-      if (isSmartFolder && activeSmartFolder) {
-        // Rows are messages, so the limit is set well above the thread count shown.
-        const { sql, params } = getSmartFolderSearchQuery(
-          activeSmartFolder.query,
-          listAccountId,
-          pageSize === GROUP_LIMIT ? SMART_FOLDER_ALL : SMART_FOLDER_PAGE,
-        );
-        const db = await getDb();
-        const rows = await db.select<SmartFolderRow[]>(sql, params);
-        const mapped = await mapThreadRefs(rows);
-        setThreads(mapped);
-        setHasMore(false); // Smart folders load all at once
-      } else if (pile) {
-        // A pile is a short local list, shown in the order threads were added.
-        const refs = await getPileRefs(pile, listAccountId);
-        const order = new Map(refs.map((r, i) => [extrasKey(r.account_id, r.thread_id), i]));
-        const rows = (await getThreadsByIds([...new Set(refs.map((r) => r.thread_id))], listAccountId))
-          .filter((t) => order.has(extrasKey(t.account_id, t.id)));
-        const mapped = await mapDbThreads(rows);
-        mapped.sort((a, b) => order.get(extrasKey(a.accountId, a.id))! - order.get(extrasKey(b.accountId, b.id))!);
-        setThreads(mapped);
-        setHasMore(false);
-      } else {
-        let dbThreads;
-        // Server-side category filtering for inbox
-        if (activeLabel === "inbox" && activeCategory !== "All") {
-          dbThreads = await getThreadsForCategory(listAccountId, activeCategory, pageSize, 0, readFilter, newForYou);
-        } else {
-          const gmailLabelId = LABEL_MAP[activeLabel] ?? activeLabel;
-          dbThreads = await getThreadsForAccount(
-            listAccountId,
-            gmailLabelId || undefined,
-            pageSize,
-            0,
-            readFilter,
-            newForYou,
-          );
-        }
-
-        const mapped = await mapDbThreads(dbThreads);
-        setThreads(mapped);
-        setHasMore(pageSize === PAGE_SIZE && dbThreads.length === PAGE_SIZE);
-        if (selectAfterLoad.current) {
-          selectAfterLoad.current = false;
-          useThreadStore.getState().selectAll();
-        }
-      }
-    } catch (err) {
-      console.error("Failed to load threads:", err);
-    } finally {
-      setLoading(false);
-    }
-  }, [hasAccount, listAccountId, activeLabel, activeCategory, readFilter, isSmartFolder, activeSmartFolder, isGrouped, pageSize, pile, newForYou, setThreads, setLoading]);
-
-  const loadMore = useCallback(async () => {
-    if (!hasAccount || loadingMore || !hasMore) return;
-
-    setLoadingMore(true);
-    try {
-      const offset = threads.length;
-      let dbThreads;
-      if (activeLabel === "inbox" && activeCategory !== "All") {
-        dbThreads = await getThreadsForCategory(listAccountId, activeCategory, PAGE_SIZE, offset, readFilter, newForYou);
-      } else {
-        const gmailLabelId = LABEL_MAP[activeLabel] ?? activeLabel;
-        dbThreads = await getThreadsForAccount(
-          listAccountId,
-          gmailLabelId || undefined,
-          PAGE_SIZE,
-          offset,
-          readFilter,
-          newForYou,
-        );
-      }
-
-      const mapped = await mapDbThreads(dbThreads);
-      if (mapped.length > 0) {
-        setThreads([...threads, ...mapped]);
-      }
-      setHasMore(dbThreads.length === PAGE_SIZE);
-    } catch (err) {
-      console.error("Failed to load more threads:", err);
-    } finally {
-      setLoadingMore(false);
-    }
-  }, [hasAccount, listAccountId, activeLabel, activeCategory, readFilter, newForYou, threads, loadingMore, hasMore, setThreads]);
-
-  // Leaving the folder, account or category ends the search. Declared before the load effect so it runs first.
+  // Leaving the folder, account or category ends the search.
   useEffect(() => {
     clearSearch();
     clearMultiSelect();
@@ -454,158 +436,14 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
     }
   };
 
+  // Select-all waits for the whole folder; the store already holds it when the query settles.
+  // Fetch state is read only while waiting, so background refetches don't re-render the list otherwise.
+  const fullLoaded = loadAll && selectAfterLoad.current ? list.isSuccess && !list.isFetching : false;
   useEffect(() => {
-    loadThreads();
-  }, [loadThreads]);
-
-  // Search results come from the whole mail store, not from the page that happens to be loaded.
-  const wasSearching = useRef(false);
-  useEffect(() => {
-    if (searchThreadIds === null) {
-      if (wasSearching.current) {
-        wasSearching.current = false;
-        loadThreads();
-      }
-      return;
-    }
-    wasSearching.current = true;
-    let cancelled = false;
-    (async () => {
-      const rows = await getThreadsByIds([...searchThreadIds], listAccountId);
-      if (cancelled) return;
-      setThreads(await mapDbThreads(rows));
-      setHasMore(false);
-    })().catch((err) => console.error("Failed to load search results:", err));
-    return () => {
-      cancelled = true;
-    };
-    // loadThreads changes identity with the view; only the search itself should re-run this.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchThreadIds]);
-
-  // Stable thread ID key — only changes when the actual set of thread IDs changes, not on every array reference
-  const threadIdKey = useMemo(() => threads.map((t) => t.id).join(","), [threads]);
-
-  // Load all thread metadata (categories, unread counts, follow-ups, bundles) in one coordinated effect
-  useEffect(() => {
-    let cancelled = false;
-
-    if (!hasAccount) {
-      setCategoryMap(new Map());
-      setCategoryUnreadCounts(new Map());
-      setFollowUpThreadIds(new Set());
-      setBundleRules([]);
-      setHeldThreadIds(new Set());
-      setBundleSummaries(new Map());
-      return;
-    }
-
-    const threadIds = threadIdKey ? threadIdKey.split(",") : [];
-    const isInbox = activeLabel === "inbox";
-    const isAllCategory = activeCategory === "All";
-
-    const loadMetadata = async () => {
-      try {
-        // Build all promises based on current view
-        const promises: Promise<void>[] = [];
-
-        // Categories (only for inbox "All" tab with threads)
-        if (isInbox && isAllCategory && threadIds.length > 0) {
-          promises.push(
-            getCategoriesForThreads(listAccountId, threadIds).then((result) => {
-              if (!cancelled) setCategoryMap(result);
-            }),
-          );
-        } else {
-          setCategoryMap(new Map());
-        }
-
-        // Unread counts (only for inbox)
-        if (isInbox) {
-          promises.push(
-            getCategoryUnreadCounts(listAccountId).then((result) => {
-              if (!cancelled) setCategoryUnreadCounts(result);
-            }),
-          );
-        } else {
-          setCategoryUnreadCounts(new Map());
-        }
-
-        // Attachment previews, only for threads that have attachments
-        const withAttachments = useThreadStore.getState().threads.filter((t) => t.hasAttachments).map((t) => t.id);
-        promises.push(
-          getAttachmentPreviews(withAttachments).then((result) => {
-            if (!cancelled) setAttachmentPreviews(result);
-          }).catch(() => {}),
-        );
-
-        // Follow-up indicators
-        if (threadIds.length > 0) {
-          promises.push(
-            getActiveFollowUpThreadIds(listAccountId, threadIds).then((result) => {
-              if (!cancelled) setFollowUpThreadIds(result);
-            }).catch(() => {
-              if (!cancelled) setFollowUpThreadIds(new Set());
-            }),
-          );
-        } else {
-          setFollowUpThreadIds(new Set());
-        }
-
-        // Bundle rules + held threads (only for a single account's inbox)
-        if (isInbox && listAccountId) {
-          promises.push(
-            getBundleRules(listAccountId).then(async (rules) => {
-              if (cancelled) return;
-              const bundled = rules.filter((r) => r.is_bundled);
-              setBundleRules(bundled);
-              // Batch-fetch all summaries in 2 queries instead of 2N
-              if (bundled.length > 0) {
-                const summaries = await getBundleSummaries(listAccountId, bundled.map((r) => r.category)).catch(() => new Map());
-                if (!cancelled) setBundleSummaries(summaries);
-              } else {
-                if (!cancelled) setBundleSummaries(new Map());
-              }
-            }).catch(() => {
-              if (!cancelled) setBundleRules([]);
-            }),
-          );
-          promises.push(
-            getHeldThreadIds(listAccountId).then((result) => {
-              if (!cancelled) setHeldThreadIds(result);
-            }).catch(() => {
-              if (!cancelled) setHeldThreadIds(new Set());
-            }),
-          );
-        } else {
-          setBundleRules([]);
-          setHeldThreadIds(new Set());
-          setBundleSummaries(new Map());
-        }
-
-        await Promise.all(promises);
-      } catch (err) {
-        console.error("Failed to load thread metadata:", err);
-      }
-    };
-
-    loadMetadata();
-    return () => { cancelled = true; };
-  }, [threadIdKey, activeLabel, activeCategory, hasAccount, listAccountId]);
-
-  // Per-sender bundles, and pile views follow changes made elsewhere (context menu, thread view).
-  useEffect(() => {
-    const refresh = () => {
-      getBundledSenders().then(setBundledSenders).catch(() => {});
-      if (pile) void loadThreads();
-    };
-    getBundledSenders().then(setBundledSenders).catch(() => {});
-    window.addEventListener(EXTRAS_CHANGED, refresh);
-    return () => window.removeEventListener(EXTRAS_CHANGED, refresh);
-  }, [pile, loadThreads]);
-
-  // Reload once a burst of sync completions settles
-  useSyncDone(() => void loadThreads());
+    if (!fullLoaded || !selectAfterLoad.current) return;
+    selectAfterLoad.current = false;
+    useThreadStore.getState().selectAll();
+  }, [fullLoaded]);
 
   // Infinite scroll: load more when near bottom
   useEffect(() => {
@@ -695,10 +533,10 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
 
       {/* Category tabs (inbox + split mode only) */}
       {activeLabel === "inbox" && inboxViewMode === "split" && (
-        <CategoryTabs
+        <InboxCategoryTabs
           activeCategory={activeCategory}
           onCategoryChange={setActiveCategory}
-          unreadCounts={Object.fromEntries(categoryUnreadCounts)}
+          accountId={listAccountId}
         />
       )}
 

@@ -1,5 +1,6 @@
 import { createStore } from "./createStore";
 import { useAccountStore } from "./accountStore";
+import { applyThreadChange, isThreadListed, listOrderOf, threadKey } from "@/services/threads/threadCollections";
 
 export interface Thread {
   id: string;
@@ -33,7 +34,6 @@ interface ThreadState {
   threadMap: Map<string, Thread>;
   selectedThreadId: string | null;
   selectedThreadIds: Set<string>;
-  isLoading: boolean;
   searchQuery: string;
   searchThreadIds: Set<string> | null; // null = no active search
   setThreads: (threads: Thread[]) => void;
@@ -43,10 +43,11 @@ interface ThreadState {
   clearMultiSelect: () => void;
   selectAll: () => void;
   selectAllFromHere: () => void;
-  setLoading: (loading: boolean) => void;
   updateThread: (id: string, updates: Partial<Thread>) => void;
   removeThread: (id: string) => void;
   removeThreads: (ids: string[]) => void;
+  /** Drop threads from the selection (single and multi) without touching the list. */
+  deselectThreads: (ids: string[]) => void;
   setSearch: (query: string, threadIds: Set<string> | null) => void;
   clearSearch: () => void;
 }
@@ -71,11 +72,19 @@ export const useThreadStore = createStore<ThreadState>((set, get) => ({
   threadMap: new Map(),
   selectedThreadId: null,
   selectedThreadIds: new Set(),
-  isLoading: false,
   searchQuery: "",
   searchThreadIds: null,
 
-  setThreads: (threads) => set({ threads, threadMap: new Map(threads.map((t) => [t.id, t])) }),
+  // Fed by the active list's live query (useThreadList). A multi-selection keeps only rows still listed.
+  setThreads: (threads) =>
+    set((state) => {
+      const threadMap = new Map(threads.map((t) => [t.id, t]));
+      let selectedThreadIds = state.selectedThreadIds;
+      if (selectedThreadIds.size > 0 && [...selectedThreadIds].some((id) => !threadMap.has(id))) {
+        selectedThreadIds = new Set([...selectedThreadIds].filter((id) => threadMap.has(id)));
+      }
+      return { threads, threadMap, selectedThreadIds };
+    }),
   selectThread: (selectedThreadId) => set({ selectedThreadId, selectedThreadIds: new Set() }),
   toggleThreadSelection: (id) =>
     set((state) => {
@@ -120,47 +129,58 @@ export const useThreadStore = createStore<ThreadState>((set, get) => ({
       selectedThreadIds: new Set([...s.selectedThreadIds, ...ids]),
     }));
   },
-  setLoading: (isLoading) => set({ isLoading }),
-  updateThread: (id, updates) =>
+  updateThread: (id, updates) => {
+    const existing = get().threadMap.get(id);
+    if (!existing) return;
+    // Skip no-op updates (bulk actions touch thousands of threads that aren't loaded or already match).
+    if ((Object.keys(updates) as (keyof Thread)[]).every((k) => existing[k] === updates[k])) return;
+    const key = threadKey(existing.accountId, id);
+    if (isThreadListed(key)) {
+      // The list collection owns the row: change it there, and the live query brings it back here.
+      applyThreadChange({
+        keys: [key],
+        update: (d) => {
+          Object.assign(d, updates);
+          if ("isPinned" in updates) d.listOrder = listOrderOf(d.rank, d.isPinned);
+        },
+      });
+      return;
+    }
     set((state) => {
-      // Skip no-op updates (bulk actions touch thousands of threads that aren't loaded or already match).
-      const existing = state.threadMap.get(id);
-      if (!existing || (Object.keys(updates) as (keyof Thread)[]).every((k) => existing[k] === updates[k])) {
-        return state;
-      }
-      const threads = state.threads.map((t) =>
-        t.id === id ? { ...t, ...updates } : t,
-      );
+      const threads = state.threads.map((t) => (t.id === id ? { ...t, ...updates } : t));
       const threadMap = new Map(state.threadMap);
       threadMap.set(id, { ...existing, ...updates });
       return { threads, threadMap };
-    }),
-  removeThread: (id) =>
+    });
+  },
+  removeThread: (id) => get().removeThreads([id]),
+  removeThreads: (ids) => {
+    const { threadMap } = get();
+    const listed: string[] = [];
+    for (const id of ids) {
+      const t = threadMap.get(id);
+      if (t && isThreadListed(threadKey(t.accountId, id))) listed.push(threadKey(t.accountId, id));
+    }
+    const idsSet = new Set(ids);
+    // Selection first, so rows leaving the list are never shown as selected.
+    get().deselectThreads(ids);
+    // Listed rows leave through their collections; the live query updates `threads`.
+    if (listed.length > 0) applyThreadChange({ keys: listed, remove: true });
+    if (listed.length === ids.length) return;
     set((state) => {
-      const threadMap = new Map(state.threadMap);
-      threadMap.delete(id);
-      const next = new Set(state.selectedThreadIds);
-      next.delete(id);
-      return {
-        threads: state.threads.filter((t) => t.id !== id),
-        threadMap,
-        selectedThreadId: state.selectedThreadId === id ? null : state.selectedThreadId,
-        selectedThreadIds: next,
-      };
-    }),
-  removeThreads: (ids) =>
+      const map = new Map(state.threadMap);
+      for (const id of ids) map.delete(id);
+      return { threads: state.threads.filter((t) => !idsSet.has(t.id)), threadMap: map };
+    });
+  },
+  deselectThreads: (ids) =>
     set((state) => {
       const idsSet = new Set(ids);
-      const threadMap = new Map(state.threadMap);
-      for (const id of ids) threadMap.delete(id);
-      const next = new Set(state.selectedThreadIds);
-      for (const id of ids) next.delete(id);
-      return {
-        threads: state.threads.filter((t) => !idsSet.has(t.id)),
-        threadMap,
-        selectedThreadId: state.selectedThreadId && idsSet.has(state.selectedThreadId) ? null : state.selectedThreadId,
-        selectedThreadIds: next,
-      };
+      const touchesMulti = ids.some((id) => state.selectedThreadIds.has(id));
+      const touchesSingle = state.selectedThreadId !== null && idsSet.has(state.selectedThreadId);
+      if (!touchesMulti && !touchesSingle) return state;
+      const next = touchesMulti ? new Set([...state.selectedThreadIds].filter((id) => !idsSet.has(id))) : state.selectedThreadIds;
+      return { selectedThreadId: touchesSingle ? null : state.selectedThreadId, selectedThreadIds: next };
     }),
   setSearch: (query, threadIds) => set({ searchQuery: query, searchThreadIds: threadIds }),
   clearSearch: () => set({ searchQuery: "", searchThreadIds: null }),

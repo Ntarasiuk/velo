@@ -42,7 +42,6 @@ describe("threadStore", () => {
       threadMap: new Map(),
       selectedThreadId: null,
       selectedThreadIds: new Set(),
-      isLoading: false,
     });
   });
 
@@ -50,7 +49,6 @@ describe("threadStore", () => {
     const state = useThreadStore.getState();
     expect(state.threads).toHaveLength(0);
     expect(state.selectedThreadId).toBeNull();
-    expect(state.isLoading).toBe(false);
   });
 
   it("should set threads", () => {
@@ -68,11 +66,6 @@ describe("threadStore", () => {
     useThreadStore.getState().selectThread("thread-1");
     useThreadStore.getState().selectThread(null);
     expect(useThreadStore.getState().selectedThreadId).toBeNull();
-  });
-
-  it("should set loading state", () => {
-    useThreadStore.getState().setLoading(true);
-    expect(useThreadStore.getState().isLoading).toBe(true);
   });
 
   it("should select all threads", () => {
