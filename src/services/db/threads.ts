@@ -13,6 +13,20 @@ export const DISPLAY_MESSAGE = `(SELECT m2.id FROM messages m2
   )) ASC, m2.date DESC
   LIMIT 1)`;
 
+/**
+ * A thread's label ids in one column (unit-separator joined). List queries
+ * select it so mapping a whole folder does not read the entire thread_labels
+ * table across the IPC bridge. The (account_id, thread_id, label_id) primary
+ * key makes it an index seek per row.
+ */
+export const LABEL_IDS = `(SELECT group_concat(lx.label_id, char(31)) FROM thread_labels lx
+  WHERE lx.account_id = t.account_id AND lx.thread_id = t.id) AS label_ids`;
+
+/** Split a `label_ids` column; null means the thread has no labels. */
+export function splitLabelIds(value: string | null): string[] {
+  return value ? value.split("\u001f") : [];
+}
+
 export interface DbThread {
   id: string;
   account_id: string;
@@ -30,6 +44,8 @@ export interface DbThread {
   is_muted: number;
   from_name: string | null;
   from_address: string | null;
+  /** Present on list queries (see LABEL_IDS). */
+  label_ids?: string | null;
 }
 
 export type ReadFilter = "all" | "read" | "unread";
@@ -61,7 +77,7 @@ export async function getThreadsForAccount(
   const order = unreadFirst ? " t.is_read ASC," : "";
   if (labelId) {
     return db.select<DbThread[]>(
-      `SELECT t.*, m.from_name, m.from_address FROM threads t
+      `SELECT t.*, m.from_name, m.from_address, ${LABEL_IDS} FROM threads t
        INNER JOIN thread_labels tl ON tl.account_id = t.account_id AND tl.thread_id = t.id
        LEFT JOIN messages m ON m.account_id = t.account_id AND m.thread_id = t.id
          AND m.id = ${DISPLAY_MESSAGE}
@@ -73,7 +89,7 @@ export async function getThreadsForAccount(
     );
   }
   return db.select<DbThread[]>(
-    `SELECT t.*, m.from_name, m.from_address FROM threads t
+    `SELECT t.*, m.from_name, m.from_address, ${LABEL_IDS} FROM threads t
      LEFT JOIN messages m ON m.account_id = t.account_id AND m.thread_id = t.id
        AND m.id = ${DISPLAY_MESSAGE}
      WHERE ($1 IS NULL OR t.account_id = $1)${read}
@@ -96,7 +112,7 @@ export async function getThreadsForCategory(
   if (category === "Primary") {
     // Primary includes threads with NULL category (uncategorized)
     return db.select<DbThread[]>(
-      `SELECT t.*, m.from_name, m.from_address FROM threads t
+      `SELECT t.*, m.from_name, m.from_address, ${LABEL_IDS} FROM threads t
        INNER JOIN thread_labels tl ON tl.account_id = t.account_id AND tl.thread_id = t.id
        LEFT JOIN thread_categories tc ON tc.account_id = t.account_id AND tc.thread_id = t.id
        LEFT JOIN messages m ON m.account_id = t.account_id AND m.thread_id = t.id
@@ -109,7 +125,7 @@ export async function getThreadsForCategory(
     );
   }
   return db.select<DbThread[]>(
-    `SELECT t.*, m.from_name, m.from_address FROM threads t
+    `SELECT t.*, m.from_name, m.from_address, ${LABEL_IDS} FROM threads t
      INNER JOIN thread_labels tl ON tl.account_id = t.account_id AND tl.thread_id = t.id
      INNER JOIN thread_categories tc ON tc.account_id = t.account_id AND tc.thread_id = t.id
      LEFT JOIN messages m ON m.account_id = t.account_id AND m.thread_id = t.id
@@ -132,7 +148,7 @@ export async function getThreadsByIds(ids: string[], accountId: string | null): 
     const placeholders = batch.map((_, n) => `$${n + 2}`).join(",");
     out.push(
       ...(await db.select<DbThread[]>(
-        `SELECT t.*, m.from_name, m.from_address FROM threads t
+        `SELECT t.*, m.from_name, m.from_address, ${LABEL_IDS} FROM threads t
          LEFT JOIN messages m ON m.account_id = t.account_id AND m.thread_id = t.id
            AND m.id = ${DISPLAY_MESSAGE}
          WHERE ($1 IS NULL OR t.account_id = $1) AND t.id IN (${placeholders})`,

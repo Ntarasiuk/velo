@@ -1,6 +1,6 @@
 import type { Thread } from "@/stores/threadStore";
 import { getDb } from "./db/connection";
-import { getThreadLabelIds, getThreadsByIds, type DbThread } from "./db/threads";
+import { getThreadLabelIds, getThreadsByIds, splitLabelIds, type DbThread } from "./db/threads";
 import { extrasKey, getAllThreadExtras, type DbThreadExtras } from "./db/threadExtras";
 
 function toThread(t: DbThread, labelIds: string[], x: DbThreadExtras | undefined): Thread {
@@ -78,9 +78,11 @@ export function foldMerged(
 
 /** Turn thread rows into list threads: labels, local extras, merges folded. */
 export async function mapDbThreads(dbThreads: DbThread[]): Promise<Thread[]> {
-  // Large loads read every label in one query instead of one per thread.
+  // List queries carry each thread's labels inline. Other rows read them in one
+  // query for large loads, or one query per thread for small ones.
+  const inline = dbThreads.length > 0 && dbThreads.every((t) => t.label_ids !== undefined);
   let labelsByThread: Map<string, string[]> | null = null;
-  if (dbThreads.length > 100) {
+  if (!inline && dbThreads.length > 100) {
     const db = await getDb();
     const rows = await db.select<{ account_id: string; thread_id: string; label_id: string }[]>(
       "SELECT account_id, thread_id, label_id FROM thread_labels",
@@ -94,15 +96,18 @@ export async function mapDbThreads(dbThreads: DbThread[]): Promise<Thread[]> {
     }
   }
   const extras = await getAllThreadExtras().catch(() => new Map<string, DbThreadExtras>());
-  const build = async (t: DbThread) =>
-    toThread(
-      t,
-      labelsByThread
+  const known = (t: DbThread): string[] | null =>
+    t.label_ids !== undefined
+      ? splitLabelIds(t.label_ids)
+      : labelsByThread
         ? labelsByThread.get(extrasKey(t.account_id, t.id)) ?? []
-        : await getThreadLabelIds(t.account_id, t.id),
-      extras.get(extrasKey(t.account_id, t.id)),
-    );
-  const threads = await Promise.all(dbThreads.map(build));
+        : null;
+  const build = async (t: DbThread) =>
+    toThread(t, known(t) ?? (await getThreadLabelIds(t.account_id, t.id)), extras.get(extrasKey(t.account_id, t.id)));
+  // Without per-thread queries there is nothing to await: skip a promise per thread.
+  const threads = inline || labelsByThread
+    ? dbThreads.map((t) => toThread(t, known(t)!, extras.get(extrasKey(t.account_id, t.id))))
+    : await Promise.all(dbThreads.map(build));
 
   // Targets of merged threads that this page did not load.
   const loaded = new Set(threads.map((t) => extrasKey(t.accountId, t.id)));
