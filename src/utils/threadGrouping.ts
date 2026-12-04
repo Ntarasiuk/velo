@@ -90,3 +90,38 @@ export function groupThreads(threads: Thread[], groupBy: GroupBy, now = Date.now
   else list.sort((a, b) => b.threads.length - a.threads.length || a.title.localeCompare(b.title));
   return list;
 }
+
+/** One rendered row of a grouped list, flat so a virtualizer can lay it out. */
+export type GroupRow =
+  | { kind: "summary"; key: string }
+  | { kind: "group"; key: string; group: ThreadGroup; expanded: boolean }
+  | { kind: "thread"; key: string; thread: Thread }
+  | { kind: "more"; key: string; group: ThreadGroup; /** Threads the next "Show more" adds. */ next: number };
+
+/**
+ * Flatten groups into rows: a summary line, a header per group and, under
+ * each open group, its first `limitOf(key)` threads and a "Show more" row.
+ */
+export function groupRows(
+  groups: ThreadGroup[],
+  expanded: ReadonlySet<string>,
+  limitOf: (groupKey: string) => number,
+  pageSize: number,
+): GroupRow[] {
+  const rows: GroupRow[] = [{ kind: "summary", key: "summary" }];
+  for (const group of groups) {
+    const isOpen = expanded.has(group.key);
+    rows.push({ kind: "group", key: `group:${group.key}`, group, expanded: isOpen });
+    if (!isOpen) continue;
+    const limit = limitOf(group.key);
+    const shown = Math.min(limit, group.threads.length);
+    for (let i = 0; i < shown; i++) {
+      const thread = group.threads[i]!;
+      rows.push({ kind: "thread", key: `thread:${thread.id}`, thread });
+    }
+    if (group.threads.length > shown) {
+      rows.push({ kind: "more", key: `more:${group.key}`, group, next: Math.min(pageSize, group.threads.length - shown) });
+    }
+  }
+  return rows;
+}

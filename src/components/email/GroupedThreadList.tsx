@@ -1,21 +1,30 @@
 import { ListThread } from "./ListThread";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import { Archive, Trash2, MailOpen, MailX, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
 import type { Thread } from "@/stores/threadStore";
 import { useAvatar } from "@/hooks/useAvatar";
-import { groupThreads, type GroupBy, type ThreadGroup } from "@/utils/threadGrouping";
+import { groupRows, groupThreads, type GroupBy, type GroupRow, type ThreadGroup } from "@/utils/threadGrouping";
+import { useUIStore } from "@/stores/uiStore";
+import { useVirtualRows } from "./useVirtualRows";
 import { runBulkThreadAction, unsubscribeFromSender, type BulkAction } from "@/services/bulkThreadActions";
 
 /** Threads rendered per expanded group before "Show more". */
 const GROUP_PAGE = 50;
 
-/** Group headers mounted per scroll step. */
-const HEADER_PAGE = 120;
 const GROUP_NOUN: Record<Exclude<GroupBy, "none">, string> = { sender: "sender", subject: "subject", time: "period" };
 
+const ROW_ESTIMATE: Record<GroupRow["kind"], number> = { summary: 29, group: 52, thread: 56, more: 37 };
+/** An open inline thread is far taller than a row; measuring corrects it. */
+const EXPANDED_ESTIMATE = 600;
+
+const rowKey = (row: GroupRow) => row.key;
+const threadIdOf = (row: GroupRow) => (row.kind === "thread" ? row.thread.id : null);
+
 interface GroupedThreadListProps {
+  /** The element that scrolls the list. */
+  scrollElement: HTMLElement | null;
   threads: Thread[];
   groupBy: Exclude<GroupBy, "none">;
   selectedThreadId: string | null;
@@ -30,6 +39,7 @@ interface GroupedThreadListProps {
 }
 
 export function GroupedThreadList({
+  scrollElement,
   threads,
   groupBy,
   selectedThreadId,
@@ -41,25 +51,22 @@ export function GroupedThreadList({
   accountEmails,
 }: GroupedThreadListProps) {
   const groups = useMemo(() => groupThreads(threads, groupBy), [threads, groupBy]);
-  // Thousands of senders: mount headers a page at a time as the list scrolls.
-  const [shown, setShown] = useState(HEADER_PAGE);
-  useEffect(() => setShown(HEADER_PAGE), [groupBy]);
-  const sentinelRef = useRef<HTMLDivElement | null>(null);
-  const hasMoreGroups = shown < groups.length;
-  useEffect(() => {
-    const el = sentinelRef.current;
-    if (!el || !hasMoreGroups) return;
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) setShown((n) => n + HEADER_PAGE);
-      },
-      { rootMargin: "800px 0px" },
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, [hasMoreGroups]);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  /** Threads shown per open group; a group starts at one page each time it opens. */
+  const [limits, setLimits] = useState<Map<string, number>>(() => new Map());
   const [status, setStatus] = useState<Map<string, string>>(() => new Map());
+  const expandInline = useUIStore((s) => s.readingPanePosition === "hidden");
+
+  const rows = useMemo(
+    () => groupRows(groups, expanded, (key) => limits.get(key) ?? GROUP_PAGE, GROUP_PAGE),
+    [groups, expanded, limits],
+  );
+  const openThreadId = expandInline ? selectedThreadId : null;
+  const estimateSize = useCallback(
+    (row: GroupRow) => (row.kind === "thread" && row.thread.id === openThreadId ? EXPANDED_ESTIMATE : ROW_ESTIMATE[row.kind]),
+    [openThreadId],
+  );
+  const virtualizer = useVirtualRows({ rows, scrollElement, rowKey, estimateSize, threadIdOf, selectedThreadId });
 
   const toggle = useCallback((key: string) => {
     setExpanded((prev) => {
@@ -68,6 +75,16 @@ export function GroupedThreadList({
       else next.add(key);
       return next;
     });
+    setLimits((prev) => {
+      if (!prev.has(key)) return prev;
+      const next = new Map(prev);
+      next.delete(key);
+      return next;
+    });
+  }, []);
+
+  const showMore = useCallback((key: string) => {
+    setLimits((prev) => new Map(prev).set(key, (prev.get(key) ?? GROUP_PAGE) + GROUP_PAGE));
   }, []);
 
   const setGroupStatus = useCallback((key: string, text: string | null) => {
@@ -97,41 +114,87 @@ export function GroupedThreadList({
   );
 
   return (
-    <>
-      <div className="px-4 py-1.5 text-xs text-text-tertiary border-b border-border-secondary">
-        {groups.length.toLocaleString()} {GROUP_NOUN[groupBy]}{groups.length === 1 ? "" : "s"} · {threads.length.toLocaleString()} conversations
-      </div>
-      {groups.slice(0, shown).map((group) => {
-        const isExpanded = expanded.has(group.key);
-        return (
-          <div key={group.key}>
-            <GroupHeader
-              group={group}
-              isExpanded={isExpanded}
-              showAvatar={groupBy === "sender"}
-              canUnsubscribe={groupBy === "sender"}
-              canTrash={canTrash}
-              status={status.get(group.key)}
-              onToggle={toggle}
-              onAction={handleAction}
-            />
-            {isExpanded && (
-              <GroupThreads
-                threads={group.threads}
-                selectedThreadId={selectedThreadId}
-                onThreadClick={onThreadClick}
-                onThreadContextMenu={onThreadContextMenu}
-                followUpThreadIds={followUpThreadIds}
-                accountEmails={accountEmails}
+    <div ref={virtualizer.containerRef} className="relative w-full">
+      {virtualizer.getVirtualItems().map((item) => {
+        const row = rows[item.index]!;
+        let content: React.ReactNode;
+        switch (row.kind) {
+          case "summary":
+            content = (
+              <div className="px-4 py-1.5 text-xs text-text-tertiary border-b border-border-secondary">
+                {groups.length.toLocaleString()} {GROUP_NOUN[groupBy]}{groups.length === 1 ? "" : "s"} · {threads.length.toLocaleString()} conversations
+              </div>
+            );
+            break;
+          case "group":
+            content = (
+              <GroupHeader
+                group={row.group}
+                isExpanded={row.expanded}
+                showAvatar={groupBy === "sender"}
+                canUnsubscribe={groupBy === "sender"}
+                canTrash={canTrash}
+                status={status.get(row.group.key)}
+                onToggle={toggle}
+                onAction={handleAction}
               />
-            )}
+            );
+            break;
+          case "thread":
+            content = (
+              <div className="pl-4 flow-root">
+                <ListThread
+                  thread={row.thread}
+                  isSelected={row.thread.id === selectedThreadId}
+                  onClick={onThreadClick}
+                  onContextMenu={onThreadContextMenu}
+                  hasFollowUp={followUpThreadIds.has(row.thread.id)}
+                  accountLabel={accountEmails?.get(row.thread.accountId)}
+                />
+              </div>
+            );
+            break;
+          case "more":
+            content = <ShowMoreRow groupKey={row.group.key} count={row.next} onShowMore={showMore} />;
+            break;
+        }
+        return (
+          <div
+            key={item.key}
+            ref={virtualizer.measureElement}
+            data-index={item.index}
+            data-thread-id={row.kind === "thread" ? row.thread.id : undefined}
+            className="absolute left-0 w-full"
+          >
+            {content}
           </div>
         );
       })}
-      {hasMoreGroups && <div ref={sentinelRef} aria-hidden="true" className="h-px" />}
-    </>
+    </div>
   );
 }
+
+const ShowMoreRow = memo(function ShowMoreRow({
+  groupKey,
+  count,
+  onShowMore,
+}: {
+  groupKey: string;
+  count: number;
+  onShowMore: (groupKey: string) => void;
+}) {
+  return (
+    <div className="pl-4">
+      <Button
+        variant="ghost"
+        onClick={() => onShowMore(groupKey)}
+        className="w-full h-auto! justify-start! rounded-none! px-4! py-2! font-normal! text-accent! hover:text-accent! border-b border-border-secondary"
+      >
+        Show {count} more
+      </Button>
+    </div>
+  );
+});
 
 const GroupHeader = memo(function GroupHeader({
   group,
@@ -190,7 +253,7 @@ const GroupHeader = memo(function GroupHeader({
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false);
       }}
-      className="w-full flex items-center gap-3 px-4 py-2.5 border-b border-border-secondary hover:bg-bg-hover cursor-pointer select-none [content-visibility:auto] [contain-intrinsic-size:auto_52px]"
+      className="w-full flex items-center gap-3 px-4 py-2.5 border-b border-border-secondary hover:bg-bg-hover cursor-pointer select-none"
     >
       <ChevronRight
         size={14}
@@ -227,46 +290,3 @@ const GroupHeader = memo(function GroupHeader({
     </div>
   );
 });
-
-function GroupThreads({
-  threads,
-  selectedThreadId,
-  onThreadClick,
-  onThreadContextMenu,
-  followUpThreadIds,
-  accountEmails,
-}: {
-  threads: Thread[];
-  selectedThreadId: string | null;
-  onThreadClick: (thread: Thread) => void;
-  onThreadContextMenu: (e: React.MouseEvent, threadId: string) => void;
-  followUpThreadIds: Set<string>;
-  accountEmails?: Map<string, string>;
-}) {
-  const [limit, setLimit] = useState(GROUP_PAGE);
-  return (
-    <div className="pl-4">
-      {threads.slice(0, limit).map((thread) => (
-        <div key={thread.id} data-thread-id={thread.id}>
-          <ListThread
-            thread={thread}
-            isSelected={thread.id === selectedThreadId}
-            onClick={onThreadClick}
-            onContextMenu={onThreadContextMenu}
-            hasFollowUp={followUpThreadIds.has(thread.id)}
-            accountLabel={accountEmails?.get(thread.accountId)}
-          />
-        </div>
-      ))}
-      {threads.length > limit && (
-        <Button
-          variant="ghost"
-          onClick={() => setLimit((n) => n + GROUP_PAGE)}
-          className="w-full h-auto! justify-start! rounded-none! px-4! py-2! font-normal! text-accent! hover:text-accent! border-b border-border-secondary"
-        >
-          Show {Math.min(GROUP_PAGE, threads.length - limit)} more
-        </Button>
-      )}
-    </div>
-  );
-}

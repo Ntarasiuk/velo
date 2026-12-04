@@ -109,3 +109,78 @@ export function bundleSenders(threads: Thread[], max = 6): string {
   }
   return names.join(", ");
 }
+
+/** A per-category bundle from the user's bundle rules, listed above the stream in the "All" inbox. */
+export interface RuleBundle {
+  category: string;
+  count: number;
+  latestSender: string | null;
+  latestSubject: string | null;
+  expanded: boolean;
+  /** The bundle's loaded threads; empty while collapsed. */
+  threads: Thread[];
+}
+
+/** Where a row sits in its section's card, for borders and rounded corners. */
+interface CardPlace {
+  /** Top row of the card: rounded top, no divider above. */
+  first: boolean;
+  /** Bottom row of the card: rounded bottom. */
+  last: boolean;
+}
+
+/** One rendered row of the stream, flat so a virtualizer can lay it out. */
+export type StreamRow =
+  | { kind: "ruleBundle"; key: string; bundle: RuleBundle }
+  | { kind: "ruleBundleThread"; key: string; thread: Thread; category: string }
+  | { kind: "section"; key: string; section: StreamSection }
+  | ({
+      kind: "thread";
+      key: string;
+      thread: Thread;
+      /** Inside an open bundle: the first thread under it, or a later one (whose divider is indented). */
+      nested: false | "first" | "rest";
+    } & CardPlace)
+  | ({ kind: "bundle"; key: string; item: StreamItem & { kind: "bundle" | "senderBundle" }; expanded: boolean } & CardPlace);
+
+/** Rule bundles and their open threads, as rows. */
+export function ruleBundleRows(bundles: RuleBundle[]): StreamRow[] {
+  const rows: StreamRow[] = [];
+  for (const bundle of bundles) {
+    rows.push({ kind: "ruleBundle", key: `rule:${bundle.category}`, bundle });
+    if (!bundle.expanded) continue;
+    for (const thread of bundle.threads) {
+      rows.push({ kind: "ruleBundleThread", key: `rule:${bundle.category}:${thread.id}`, thread, category: bundle.category });
+    }
+  }
+  return rows;
+}
+
+/**
+ * Flatten sections into rows: a header per section, then its card's rows,
+ * with the threads of each open bundle right under the bundle.
+ */
+export function streamRows(sections: StreamSection[], expanded: ReadonlySet<string>): StreamRow[] {
+  const rows: StreamRow[] = [];
+  for (const section of sections) {
+    rows.push({ kind: "section", key: `section:${section.key}`, section });
+    const cardStart = rows.length;
+    for (const item of section.items) {
+      if (item.kind === "thread") {
+        rows.push({ kind: "thread", key: `thread:${item.thread.id}`, thread: item.thread, nested: false, first: false, last: false });
+        continue;
+      }
+      const isOpen = expanded.has(item.key);
+      rows.push({ kind: "bundle", key: `bundle:${item.key}`, item, expanded: isOpen, first: false, last: false });
+      if (!isOpen) continue;
+      item.threads.forEach((thread, i) => {
+        rows.push({ kind: "thread", key: `thread:${thread.id}`, thread, nested: i === 0 ? "first" : "rest", first: false, last: false });
+      });
+    }
+    if (rows.length > cardStart) {
+      (rows[cardStart] as CardPlace).first = true;
+      (rows[rows.length - 1] as CardPlace).last = true;
+    }
+  }
+  return rows;
+}
