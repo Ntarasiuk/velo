@@ -3,6 +3,7 @@ import { memo, useCallback, useMemo, useState } from "react";
 import { CheckCheck, Flag, Group, Newspaper, Tag, Users, type LucideIcon } from "lucide-react";
 import { IconButton } from "../ui/IconButton";
 import type { Thread } from "@/stores/threadStore";
+import { useUIStore } from "@/stores/uiStore";
 import { threadTitle } from "@/utils/threadTitle";
 import type { ThreadPreviews } from "@/services/attachments/previews";
 import {
@@ -59,6 +60,7 @@ export function InboxStream({
     [threads, categoryMap, seenSplit, bundledSenders],
   );
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const expandInline = useUIStore((s) => s.readingPanePosition === "hidden");
 
   const toggle = useCallback((key: string) => {
     setExpanded((prev) => {
@@ -83,6 +85,7 @@ export function InboxStream({
         hasFollowUp={followUpThreadIds.has(thread.id)}
         accountLabel={accountEmails?.get(thread.accountId)}
         previews={thread.hasAttachments ? attachmentPreviews?.get(thread.id) : undefined}
+        wide
       />
     </div>
   );
@@ -92,7 +95,14 @@ export function InboxStream({
       {sections.map((section) => (
         <section key={section.key} aria-label={section.title} className="mt-4">
           <SectionHeader section={section} canSweep={canSweep && section.key !== "pinned"} onSweep={sweep} />
-          <div className="overflow-hidden rounded-lg border border-border-primary bg-bg-secondary divide-y divide-border-primary">
+          {/* The open thread widens past the card's edges, so that card can't clip. */}
+          <div
+            className={`rounded-lg border border-border-primary bg-bg-secondary divide-y divide-border-primary ${
+              expandInline && selectedThreadId && section.threads.some((t) => t.id === selectedThreadId)
+                ? "overflow-visible"
+                : "overflow-hidden"
+            }`}
+          >
             {section.items.map((item) =>
               item.kind === "thread" ? (
                 renderThread(item.thread)

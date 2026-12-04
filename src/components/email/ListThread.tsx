@@ -10,13 +10,19 @@ import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
  * A row in a thread list. With the reading pane off, the selected thread opens
  * in place, Google Inbox style, instead of in a separate pane.
  */
-export const ListThread = memo(function ListThread(props: ComponentProps<typeof ThreadCard>) {
+export const ListThread = memo(function ListThread({
+  wide = false,
+  ...props
+}: ComponentProps<typeof ThreadCard> & {
+  /** Let the open thread spill past the list's edges, like Google Inbox. */
+  wide?: boolean;
+}) {
   const expandInline = useUIStore((s) => s.readingPanePosition === "hidden");
-  if (expandInline && props.isSelected) return <ExpandedThread thread={props.thread} />;
+  if (expandInline && props.isSelected) return <ExpandedThread thread={props.thread} wide={wide} />;
   return <ThreadCard {...props} />;
 });
 
-function ExpandedThread({ thread }: { thread: ComponentProps<typeof ThreadCard>["thread"] }) {
+function ExpandedThread({ thread, wide }: { thread: ComponentProps<typeof ThreadCard>["thread"]; wide: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     ref.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
@@ -25,7 +31,9 @@ function ExpandedThread({ thread }: { thread: ComponentProps<typeof ThreadCard>[
   return (
     <div
       ref={ref}
-      className="my-2 overflow-hidden rounded-lg border border-border-primary bg-bg-primary shadow-lg ring-1 ring-accent/20"
+      className={`overflow-hidden rounded-lg border border-border-primary bg-bg-primary shadow-xl ring-1 ring-accent/20 transition-[margin] duration-200 ${
+        wide ? "relative z-10 my-4 -mx-2 @2xl:-mx-5 @6xl:-mx-14" : "my-2"
+      }`}
     >
       <button
         type="button"
