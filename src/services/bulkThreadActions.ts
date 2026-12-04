@@ -31,8 +31,8 @@ export type BulkAction =
   | "addLabel"
   | "removeLabel";
 
-/** The label change behind a bulk action; null for permanent delete, which goes thread by thread. */
-function asLabelChange(action: BulkAction, labelId: string): BulkEmailAction | null {
+/** The batched form of a bulk action on a Gmail API account. */
+function asBulkEmailAction(action: BulkAction, labelId: string): BulkEmailAction {
   switch (action) {
     case "archive":
       return { type: "archive" };
@@ -52,7 +52,7 @@ function asLabelChange(action: BulkAction, labelId: string): BulkEmailAction | n
     case "removeLabel":
       return { type: "removeLabel", labelId };
     case "deleteForever":
-      return null;
+      return { type: "permanentDelete" };
   }
 }
 
@@ -97,11 +97,11 @@ async function runOne(t: Thread, action: BulkAction, labelId: string): Promise<b
 }
 
 /**
- * Apply one action to many threads, across accounts. Label changes on Gmail
- * API accounts go out as messages.batchModify calls of up to 1000 messages
- * (executeBulkGmailAction); everything else (IMAP accounts, permanent
- * delete) goes thread by thread through emailActions, paced per account (see
- * gmailPacing). Both work offline and roll rows back on failure.
+ * Apply one action to many threads, across accounts. On Gmail API accounts
+ * label changes go out as messages.batchModify calls of up to 1000 messages
+ * and permanent deletes as batched threads.delete (executeBulkGmailAction);
+ * IMAP accounts go thread by thread through emailActions, paced per account
+ * (see gmailPacing). Both work offline and roll rows back on failure.
  * `options.labelId` is the label for addLabel / removeLabel.
  * Returns how many threads failed.
  */
@@ -121,8 +121,8 @@ export async function runBulkThreadAction(
   }
 
   const labelId = options.labelId ?? "";
-  const change = asLabelChange(action, labelId);
-  const bulkAccounts = change ? await gmailApiAccounts(threads.map((t) => t.accountId)) : new Set<string>();
+  const bulk = asBulkEmailAction(action, labelId);
+  const bulkAccounts = await gmailApiAccounts(threads.map((t) => t.accountId));
   const single = threads.filter((t) => !bulkAccounts.has(t.accountId));
   const byAccount = new Map<string, string[]>();
   for (const t of threads) {
@@ -145,7 +145,7 @@ export async function runBulkThreadAction(
   const failures = await Promise.all([
     runPacedPerAccount(single, (t) => runOne(t, action, labelId), report("\u0000single")),
     ...[...byAccount].map(([accountId, ids]) =>
-      executeBulkGmailAction(accountId, ids, change!, report(accountId)).then((failed) => failed.length),
+      executeBulkGmailAction(accountId, ids, bulk, report(accountId)).then((failed) => failed.length),
     ),
   ]);
   return failures.reduce((a, b) => a + b, 0);

@@ -121,3 +121,27 @@ export async function modifyGroupOnServer(
   await modifyEachThread(client, group.unknownThreads, change, out);
   return out;
 }
+
+/**
+ * Permanently delete threads (threads.delete), 50 per HTTP batch request.
+ * A thread that is already gone (404) counts as deleted. Never throws.
+ */
+export async function deleteThreadsOnServer(
+  client: GmailClient,
+  threadIds: string[],
+): Promise<Map<string, ThreadOutcome>> {
+  const out = new Map<string, ThreadOutcome>();
+  if (threadIds.length === 0) return out;
+  const parts = await client.batch(
+    threadIds.map((id) => ({ method: "DELETE" as const, path: `/threads/${encodeURIComponent(id)}` })),
+  );
+  parts.forEach((part, i) => {
+    const id = threadIds[i]!;
+    if ((part.status >= 200 && part.status < 300) || part.status === 404) out.set(id, "ok");
+    else {
+      console.error(`Failed to delete thread ${id}: ${part.status} ${part.text}`);
+      out.set(id, isRetryableStatus(part.status, part.text) ? "retry" : "failed");
+    }
+  });
+  return out;
+}

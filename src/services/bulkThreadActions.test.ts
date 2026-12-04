@@ -130,9 +130,10 @@ describe("runBulkThreadAction", () => {
     ]);
   });
 
-  it("keeps permanent delete thread by thread on Gmail too", async () => {
-    await runBulkThreadAction([thread("g1", "g")], "deleteForever", true);
-    expect(executeBulkGmailAction).not.toHaveBeenCalled();
-    expect(permanentDeleteThread).toHaveBeenCalledWith("g", "g1", []);
+  it("batches permanent delete on Gmail and keeps it thread by thread on IMAP", async () => {
+    await runBulkThreadAction([thread("g1", "g"), thread("i1", "a")], "deleteForever", true);
+    expect(executeBulkGmailAction.mock.calls.map((c) => [c[0], c[1], c[2]])).toEqual([["g", ["g1"], { type: "permanentDelete" }]]);
+    expect(permanentDeleteThread).toHaveBeenCalledTimes(1);
+    expect(permanentDeleteThread).toHaveBeenCalledWith("a", "i1", []);
   });
 });

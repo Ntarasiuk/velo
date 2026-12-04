@@ -19,8 +19,10 @@ import { navigateToThread, getSelectedThreadId } from "@/router/navigate";
 import { getMessageIdsForThreads } from "@/services/db/messages";
 import { getGmailClient } from "@/services/gmail/tokenManager";
 import {
+  deleteThreadsOnServer,
   groupForBatchModify,
   modifyGroupOnServer,
+  type BulkGroup,
   type BulkUnit,
   type LabelChange,
 } from "@/services/gmail/bulkModify";
@@ -286,6 +288,9 @@ async function applyLocalDbUpdateMany(
       case "removeLabel":
         await removeLabel(action.labelId);
         break;
+      case "permanentDelete":
+        await db.execute(`DELETE FROM threads WHERE account_id = $1 AND id IN (${inList})`, params);
+        break;
       default:
         for (const id of chunk) await applyLocalDbUpdate(accountId, { ...action, threadId: id } as EmailAction);
     }
@@ -486,7 +491,7 @@ async function persistEmailAction(accountId: string, action: EmailAction): Promi
 // Bulk label changes (Gmail API accounts)
 // ---------------------------------------------------------------------------
 
-/** A label-changing action without its thread: the same change for every thread. */
+/** A bulk action without its thread: the same change for every thread. */
 export type BulkEmailAction =
   | { type: "archive" }
   | { type: "trash" }
@@ -494,7 +499,18 @@ export type BulkEmailAction =
   | { type: "star"; starred: boolean }
   | { type: "spam"; isSpam: boolean }
   | { type: "addLabel"; labelId: string }
-  | { type: "removeLabel"; labelId: string };
+  | { type: "removeLabel"; labelId: string }
+  | { type: "permanentDelete" };
+
+/** Groups of `size` units each, with no stored message ids (permanent delete needs none). */
+function chunkUnits(units: BulkUnit[], size: number): BulkGroup[] {
+  const out: BulkGroup[] = [];
+  for (let i = 0; i < units.length; i += size) {
+    const slice = units.slice(i, i + size);
+    out.push({ units: slice, messageIds: [], unknownThreads: slice.flatMap((u) => u.members) });
+  }
+  return out;
+}
 
 const withThread = (action: BulkEmailAction, threadId: string): EmailAction =>
   ({ ...action, threadId, ...("labelId" in action ? {} : { messageIds: [] }) }) as EmailAction;
@@ -523,7 +539,8 @@ async function mergedChildrenOf(accountId: string, parentIds: string[]): Promise
 /**
  * Apply one label-changing action to many threads of a Gmail API account in a
  * handful of calls (messages.batchModify, up to 1000 messages each; see
- * gmail/bulkModify). Behaves like executeEmailAction for each thread: rows
+ * gmail/bulkModify). Permanent delete goes out as threads.delete, 50 per HTTP
+ * batch request. Behaves like executeEmailAction for each thread: rows
  * change at once and come back if their thread fails for good, merged
  * threads follow their parent, the local DB is updated, and offline or
  * retryable failures go to the offline queue one operation per thread.
@@ -539,7 +556,8 @@ export async function executeBulkGmailAction(
   const ids = [...new Set(threadIds)];
   if (ids.length === 0) return [];
   const template = withThread(action, ids[0]!);
-  const change = labelChangeOf(template)!;
+  // Permanent delete has no label change: it goes out as threads.delete, 50 per HTTP batch.
+  const change = labelChangeOf(template);
   const keyOf = (id: string) => threadKey(accountId, id);
 
   // Rows change at once (before anything is awaited), as executeEmailAction changes one.
@@ -584,8 +602,9 @@ export async function executeBulkGmailAction(
   try {
     const children = MERGE_FOLLOWS.has(template.type) ? await mergedChildrenOf(accountId, ids) : new Map<string, string[]>();
     const units: BulkUnit[] = ids.map((id) => ({ threadId: id, members: [id, ...(children.get(id) ?? [])] }));
-    const messageIds = await getMessageIdsForThreads(accountId, units.flatMap((u) => u.members));
-    const groups = groupForBatchModify(units, messageIds);
+    const groups = change
+      ? groupForBatchModify(units, await getMessageIdsForThreads(accountId, units.flatMap((u) => u.members)))
+      : chunkUnits(units, 50);
 
     const queue = async (threads: string[]) => {
       for (const id of threads) {
@@ -609,7 +628,10 @@ export async function executeBulkGmailAction(
       } else {
         let outcomes: Map<string, "ok" | "retry" | "failed">;
         try {
-          outcomes = await modifyGroupOnServer(await getGmailClient(accountId), group, change);
+          const client = await getGmailClient(accountId);
+          outcomes = change
+            ? await modifyGroupOnServer(client, group, change)
+            : await deleteThreadsOnServer(client, members);
         } catch (err) {
           // No client (e.g. tokens missing): nothing reached the server.
           console.error(`Bulk ${template.type} failed:`, err);

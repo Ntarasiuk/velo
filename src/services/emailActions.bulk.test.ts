@@ -135,4 +135,18 @@ describe("executeBulkGmailAction", () => {
     expect(list.row("t2")!.isRead).toBe(true);
     error.mockRestore();
   });
+
+  it("deletes forever through batched threads.delete, 50 per request, treating 404 as done", async () => {
+    const ids = Array.from({ length: 120 }, (_, i) => `d${i}`);
+    batch.mockImplementation(async (calls) => calls.map((c) => ({ status: c.path.endsWith("/d5") ? 404 : 204, headers: {}, body: undefined, text: "" })));
+    const progress = vi.fn();
+    const failed = await executeBulkGmailAction(A, ids, { type: "permanentDelete" }, progress);
+    expect(failed).toEqual([]);
+    expect(batchModifyMessages).not.toHaveBeenCalled();
+    expect(batch.mock.calls.map((c) => c[0].length)).toEqual([50, 50, 20]);
+    expect(batch.mock.calls[0]![0][0]).toEqual({ method: "DELETE", path: "/threads/d0" });
+    expect(progress.mock.calls.map((c) => c[0])).toEqual([50, 100, 120]);
+    expect(execute.mock.calls.some((c) => c[0].startsWith("DELETE FROM threads WHERE account_id = $1 AND id IN"))).toBe(true);
+    batch.mockReset().mockImplementation(async (calls) => calls.map(() => ({ status: 200, headers: {}, body: {}, text: "" })));
+  });
 });
