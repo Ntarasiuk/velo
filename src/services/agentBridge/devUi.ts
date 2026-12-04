@@ -57,7 +57,7 @@ export const devUiTool: AgentTool = {
   inputSchema: {
     type: "object",
     properties: {
-      op: { type: "string", enum: ["read", "click", "fill", "select_email_text", "path", "errors", "html", "email_selection", "drag", "type"] },
+      op: { type: "string", enum: ["read", "click", "fill", "select_email_text", "path", "errors", "html", "email_selection", "drag", "type", "key"] },
       name: { type: "string", description: "Accessible name or visible text of the control" },
       value: { type: "string" },
       enter: { type: "boolean" },
@@ -106,6 +106,21 @@ export const devUiTool: AgentTool = {
       return { filled: el.getAttribute("aria-label") ?? el.placeholder };
     }
 
+    if (op === "key") {
+      // Press a key on the focused element (or the page): { key, meta?, ctrl?, shift?, alt? }.
+      const key = String(args["key"] ?? "");
+      const target = (document.activeElement as HTMLElement | null) ?? document.body;
+      const init: KeyboardEventInit = {
+        key,
+        code: key.length === 1 ? `Key${key.toUpperCase()}` : key,
+        metaKey: !!args["meta"], ctrlKey: !!args["ctrl"], shiftKey: !!args["shift"], altKey: !!args["alt"],
+        bubbles: true, cancelable: true,
+      };
+      target.dispatchEvent(new KeyboardEvent("keydown", init));
+      target.dispatchEvent(new KeyboardEvent("keyup", init));
+      await settle(wait);
+      return { pressed: key, path: window.location.hash };
+    }
     if (op === "type") {
       // Rich-text editors are contenteditable, not inputs.
       const editors = [...root.querySelectorAll<HTMLElement>("[contenteditable=true]")];
