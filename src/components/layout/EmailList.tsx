@@ -39,6 +39,7 @@ import { EmptyState } from "../ui/EmptyState";
 import { Button as UiButton } from "@ui-sdk/react/button";
 import { IconButton } from "../ui/IconButton";
 import { Select, type SelectOption } from "../ui/Select";
+import { useShortcutLabel } from "@/hooks/useShortcutLabel";
 import {
   InboxClearIllustration,
   NoSearchResultsIllustration,
@@ -91,6 +92,7 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
   const threads = useThreadStore((s) => s.threads);
   const selectedThreadId = useSelectedThreadId();
   const selectedThreadIds = useThreadStore((s) => s.selectedThreadIds);
+  const shortcutLabel = useShortcutLabel();
   const isLoading = useThreadStore((s) => s.isLoading);
   const setThreads = useThreadStore((s) => s.setThreads);
   const setLoading = useThreadStore((s) => s.setLoading);
@@ -704,11 +706,11 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
           </div>
           <div className="flex items-center gap-0.5 shrink-0">
             {activeLabel === "inbox" && (
-              <IconButton label="Archive selected" shortcut="e" icon={<Archive className="size-4" />} onClick={() => runBulk("archive")} />
+              <IconButton label="Archive selected" shortcut={shortcutLabel("action.archive")} icon={<Archive className="size-4" />} onClick={() => runBulk("archive")} />
             )}
             <IconButton
               label={activeLabel === "trash" ? "Delete selected forever" : "Delete selected"}
-              shortcut="#"
+              shortcut={shortcutLabel("action.delete")}
               icon={<Trash2 className="size-4" />}
               onClick={() => runBulk(activeLabel === "trash" ? "deleteForever" : "trash")}
             />
@@ -848,7 +850,7 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
           </>
         )}
       </div>
-      <Tooltip content="Compose" shortcut="c" side="left" type="label">
+      <Tooltip content="Compose" shortcut={shortcutLabel("action.compose")} side="left" type="label">
         <UiButton
           onClick={() => openComposer()}
           className="absolute bottom-5 right-5 size-12! rounded-full! border-0! bg-accent! text-white! shadow-lg hover:bg-accent-hover!"
@@ -925,6 +927,7 @@ function EmptyStateForContext({
 
 const RefreshButton = memo(function RefreshButton() {
   const [busy, setBusy] = useState(false);
+  const shortcutLabel = useShortcutLabel();
   const refresh = useCallback(() => {
     setBusy(true);
     void refreshMail().finally(() => setBusy(false));
@@ -932,7 +935,7 @@ const RefreshButton = memo(function RefreshButton() {
   return (
     <IconButton
       label="Check for new mail"
-      shortcut="⌘R"
+      shortcut={shortcutLabel("app.syncFolder")}
       icon={<RefreshCw className={busy ? "size-4 animate-spin" : "size-4"} />}
       onClick={refresh}
     />

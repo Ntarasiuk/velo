@@ -1,69 +1,43 @@
 import { create } from "zustand";
-import { getDefaultKeyMap } from "@/constants/shortcuts";
+import type { CustomHotkeys } from "@tanstack/react-hotkeys";
+import { migrateLegacyKeyMap } from "@/constants/shortcuts";
 import { getSetting, setSetting } from "@/services/db/settings";
 
+/** Custom bindings in TanStack Hotkeys form. */
+const SETTINGS_KEY = "custom_hotkeys";
+/** Pre-TanStack bindings ("g then i", "Ctrl+K"); read once to migrate, never written. */
+const LEGACY_SETTINGS_KEY = "custom_shortcuts";
+
 interface ShortcutState {
-  /** Map of shortcut ID -> current key binding */
-  keyMap: Record<string, string>;
-  /** Load custom bindings from DB, merging with defaults */
-  loadKeyMap: () => Promise<void>;
-  /** Update a single shortcut binding */
-  setKey: (id: string, keys: string) => void;
-  /** Reset a single shortcut to its default */
-  resetKey: (id: string) => void;
-  /** Reset all shortcuts to defaults */
-  resetAll: () => void;
+  /**
+   * The user's bindings that differ from the defaults (null = unbound).
+   * `undefined` until loaded. The HotkeysProvider is fed from here, and writes
+   * back through `saveCustomHotkeys`.
+   */
+  customHotkeys: CustomHotkeys | undefined;
+  loadCustomHotkeys: () => Promise<void>;
+  saveCustomHotkeys: (custom: CustomHotkeys) => void;
 }
 
-const SETTINGS_KEY = "custom_shortcuts";
+export const useShortcutStore = create<ShortcutState>((set) => ({
+  customHotkeys: undefined,
 
-function persistKeyMap(customKeys: Record<string, string>) {
-  const defaults = getDefaultKeyMap();
-  // Only persist non-default bindings
-  const overrides: Record<string, string> = {};
-  for (const [id, keys] of Object.entries(customKeys)) {
-    if (defaults[id] !== keys) {
-      overrides[id] = keys;
-    }
-  }
-  setSetting(SETTINGS_KEY, JSON.stringify(overrides)).catch(() => {});
-}
-
-export const useShortcutStore = create<ShortcutState>((set, get) => ({
-  keyMap: getDefaultKeyMap(),
-
-  loadKeyMap: async () => {
-    const defaults = getDefaultKeyMap();
+  loadCustomHotkeys: async () => {
     try {
       const raw = await getSetting(SETTINGS_KEY);
       if (raw) {
-        const overrides = JSON.parse(raw) as Record<string, string>;
-        set({ keyMap: { ...defaults, ...overrides } });
+        set({ customHotkeys: JSON.parse(raw) as CustomHotkeys });
+        return;
       }
+      const legacy = await getSetting(LEGACY_SETTINGS_KEY);
+      set({ customHotkeys: legacy ? migrateLegacyKeyMap(JSON.parse(legacy) as Record<string, unknown>) : {} });
     } catch {
-      // Use defaults on parse error
+      set({ customHotkeys: {} });
     }
   },
 
-  setKey: (id, keys) => {
-    const updated = { ...get().keyMap, [id]: keys };
-    set({ keyMap: updated });
-    persistKeyMap(updated);
-  },
-
-  resetKey: (id) => {
-    const defaults = getDefaultKeyMap();
-    const defaultKey = defaults[id];
-    if (defaultKey) {
-      const updated = { ...get().keyMap, [id]: defaultKey };
-      set({ keyMap: updated });
-      persistKeyMap(updated);
-    }
-  },
-
-  resetAll: () => {
-    const defaults = getDefaultKeyMap();
-    set({ keyMap: defaults });
-    setSetting(SETTINGS_KEY, "{}").catch(() => {});
+  saveCustomHotkeys: (custom) => {
+    set({ customHotkeys: custom });
+    setSetting(SETTINGS_KEY, JSON.stringify(custom)).catch(() => {});
   },
 }));

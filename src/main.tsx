@@ -4,6 +4,7 @@ import { RouterProvider } from "@tanstack/react-router";
 import { router } from "./router";
 import ThreadWindow from "./ThreadWindow";
 import ComposerWindow from "./ComposerWindow";
+import { ShortcutsProvider } from "./components/shortcuts/ShortcutsProvider";
 import "./styles/globals.css";
 
 const params = new URLSearchParams(window.location.search);
@@ -18,6 +19,8 @@ function Root() {
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <Root />
+    <ShortcutsProvider>
+      <Root />
+    </ShortcutsProvider>
   </StrictMode>,
 );

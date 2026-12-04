@@ -1,4 +1,11 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, memo } from "react";
+import {
+  isHotkeySequence,
+  useAppHotkeys,
+  useCustomHotkeys,
+  useFormatForDisplay,
+  useHotkeyRecorder,
+} from "@tanstack/react-hotkeys";
 import { useParams } from "@tanstack/react-router";
 import { useUIStore } from "@/stores/uiStore";
 import { navigateToLabel, navigateToSettings } from "@/router/navigate";
@@ -48,8 +55,7 @@ import { SubscriptionManager } from "./SubscriptionManager";
 import { SmartFolderEditor } from "./SmartFolderEditor";
 import { QuickStepEditor } from "./QuickStepEditor";
 import { SmartLabelEditor } from "./SmartLabelEditor";
-import { SHORTCUTS, getDefaultKeyMap } from "@/constants/shortcuts";
-import { useShortcutStore } from "@/stores/shortcutStore";
+import { firesInInputs, SHORTCUTS_BY_GROUP, type ShortcutId } from "@/constants/shortcuts";
 import { COLOR_THEMES } from "@/constants/themes";
 import {
   getAliasesForAccount,
@@ -1980,12 +1986,6 @@ function InfoRow({ label, value }: { label: string; value: string }) {
 }
 
 function ShortcutsTab() {
-  const keyMap = useShortcutStore((s) => s.keyMap);
-  const setKey = useShortcutStore((s) => s.setKey);
-  const resetKey = useShortcutStore((s) => s.resetKey);
-  const resetAll = useShortcutStore((s) => s.resetAll);
-  const defaults = getDefaultKeyMap();
-  const [recordingId, setRecordingId] = useState<string | null>(null);
   const [composeShortcut, setComposeShortcut] = useState(DEFAULT_SHORTCUT);
   const [recordingGlobal, setRecordingGlobal] = useState(false);
 
@@ -2016,30 +2016,6 @@ function ShortcutsTab() {
     }
   }, [recordingGlobal]);
 
-  const handleKeyRecord = useCallback((e: React.KeyboardEvent, id: string) => {
-    e.preventDefault();
-    e.stopPropagation();
-
-    const parts: string[] = [];
-    if (e.ctrlKey || e.metaKey) parts.push("Ctrl");
-    if (e.altKey) parts.push("Alt");
-    if (e.shiftKey) parts.push("Shift");
-
-    const key = e.key;
-    if (key === "Control" || key === "Meta" || key === "Shift" || key === "Alt") return;
-
-    if (parts.length > 0) {
-      parts.push(key.length === 1 ? key.toUpperCase() : key);
-    } else {
-      parts.push(key);
-    }
-
-    setKey(id, parts.join("+"));
-    setRecordingId(null);
-  }, [setKey]);
-
-  const hasCustom = Object.entries(keyMap).some(([id, keys]) => defaults[id] !== keys);
-
   return (
     <>
       <Section title="Global Shortcut">
@@ -2068,55 +2044,99 @@ function ShortcutsTab() {
         </div>
       </Section>
 
+      <AppShortcutsSettings />
+    </>
+  );
+}
+
+/** Rebinds in-app shortcuts with TanStack Hotkeys' recorder; bindings save through ShortcutsProvider. */
+function AppShortcutsSettings() {
+  const appHotkeys = useAppHotkeys();
+  const { customHotkeys, findConflicts, setCustomHotkey, resetCustomHotkey, resetCustomHotkeys } = useCustomHotkeys();
+  const format = useFormatForDisplay();
+  const [recordingId, setRecordingId] = useState<ShortcutId | null>(null);
+  const [rejection, setRejection] = useState<string | null>(null);
+
+  const recorder = useHotkeyRecorder({
+    // A sequence ("g then i") can be rebound to another two-key sequence, or to one key (Enter or a pause commits).
+    maxSteps: recordingId && isHotkeySequence(appHotkeys[recordingId].defaultHotkey ?? "") ? 2 : 1,
+    idleTimeoutMs: 1500,
+    validate: (hotkey, context) => {
+      if (!recordingId) return false;
+      if (recordingId === "app.send" && !firesInInputs(hotkey)) return "Send needs Cmd or Ctrl, since it works while typing";
+      const [conflict] = findConflicts(recordingId, hotkey, context);
+      return conflict ? `Already used by "${conflict.meta?.name ?? conflict.id}"` : true;
+    },
+    onReject: (r) => setRejection(r.message ?? "That key can't be a shortcut"),
+    onRecord: (hotkey, context) => {
+      if (recordingId) setCustomHotkey(recordingId, hotkey, context);
+      setRecordingId(null);
+      setRejection(null);
+    },
+    // Backspace/Delete with nothing recorded unbinds the shortcut.
+    onClear: () => {
+      if (recordingId) setCustomHotkey(recordingId, null);
+      recorder.stopRecording();
+      setRecordingId(null);
+      setRejection(null);
+    },
+    onCancel: () => {
+      setRecordingId(null);
+      setRejection(null);
+    },
+  });
+  const { startRecording, cancelRecording } = recorder;
+
+  const toggleRecording = useCallback(
+    (id: ShortcutId) => {
+      if (recordingId === id) {
+        cancelRecording();
+        return;
+      }
+      setRecordingId(id);
+      setRejection(null);
+      startRecording();
+    },
+    [recordingId, startRecording, cancelRecording],
+  );
+
+  const stopOnBlur = useCallback(() => cancelRecording(), [cancelRecording]);
+  const hasCustom = Object.keys(customHotkeys).length > 0;
+  const recordedSoFar = recorder.steps.length > 0 ? `${format(recorder.steps)} …` : undefined;
+
+  return (
+    <>
       <div className="flex items-center justify-between mb-4">
         <p className="text-sm text-text-tertiary">
-          Click a shortcut to rebind it. Press any key or key combination to set.
+          Click a shortcut to rebind it, then press the new keys. Escape cancels; Backspace unassigns.
         </p>
         {hasCustom && (
-          <Button variant="ghost" size="xs" onClick={resetAll} className={cx(ACCENT_LINK, "ml-4")}>
+          <Button variant="ghost" size="xs" onClick={resetCustomHotkeys} className={cx(ACCENT_LINK, "ml-4")}>
             Reset all
           </Button>
         )}
       </div>
-      {SHORTCUTS.map((section) => (
-        <Section key={section.category} title={section.category}>
+      {SHORTCUTS_BY_GROUP.map(({ group, ids }) => (
+        <Section key={group} title={group}>
           <div className="space-y-1">
-            {section.items.map((item) => {
-              const currentKey = keyMap[item.id] ?? item.keys;
-              const isDefault = currentKey === defaults[item.id];
-              const isRecording = recordingId === item.id;
-
+            {ids.map((id) => {
+              const appHotkey = appHotkeys[id];
+              const isRecording = recordingId === id;
               return (
-                <div
-                  key={item.id}
-                  className="flex items-center justify-between py-2 px-1"
-                >
-                  <span className="text-sm text-text-secondary">
-                    {item.desc}
-                  </span>
-                  <div className="flex items-center gap-2 ml-4 shrink-0">
-                    <Button
-                      variant={isRecording ? "primary" : "ghost"}
-                      size="xs"
-                      onClick={() => setRecordingId(isRecording ? null : item.id)}
-                      onKeyDown={(e) => {
-                        if (isRecording) handleKeyRecord(e, item.id);
-                      }}
-                      onBlur={() => { if (isRecording) setRecordingId(null); }}
-                      className={cx("px-2.5 font-mono font-normal", !isRecording && "bg-bg-tertiary! border border-border-primary")}
-                    >
-                      {isRecording ? "Press key..." : currentKey}
-                    </Button>
-                    {!isDefault && (
-                      <IconButton
-                        label={`Reset to ${defaults[item.id]}`}
-                        icon={<X className="size-3" />}
-                        size="xs"
-                        onClick={() => resetKey(item.id)}
-                      />
-                    )}
-                  </div>
-                </div>
+                <ShortcutRow
+                  key={id}
+                  id={id}
+                  name={appHotkey.meta?.name ?? id}
+                  label={appHotkey.hotkey ? format(appHotkey.hotkey, { sequenceSeparator: " then " }) : "Unassigned"}
+                  defaultLabel={appHotkey.defaultHotkey ? format(appHotkey.defaultHotkey, { sequenceSeparator: " then " }) : "Unassigned"}
+                  isCustom={id in customHotkeys}
+                  isRecording={isRecording}
+                  recordingLabel={isRecording ? recordedSoFar : undefined}
+                  rejection={isRecording ? rejection : null}
+                  onToggle={toggleRecording}
+                  onReset={resetCustomHotkey}
+                  onBlur={stopOnBlur}
+                />
               );
             })}
           </div>
@@ -2125,6 +2145,64 @@ function ShortcutsTab() {
     </>
   );
 }
+
+const ShortcutRow = memo(function ShortcutRow({
+  id,
+  name,
+  label,
+  defaultLabel,
+  isCustom,
+  isRecording,
+  recordingLabel,
+  rejection,
+  onToggle,
+  onReset,
+  onBlur,
+}: {
+  id: ShortcutId;
+  name: string;
+  label: string;
+  defaultLabel: string;
+  isCustom: boolean;
+  isRecording: boolean;
+  recordingLabel: string | undefined;
+  rejection: string | null;
+  onToggle: (id: ShortcutId) => void;
+  onReset: (id: ShortcutId) => void;
+  onBlur: () => void;
+}) {
+  return (
+    <div className="py-2 px-1">
+      <div className="flex items-center justify-between">
+        <span className="text-sm text-text-secondary">{name}</span>
+        <div className="flex items-center gap-2 ml-4 shrink-0">
+          <Button
+            variant={isRecording ? "primary" : "ghost"}
+            size="xs"
+            onClick={() => onToggle(id)}
+            onBlur={isRecording ? onBlur : undefined}
+            className={cx("px-2.5 font-mono font-normal", !isRecording && "bg-bg-tertiary! border border-border-primary")}
+          >
+            {isRecording ? (recordingLabel ?? "Press key...") : label}
+          </Button>
+          {isCustom && (
+            <IconButton
+              label={`Reset to ${defaultLabel}`}
+              icon={<X className="size-3" />}
+              size="xs"
+              onClick={() => onReset(id)}
+            />
+          )}
+        </div>
+      </div>
+      {rejection && (
+        <p role="alert" className="mt-1 text-xs text-danger text-right">
+          {rejection}
+        </p>
+      )}
+    </div>
+  );
+});
 
 function ImapCalDavSection() {
   const accounts = useAccountStore((s) => s.accounts);

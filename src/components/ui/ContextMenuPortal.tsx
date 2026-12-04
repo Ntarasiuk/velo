@@ -49,6 +49,7 @@ import { openSenderMail } from "@/services/senderMail";
 import { triggerSync } from "@/services/gmail/syncManager";
 import { useUIStore } from "@/stores/uiStore";
 import { setThreadCategory, ALL_CATEGORIES } from "@/services/db/threadCategories";
+import { useShortcutLabel } from "@/hooks/useShortcutLabel";
 
 function buildQuote(msg: { from_name: string | null; from_address: string | null; date: string | number; body_html: string | null; body_text: string | null }): string {
   const date = new Date(msg.date).toLocaleString();
@@ -217,6 +218,7 @@ function ThreadMenu({
   const activeLabel = getActiveLabel();
   const labels = useLabelStore((s) => s.labels);
   const openComposer = useComposerStore((s) => s.openComposer);
+  const shortcutLabel = useShortcutLabel();
   const [quickSteps, setQuickSteps] = useState<DbQuickStep[]>([]);
 
   useEffect(() => {
@@ -454,7 +456,7 @@ function ThreadMenu({
       id: "reply",
       label: "Reply",
       icon: Reply,
-      shortcut: "r",
+      shortcut: shortcutLabel("action.reply"),
       disabled: isMulti,
       action: handleReply,
     },
@@ -462,7 +464,7 @@ function ThreadMenu({
       id: "reply-all",
       label: "Reply All",
       icon: ReplyAll,
-      shortcut: "a",
+      shortcut: shortcutLabel("action.replyAll"),
       disabled: isMulti,
       action: handleReplyAll,
     },
@@ -470,7 +472,7 @@ function ThreadMenu({
       id: "forward",
       label: "Forward",
       icon: Forward,
-      shortcut: "f",
+      shortcut: shortcutLabel("action.forward"),
       disabled: isMulti,
       action: handleForward,
     },
@@ -479,14 +481,14 @@ function ThreadMenu({
       id: "archive",
       label: "Archive",
       icon: Archive,
-      shortcut: "e",
+      shortcut: shortcutLabel("action.archive"),
       action: handleArchive,
     },
     {
       id: "delete",
       label: isTrashView ? "Delete Permanently" : "Delete",
       icon: Trash2,
-      shortcut: "#",
+      shortcut: shortcutLabel("action.delete"),
       danger: isTrashView,
       action: handleDelete,
     },
@@ -500,7 +502,7 @@ function ThreadMenu({
       id: "toggle-star",
       label: isStarred ? "Unstar" : "Star",
       icon: Star,
-      shortcut: "s",
+      shortcut: shortcutLabel("action.star"),
       action: handleToggleStar,
     },
     { id: "sep-2", label: "", separator: true },
@@ -523,21 +525,21 @@ function ThreadMenu({
       id: "toggle-pin",
       label: isPinned ? "Unpin" : "Pin",
       icon: Pin,
-      shortcut: "p",
+      shortcut: shortcutLabel("action.pin"),
       action: handleTogglePin,
     },
     {
       id: "toggle-mute",
       label: isMuted ? "Unmute" : "Mute",
       icon: VolumeX,
-      shortcut: "m",
+      shortcut: shortcutLabel("action.mute"),
       action: handleToggleMute,
     },
     {
       id: "spam",
       label: isSpamView ? "Not Spam" : "Report Spam",
       icon: Ban,
-      shortcut: "!",
+      shortcut: shortcutLabel("action.spam"),
       action: handleSpam,
     },
     { id: "sep-3", label: "", separator: true },
@@ -553,7 +555,7 @@ function ThreadMenu({
       id: "move-to-folder",
       label: "Move to Folder",
       icon: FolderInput,
-      shortcut: "v",
+      shortcut: shortcutLabel("action.moveToFolder"),
       action: () => {
         window.dispatchEvent(new CustomEvent("velo-move-to-folder", { detail: { threadIds: [...targetIds] } }));
       },
@@ -740,6 +742,7 @@ function MessageMenu({
   onClose: () => void;
 }) {
   const openComposer = useComposerStore((s) => s.openComposer);
+  const shortcutLabel = useShortcutLabel();
 
   const messageId = data["messageId"] as string;
   const threadId = data["threadId"] as string;
@@ -815,21 +818,21 @@ function MessageMenu({
       id: "reply",
       label: "Reply",
       icon: Reply,
-      shortcut: "r",
+      shortcut: shortcutLabel("action.reply"),
       action: handleReply,
     },
     {
       id: "reply-all",
       label: "Reply All",
       icon: ReplyAll,
-      shortcut: "a",
+      shortcut: shortcutLabel("action.replyAll"),
       action: handleReplyAll,
     },
     {
       id: "forward",
       label: "Forward",
       icon: Forward,
-      shortcut: "f",
+      shortcut: shortcutLabel("action.forward"),
       action: handleForward,
     },
     { id: "sep-1", label: "", separator: true },

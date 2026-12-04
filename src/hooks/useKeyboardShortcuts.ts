@@ -1,10 +1,19 @@
-import { useEffect, useRef } from "react";
+import { useMemo } from "react";
+import { normalizeHotkey, useHotkeys, type HotkeyChord, type UseHotkeyDefinition } from "@tanstack/react-hotkeys";
 import { useUIStore } from "@/stores/uiStore";
 import { useThreadStore, threadAccountId } from "@/stores/threadStore";
 import { useComposerStore } from "@/stores/composerStore";
 import { useAccountStore } from "@/stores/accountStore";
 import { useShortcutStore } from "@/stores/shortcutStore";
 import { useContextMenuStore } from "@/stores/contextMenuStore";
+import {
+  appHotkeys,
+  firesInInputs,
+  getBoundChords,
+  getEffectiveHotkey,
+  SHORTCUT_IDS,
+  type ShortcutId,
+} from "@/constants/shortcuts";
 import { navigateToLabel, navigateToThread, navigateBack, getActiveLabel, getSelectedThreadId } from "@/router/navigate";
 import { archiveThread, trashThread, permanentDeleteThread, starThread, spamThread } from "@/services/emailActions";
 import { deleteThread as deleteThreadFromDb, pinThread as pinThreadDb, unpinThread as unpinThreadDb, muteThread as muteThreadDb, unmuteThread as unmuteThreadDb } from "@/services/db/threads";
@@ -15,184 +24,78 @@ import { parseUnsubscribeUrl } from "@/components/email/MessageItem";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { refreshMail } from "@/services/gmail/syncManager";
 
-/**
- * Parse a key binding string and check if it matches a keyboard event.
- * Supports formats like: "j", "#", "Ctrl+K", "Ctrl+Shift+E", "Ctrl+Enter"
- */
-function matchesKey(binding: string, e: KeyboardEvent): boolean {
-  const parts = binding.split("+");
-  const key = parts[parts.length - 1]!;
-  const needsCtrl = parts.some((p) => p === "Ctrl" || p === "Cmd");
-  const needsShift = parts.some((p) => p === "Shift");
-  const needsAlt = parts.some((p) => p === "Alt");
+/** Registered where their UI lives (ThreadView, InlineReply, Composer), not globally. */
+const LOCAL_SHORTCUTS = new Set<ShortcutId>(["nav.msgNext", "nav.msgPrev", "app.send"]);
+const GLOBAL_SHORTCUT_IDS = SHORTCUT_IDS.filter((id) => !LOCAL_SHORTCUTS.has(id));
 
-  const ctrlMatch = needsCtrl ? (e.ctrlKey || e.metaKey) : !(e.ctrlKey || e.metaKey);
-  const shiftMatch = needsShift ? e.shiftKey : !e.shiftKey;
-  const altMatch = needsAlt ? e.altKey : !e.altKey;
+const runAction = Object.fromEntries(
+  GLOBAL_SHORTCUT_IDS.map((id) => [id, () => void executeAction(id)]),
+) as Record<ShortcutId, () => void>;
 
-  // For single character keys, compare case-insensitively
-  const keyMatch = key.length === 1
-    ? e.key === key || e.key === key.toLowerCase() || e.key === key.toUpperCase()
-    : e.key === key;
+const contextMenuOpen = () => !!useContextMenuStore.getState().menuType;
+const contextMenuClosed = () => !contextMenuOpen();
+const closeContextMenu = () => useContextMenuStore.getState().closeMenu();
 
-  return ctrlMatch && shiftMatch && altMatch && keyMatch;
-}
+/** A key that acts only while no shortcut is bound to it. */
+const unclaimed = (chord: HotkeyChord, also: () => boolean = () => true) => {
+  const normalized = normalizeHotkey(chord);
+  return () => also() && !getBoundChords(useShortcutStore.getState().customHotkeys).has(normalized);
+};
 
-/**
- * Build a reverse map: key binding -> action ID.
- * For "g then X" sequences, stores as "g then X" literally.
- */
-function buildReverseMap(keyMap: Record<string, string>): {
-  singleKey: Map<string, string>;
-  twoKeySequences: Map<string, string>; // second key -> action ID (first key is always "g")
-  ctrlCombos: Map<string, string>;
-} {
-  const singleKey = new Map<string, string>();
-  const twoKeySequences = new Map<string, string>();
-  const ctrlCombos = new Map<string, string>();
+/** Arrows step through the list unless a thread fills the view; then ThreadView steps through messages. */
+const arrowsMoveInList = () =>
+  !(useUIStore.getState().readingPanePosition === "hidden" && getSelectedThreadId());
 
-  for (const [id, keys] of Object.entries(keyMap)) {
-    if (keys.includes(" then ")) {
-      // Two-key sequence like "g then i"
-      const secondKey = keys.split(" then ")[1]!.trim();
-      twoKeySequences.set(secondKey, id);
-    } else if (keys.includes("+") && (keys.includes("Ctrl") || keys.includes("Cmd"))) {
-      ctrlCombos.set(id, keys);
-    } else {
-      singleKey.set(keys, id);
-    }
-  }
+/** Cmd/Ctrl+K opens the palette as well as "/", unless the palette was rebound elsewhere. */
+const paletteKeepsModK = () => {
+  const palette = getEffectiveHotkey("app.commandPalette", useShortcutStore.getState().customHotkeys);
+  return palette === null || palette === "/";
+};
 
-  return { singleKey, twoKeySequences, ctrlCombos };
-}
-
-// Cached reverse map to avoid rebuilding on every keypress
-let cachedKeyMap: Record<string, string> | null = null;
-let cachedReverseMap: ReturnType<typeof buildReverseMap> | null = null;
-
-function getCachedReverseMap(keyMap: Record<string, string>): ReturnType<typeof buildReverseMap> {
-  if (cachedKeyMap === keyMap && cachedReverseMap) return cachedReverseMap;
-  cachedKeyMap = keyMap;
-  cachedReverseMap = buildReverseMap(keyMap);
-  return cachedReverseMap;
-}
+/** Fixed keys that aren't user-rebindable, as before. */
+const FIXED_SHORTCUTS: UseHotkeyDefinition[] = [
+  // Escape closes a context menu before anything else, even from a text field.
+  { hotkey: "Escape", callback: closeContextMenu, options: { enabled: contextMenuOpen, ignoreInputs: false, conflictBehavior: "allow" } },
+  { hotkey: "ArrowDown", callback: () => void executeAction("nav.next"), options: { enabled: arrowsMoveInList, ignoreInputs: true, conflictBehavior: "allow" } },
+  { hotkey: "ArrowUp", callback: () => void executeAction("nav.prev"), options: { enabled: arrowsMoveInList, ignoreInputs: true, conflictBehavior: "allow" } },
+  { hotkey: "F5", callback: runAction["app.syncFolder"], options: { enabled: unclaimed("F5"), ignoreInputs: false, conflictBehavior: "allow" } },
+  { hotkey: "Delete", callback: runAction["action.delete"], options: { enabled: unclaimed("Delete"), ignoreInputs: true, conflictBehavior: "allow" } },
+  { hotkey: "Backspace", callback: runAction["action.delete"], options: { enabled: unclaimed("Backspace"), ignoreInputs: true, conflictBehavior: "allow" } },
+  { hotkey: "Mod+K", callback: runAction["app.commandPalette"], options: { enabled: unclaimed("Mod+K", paletteKeepsModK), conflictBehavior: "allow" } },
+];
 
 /**
- * Global keyboard shortcuts handler (Superhuman-inspired).
- * Uses customizable key bindings from the shortcut store.
+ * Global keyboard shortcuts (Superhuman-inspired), registered with TanStack
+ * Hotkeys from the user's bindings. Single keys and sequences ("g then i")
+ * stay out of text fields; Ctrl/Cmd combos and F5 work everywhere.
  */
 export function useKeyboardShortcuts() {
-  const pendingKeyRef = useRef<string | null>(null);
-  const pendingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const custom = useShortcutStore((s) => s.customHotkeys);
 
-  useEffect(() => {
-    const handleKeyDown = async (e: KeyboardEvent) => {
-      // Close context menu on Escape before any other handling
-      if (e.key === "Escape" && useContextMenuStore.getState().menuType) {
-        e.preventDefault();
-        useContextMenuStore.getState().closeMenu();
-        return;
-      }
+  const definitions = useMemo<UseHotkeyDefinition[]>(() => [
+    ...FIXED_SHORTCUTS,
+    ...GLOBAL_SHORTCUT_IDS.map((id): UseHotkeyDefinition => {
+      const hotkey = getEffectiveHotkey(id, custom);
+      return {
+        hotkey: appHotkeys[id],
+        callback: runAction[id],
+        options: {
+          ignoreInputs: hotkey ? !firesInInputs(hotkey) : true,
+          // Settings rejects clashes between shortcuts; overlap with the fixed keys above is by design.
+          conflictBehavior: "allow",
+          ...(id === "nav.escape" && { enabled: contextMenuClosed }),
+        },
+      };
+    }),
+  ], [custom]);
 
-      const target = e.target as HTMLElement;
-      const isInputFocused =
-        target.tagName === "INPUT" ||
-        target.tagName === "TEXTAREA" ||
-        target.isContentEditable;
+  useHotkeys(definitions);
+}
 
-      const keyMap = useShortcutStore.getState().keyMap;
-      const { singleKey, twoKeySequences, ctrlCombos } = getCachedReverseMap(keyMap);
-
-      // Ctrl/Cmd shortcuts work everywhere
-      if (e.ctrlKey || e.metaKey) {
-        for (const [actionId, binding] of ctrlCombos) {
-          if (matchesKey(binding, e)) {
-            e.preventDefault();
-            executeAction(actionId);
-            return;
-          }
-        }
-        // Ctrl+K for command palette (also check binding)
-        if (e.key === "k" && !e.shiftKey) {
-          const paletteBinding = keyMap["app.commandPalette"];
-          if (paletteBinding === "Ctrl+K" || paletteBinding === "/" || !paletteBinding) {
-            e.preventDefault();
-            window.dispatchEvent(new Event("velo-toggle-command-palette"));
-            return;
-          }
-        }
-        if (e.key === "Enter") {
-          // Send email shortcut handled by composer
-          return;
-        }
-        return;
-      }
-
-      // F5 sync works even when input is focused
-      if (e.key === "F5") {
-        e.preventDefault();
-        await executeAction(singleKey.get("F5") ?? "app.syncFolder");
-        return;
-      }
-
-      // Don't process single-key shortcuts when typing in inputs
-      if (isInputFocused) return;
-
-      const key = e.key;
-
-      // Handle two-key sequences (pending "g" key)
-      if (pendingKeyRef.current === "g") {
-        pendingKeyRef.current = null;
-        if (pendingTimerRef.current) {
-          clearTimeout(pendingTimerRef.current);
-          pendingTimerRef.current = null;
-        }
-        const actionId = twoKeySequences.get(key);
-        if (actionId) {
-          e.preventDefault();
-          executeAction(actionId);
-          return;
-        }
-      }
-
-      // Check if "g" starts a two-key sequence
-      if (key === "g" && twoKeySequences.size > 0) {
-        pendingKeyRef.current = "g";
-        pendingTimerRef.current = setTimeout(() => {
-          pendingKeyRef.current = null;
-        }, 1000);
-        return;
-      }
-
-      // Arrow keys navigate the thread list when no thread is open full-screen
-      // (In split-pane mode or list-only view, arrows move between threads)
-      if (key === "ArrowDown" || key === "ArrowUp") {
-        const selectedId = getSelectedThreadId();
-        const paneOff = useUIStore.getState().readingPanePosition === "hidden";
-        // Only handle here if no thread is open in full-screen mode
-        // (when pane is off and a thread is selected, ThreadView handles arrows for message nav)
-        if (!(paneOff && selectedId)) {
-          e.preventDefault();
-          await executeAction(key === "ArrowDown" ? "nav.next" : "nav.prev");
-          return;
-        }
-      }
-
-      // Single key shortcuts
-      let actionId = singleKey.get(key);
-      // Delete and Backspace always trigger delete action
-      if (!actionId && (key === "Delete" || key === "Backspace")) {
-        actionId = "action.delete";
-      }
-      if (actionId) {
-        e.preventDefault();
-        await executeAction(actionId);
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
+/** Renders nothing; keeps the global shortcuts' re-renders (on rebinding) out of App. */
+export function KeyboardShortcuts() {
+  useKeyboardShortcuts();
+  return null;
 }
 
 async function executeAction(actionId: string): Promise<void> {

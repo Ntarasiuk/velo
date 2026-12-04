@@ -17,11 +17,13 @@ import { getGmailClient } from "@/services/gmail/tokenManager";
 import { getTemplatesForAccount, type DbTemplate } from "@/services/db/templates";
 import { useActiveLabel } from "@/hooks/useRouteNavigation";
 import { navigateToLabel, navigateBack, getSelectedThreadId } from "@/router/navigate";
+import { useShortcutLabel } from "@/hooks/useShortcutLabel";
+import type { ShortcutId } from "@/constants/shortcuts";
 
 interface PaletteCommand {
   id: string;
   label: string;
-  shortcut?: string;
+  shortcutId?: ShortcutId;
   category: string;
   action: () => void;
 }
@@ -38,6 +40,7 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
   const activeLabel = useActiveLabel();
   const activeAccountId = useAccountStore((s) => s.activeAccountId);
   const [templates, setTemplates] = useState<DbTemplate[]>([]);
+  const shortcutLabel = useShortcutLabel();
 
   useEffect(() => {
     if (!isOpen || !activeAccountId) return;
@@ -46,18 +49,18 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
 
   const commands: PaletteCommand[] = useMemo(() => [
     // Navigation
-    { id: "go-inbox", label: "Go to Inbox", shortcut: "g i", category: "Navigation", action: () => { navigateToLabel("inbox"); onClose(); } },
-    { id: "go-starred", label: "Go to Starred", shortcut: "g s", category: "Navigation", action: () => { navigateToLabel("starred"); onClose(); } },
-    { id: "go-sent", label: "Go to Sent", shortcut: "g t", category: "Navigation", action: () => { navigateToLabel("sent"); onClose(); } },
-    { id: "go-drafts", label: "Go to Drafts", shortcut: "g d", category: "Navigation", action: () => { navigateToLabel("drafts"); onClose(); } },
+    { id: "go-inbox", label: "Go to Inbox", shortcutId: "nav.goInbox", category: "Navigation", action: () => { navigateToLabel("inbox"); onClose(); } },
+    { id: "go-starred", label: "Go to Starred", shortcutId: "nav.goStarred", category: "Navigation", action: () => { navigateToLabel("starred"); onClose(); } },
+    { id: "go-sent", label: "Go to Sent", shortcutId: "nav.goSent", category: "Navigation", action: () => { navigateToLabel("sent"); onClose(); } },
+    { id: "go-drafts", label: "Go to Drafts", shortcutId: "nav.goDrafts", category: "Navigation", action: () => { navigateToLabel("drafts"); onClose(); } },
     { id: "go-snoozed", label: "Go to Snoozed", category: "Navigation", action: () => { navigateToLabel("snoozed"); onClose(); } },
     { id: "go-trash", label: "Go to Trash", category: "Navigation", action: () => { navigateToLabel("trash"); onClose(); } },
     { id: "go-all", label: "Go to All Mail", category: "Navigation", action: () => { navigateToLabel("all"); onClose(); } },
 
     // Actions
-    { id: "compose", label: "Compose New Email", shortcut: "c", category: "Actions", action: () => { openComposer(); onClose(); } },
-    { id: "deselect", label: "Close Thread", shortcut: "Esc", category: "Actions", action: () => { navigateBack(); onClose(); } },
-    { id: "spam", label: activeLabel === "spam" ? "Not Spam" : "Report Spam", shortcut: "!", category: "Actions", action: async () => {
+    { id: "compose", label: "Compose New Email", shortcutId: "action.compose", category: "Actions", action: () => { openComposer(); onClose(); } },
+    { id: "deselect", label: "Close Thread", shortcutId: "nav.escape", category: "Actions", action: () => { navigateBack(); onClose(); } },
+    { id: "spam", label: activeLabel === "spam" ? "Not Spam" : "Report Spam", shortcutId: "action.spam", category: "Actions", action: async () => {
       onClose();
       const selectedId = getSelectedThreadId();
       const accountId = useAccountStore.getState().activeAccountId;
@@ -80,21 +83,21 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
       onClose();
       useUIStore.getState().setTaskSidebarVisible(true);
     } },
-    { id: "task-extract", label: "Create Task from Email (AI)", shortcut: "t", category: "Tasks", action: () => {
+    { id: "task-extract", label: "Create Task from Email (AI)", shortcutId: "action.createTaskFromEmail", category: "Tasks", action: () => {
       onClose();
       const threadId = getSelectedThreadId();
       if (threadId) {
         window.dispatchEvent(new CustomEvent("velo-extract-task", { detail: { threadId } }));
       }
     } },
-    { id: "task-view", label: "View Tasks", shortcut: "g k", category: "Tasks", action: () => { navigateToLabel("tasks"); onClose(); } },
+    { id: "task-view", label: "View Tasks", shortcutId: "nav.goTasks", category: "Tasks", action: () => { navigateToLabel("tasks"); onClose(); } },
     { id: "task-toggle-panel", label: "Toggle Task Panel", category: "Tasks", action: () => { useUIStore.getState().toggleTaskSidebar(); onClose(); } },
 
     // AI
     { id: "ask-ai", label: "Ask AI about your inbox", category: "AI", action: () => { onClose(); window.dispatchEvent(new Event("velo-toggle-ask-inbox")); } },
 
     // Settings
-    { id: "toggle-sidebar", label: "Toggle Sidebar", shortcut: "Ctrl+Shift+E", category: "Settings", action: () => { toggleSidebar(); onClose(); } },
+    { id: "toggle-sidebar", label: "Toggle Sidebar", shortcutId: "app.toggleSidebar", category: "Settings", action: () => { toggleSidebar(); onClose(); } },
     { id: "theme-light", label: "Switch to Light Theme", category: "Settings", action: () => { setTheme("light"); onClose(); } },
     { id: "theme-dark", label: "Switch to Dark Theme", category: "Settings", action: () => { setTheme("dark"); onClose(); } },
     { id: "theme-system", label: "Use System Theme", category: "Settings", action: () => { setTheme("system"); onClose(); } },
@@ -173,11 +176,7 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
                     className="rounded-none px-4 py-2 justify-between text-sm"
                   >
                     <span className="text-text-primary">{cmd.label}</span>
-                    {cmd.shortcut && (
-                      <kbd className="text-[0.625rem] text-text-tertiary bg-bg-tertiary px-1.5 py-0.5 rounded">
-                        {cmd.shortcut}
-                      </kbd>
-                    )}
+                    <ShortcutHint label={cmd.shortcutId && shortcutLabel(cmd.shortcutId)} />
                   </CommandItem>
                 ))}
             </CommandGroup>
@@ -191,4 +190,13 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
 function matchLabelOrCategory(item: { label: string; keywords?: string[] }, query: string): boolean {
   const q = query.toLowerCase();
   return item.label.toLowerCase().includes(q) || !!item.keywords?.some((k) => k.toLowerCase().includes(q));
+}
+
+function ShortcutHint({ label }: { label: string | undefined }) {
+  if (!label) return null;
+  return (
+    <kbd className="text-[0.625rem] text-text-tertiary bg-bg-tertiary px-1.5 py-0.5 rounded">
+      {label}
+    </kbd>
+  );
 }
