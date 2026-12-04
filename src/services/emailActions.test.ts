@@ -60,6 +60,8 @@ import {
 } from "./emailActions";
 import { navigateToThread, getSelectedThreadId } from "@/router/navigate";
 import { createMockEmailProvider, createMockUIStoreState, createMockThreadStoreState } from "@/test/mocks";
+import { makeThread, seedThreadList } from "@/test/threadViews";
+import { resetThreadViews } from "@/services/threads/threadCollections";
 
 const mockProvider = createMockEmailProvider();
 
@@ -67,6 +69,8 @@ const mockUpdateThread = vi.fn();
 const mockRemoveThread = vi.fn();
 
 describe("emailActions", () => {
+  afterEach(() => resetThreadViews());
+
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(getEmailProvider).mockResolvedValue(mockProvider as never);
@@ -115,17 +119,29 @@ describe("emailActions", () => {
     });
 
     it("stars a thread via provider", async () => {
+      const list = seedThreadList([makeThread("t1")]);
       const result = await starThread("acct-1", "t1", ["m1"], true);
       expect(result.success).toBe(true);
-      expect(mockUpdateThread).toHaveBeenCalledWith("t1", { isStarred: true });
+      expect(list.row("t1")?.isStarred).toBe(true);
+      expect(list.row("t1")?.$hasPendingWrites).toBe(false);
       expect(mockProvider.star).toHaveBeenCalledWith("t1", ["m1"], true);
     });
 
     it("marks thread read via provider", async () => {
+      const list = seedThreadList([makeThread("t1")]);
       const result = await markThreadRead("acct-1", "t1", ["m1"], true);
       expect(result.success).toBe(true);
-      expect(mockUpdateThread).toHaveBeenCalledWith("t1", { isRead: true });
+      expect(list.row("t1")?.isRead).toBe(true);
       expect(mockProvider.markRead).toHaveBeenCalledWith("t1", ["m1"], true);
+    });
+
+    it("only changes the thread in its own account", async () => {
+      const list = seedThreadList([makeThread("t1"), makeThread("t1", { accountId: "acct-2" })], {
+        kind: "label", accountId: null, labelId: "INBOX", readFilter: "all", unreadFirst: false, full: false,
+      });
+      await markThreadRead("acct-2", "t1", [], true);
+      expect(list.row("t1", "acct-1")?.isRead).toBe(false);
+      expect(list.row("t1", "acct-2")?.isRead).toBe(true);
     });
 
     it("reports spam via provider", async () => {
@@ -155,8 +171,13 @@ describe("emailActions", () => {
     });
 
     it("still applies optimistic UI update when offline", async () => {
-      await starThread("acct-1", "t1", ["m1"], true);
-      expect(mockUpdateThread).toHaveBeenCalledWith("t1", { isStarred: true });
+      const list = seedThreadList([makeThread("t1")]);
+      const pending = starThread("acct-1", "t1", ["m1"], true);
+      expect(list.row("t1")?.isStarred).toBe(true);
+      const result = await pending;
+      expect(result.queued).toBe(true);
+      // Queued counts as done: the change stays.
+      expect(list.row("t1")?.isStarred).toBe(true);
     });
   });
 
@@ -176,22 +197,53 @@ describe("emailActions", () => {
     it("reverts star on permanent error", async () => {
       vi.mocked(useUIStore.getState).mockReturnValue({ isOnline: true } as never);
       mockProvider.star.mockRejectedValueOnce(new Error("Invalid request"));
+      const list = seedThreadList([makeThread("t1")]);
 
-      const result = await starThread("acct-1", "t1", ["m1"], true);
+      const pending = starThread("acct-1", "t1", ["m1"], true);
+      expect(list.row("t1")?.isStarred).toBe(true);
+      const result = await pending;
       expect(result.success).toBe(false);
       expect(result.error).toBeTruthy();
-      // Revert: set starred to false
-      expect(mockUpdateThread).toHaveBeenCalledWith("t1", { isStarred: false });
+      expect(list.row("t1")?.isStarred).toBe(false);
     });
 
     it("reverts markRead on permanent error", async () => {
       vi.mocked(useUIStore.getState).mockReturnValue({ isOnline: true } as never);
       mockProvider.markRead.mockRejectedValueOnce(new Error("Bad request"));
+      const list = seedThreadList([makeThread("t1")]);
 
       const result = await markThreadRead("acct-1", "t1", ["m1"], true);
       expect(result.success).toBe(false);
-      // Revert: set read to false
-      expect(mockUpdateThread).toHaveBeenCalledWith("t1", { isRead: false });
+      expect(list.row("t1")?.isRead).toBe(false);
+    });
+
+    it("brings an archived row back when the archive fails for good", async () => {
+      vi.mocked(useUIStore.getState).mockReturnValue({ isOnline: true } as never);
+      mockProvider.archive.mockRejectedValueOnce(new Error("Invalid request"));
+      const list = seedThreadList([makeThread("t1"), makeThread("t2")]);
+
+      const pending = archiveThread("acct-1", "t1", []);
+      expect(list.rows().map((t) => t.id)).toEqual(["t2"]);
+      const result = await pending;
+      expect(result.success).toBe(false);
+      expect(list.rows().map((t) => t.id)).toEqual(["t1", "t2"]);
+    });
+
+    it("keeps an archived row out once the archive succeeds", async () => {
+      const list = seedThreadList([makeThread("t1"), makeThread("t2")]);
+      await archiveThread("acct-1", "t1", []);
+      expect(list.rows().map((t) => t.id)).toEqual(["t2"]);
+    });
+
+    it("reverts a read change a bulk action already showed", async () => {
+      vi.mocked(useUIStore.getState).mockReturnValue({ isOnline: true } as never);
+      mockProvider.markRead.mockRejectedValueOnce(new Error("Bad request"));
+      // Already shown read (bulk actions change every row up front).
+      const list = seedThreadList([makeThread("t1", { isRead: true })]);
+
+      const result = await markThreadRead("acct-1", "t1", [], true);
+      expect(result.success).toBe(false);
+      expect(list.row("t1")?.isRead).toBe(false);
     });
   });
 

@@ -16,7 +16,8 @@ import {
 } from "@/constants/shortcuts";
 import { navigateToLabel, navigateToThread, navigateBack, getActiveLabel, getSelectedThreadId } from "@/router/navigate";
 import { archiveThread, trashThread, permanentDeleteThread, starThread, spamThread } from "@/services/emailActions";
-import { deleteThread as deleteThreadFromDb, pinThread as pinThreadDb, unpinThread as unpinThreadDb, muteThread as muteThreadDb, unmuteThread as unmuteThreadDb } from "@/services/db/threads";
+import { deleteThread as deleteThreadFromDb } from "@/services/db/threads";
+import { setThreadMuted, setThreadsPinned } from "@/services/threads/threadActions";
 import { deleteDraftsForThread } from "@/services/gmail/draftDeletion";
 import { getGmailClient } from "@/services/gmail/tokenManager";
 import { getMessagesForThread } from "@/services/db/messages";
@@ -277,18 +278,7 @@ async function executeAction(actionId: string): Promise<void> {
       if (selectedId && activeAccountId) {
         const thread = threads.find((t) => t.id === selectedId);
         if (thread) {
-          const newPinned = !thread.isPinned;
-          useThreadStore.getState().updateThread(selectedId, { isPinned: newPinned });
-          try {
-            if (newPinned) {
-              await pinThreadDb(activeAccountId, selectedId);
-            } else {
-              await unpinThreadDb(activeAccountId, selectedId);
-            }
-          } catch (err) {
-            console.error("Pin failed:", err);
-            useThreadStore.getState().updateThread(selectedId, { isPinned: !newPinned });
-          }
+          await setThreadsPinned([{ id: selectedId, accountId: activeAccountId }], !thread.isPinned);
         }
       }
       break;
@@ -325,25 +315,11 @@ async function executeAction(actionId: string): Promise<void> {
         const ids = [...multiMuteIds];
         for (const id of ids) {
           const t = threads.find((thread) => thread.id === id);
-          if (t?.isMuted) {
-            await unmuteThreadDb(threadAccountId(id, activeAccountId), id);
-            useThreadStore.getState().updateThread(id, { isMuted: false });
-          } else {
-            await muteThreadDb(threadAccountId(id, activeAccountId), id);
-            await archiveThread(threadAccountId(id, activeAccountId), id, []);
-          }
+          await setThreadMuted({ id, accountId: threadAccountId(id, activeAccountId) }, !t?.isMuted);
         }
       } else if (selectedId && activeAccountId) {
         const thread = threads.find((t) => t.id === selectedId);
-        if (thread) {
-          if (thread.isMuted) {
-            await unmuteThreadDb(activeAccountId, selectedId);
-            useThreadStore.getState().updateThread(selectedId, { isMuted: false });
-          } else {
-            await muteThreadDb(activeAccountId, selectedId);
-            await archiveThread(activeAccountId, selectedId, []);
-          }
-        }
+        if (thread) await setThreadMuted({ id: selectedId, accountId: activeAccountId }, !thread.isMuted);
       }
       break;
     }

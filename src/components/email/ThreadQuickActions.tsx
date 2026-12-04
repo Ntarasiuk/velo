@@ -1,21 +1,12 @@
 import { Archive, Mail, MailOpen, Pin, PinOff, Trash2, UserSearch } from "lucide-react";
 import { openSenderMail } from "@/services/senderMail";
 import { IconButton } from "../ui/IconButton";
-import { useThreadStore, type Thread } from "@/stores/threadStore";
+import type { Thread } from "@/stores/threadStore";
 import { archiveThread, markThreadRead, trashThread } from "@/services/emailActions";
-import { pinThread, unpinThread } from "@/services/db/threads";
+import { setThreadsPinned } from "@/services/threads/threadActions";
 import { useShortcutLabel } from "@/hooks/useShortcutLabel";
 
-async function togglePin(thread: Thread) {
-  const pinned = !thread.isPinned;
-  const { updateThread } = useThreadStore.getState();
-  updateThread(thread.id, { isPinned: pinned });
-  try {
-    await (pinned ? pinThread : unpinThread)(thread.accountId, thread.id);
-  } catch {
-    updateThread(thread.id, { isPinned: !pinned });
-  }
-}
+const togglePin = (thread: Thread) => setThreadsPinned([thread], !thread.isPinned);
 
 /** Row actions shown while a thread row is hovered or focused. Mounted for that one row only. */
 export function ThreadQuickActions({ thread, selected }: { thread: Thread; selected?: boolean }) {

@@ -4,6 +4,7 @@ import { archiveThread, trashThread, markThreadRead, spamThread, permanentDelete
 import { deleteThread as deleteThreadFromDb } from "./db/threads";
 import { getMessagesForThread } from "./db/messages";
 import { runPacedPerAccount } from "./gmailPacing";
+import { applyThreadChange, threadKey } from "./threads/threadCollections";
 
 export type BulkAction = "archive" | "trash" | "markRead" | "markUnread" | "spam" | "notSpam" | "deleteForever";
 
@@ -41,8 +42,13 @@ export async function runBulkThreadAction(
   removeFromList: boolean,
   onProgress?: (done: number, total: number) => void,
 ): Promise<number> {
-  // One store update up front instead of one re-render per thread.
+  // One list update up front instead of one per thread. Each thread's own action
+  // then finds its row already changed, and puts it back only if it fails.
   if (removeFromList) useThreadStore.getState().removeThreads(threads.map((t) => t.id));
+  else if (action === "markRead" || action === "markUnread") {
+    const read = action === "markRead";
+    applyThreadChange({ keys: threads.map((t) => threadKey(t.accountId, t.id)), update: (d) => { d.isRead = read; } });
+  }
 
   return runPacedPerAccount(threads, (t) => runOne(t, action), onProgress);
 }

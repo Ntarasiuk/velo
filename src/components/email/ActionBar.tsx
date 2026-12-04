@@ -4,9 +4,9 @@ import { useThreadStore } from "@/stores/threadStore";
 import { useAccountStore } from "@/stores/accountStore";
 import { useActiveLabel } from "@/hooks/useRouteNavigation";
 import { archiveThread, trashThread, permanentDeleteThread, markThreadRead, starThread, spamThread } from "@/services/emailActions";
-import { deleteThread as deleteThreadFromDb, pinThread as pinThreadDb, unpinThread as unpinThreadDb, muteThread as muteThreadDb, unmuteThread as unmuteThreadDb } from "@/services/db/threads";
+import { deleteThread as deleteThreadFromDb } from "@/services/db/threads";
 import { deleteDraftsForThread } from "@/services/gmail/draftDeletion";
-import { snoozeThread } from "@/services/snooze/snoozeManager";
+import { setThreadMuted, setThreadsPinned, snoozeThreads } from "@/services/threads/threadActions";
 import { getGmailClient } from "@/services/gmail/tokenManager";
 import { SnoozeDialog } from "./SnoozeDialog";
 import { FollowUpDialog } from "./FollowUpDialog";
@@ -35,7 +35,6 @@ interface ActionBarProps {
 }
 
 export function ActionBar({ thread, messages, noReply, defaultReplyMode = "reply", contactSidebarVisible, taskSidebarVisible, onReply, onReplyAll, onForward, onPrint, onExport, onPopOut, onToggleContactSidebar, onToggleTaskSidebar }: ActionBarProps) {
-  const updateThread = useThreadStore((s) => s.updateThread);
   const removeThread = useThreadStore((s) => s.removeThread);
   const activeAccountId = useAccountStore((s) => s.activeAccountId);
   const activeLabel = useActiveLabel();
@@ -92,12 +91,7 @@ export function ActionBar({ thread, messages, noReply, defaultReplyMode = "reply
   const handleSnooze = async (until: number) => {
     if (!activeAccountId) return;
     setShowSnooze(false);
-    try {
-      await snoozeThread(activeAccountId, thread.id, until);
-      removeThread(thread.id);
-    } catch (err) {
-      console.error("Failed to snooze:", err);
-    }
+    await snoozeThreads([{ id: thread.id, accountId: activeAccountId }], until);
   };
 
   const handleSpam = async () => {
@@ -136,46 +130,16 @@ export function ActionBar({ thread, messages, noReply, defaultReplyMode = "reply
     }
   };
 
+  // Optimistic: the row changes at once and comes back if the save fails.
   const handleTogglePin = async () => {
     if (!activeAccountId) return;
-    const newPinned = !thread.isPinned;
-    updateThread(thread.id, { isPinned: newPinned });
-    try {
-      if (newPinned) {
-        await pinThreadDb(activeAccountId, thread.id);
-      } else {
-        await unpinThreadDb(activeAccountId, thread.id);
-      }
-    } catch (err) {
-      console.error("Failed to toggle pin:", err);
-      updateThread(thread.id, { isPinned: !newPinned });
-    }
+    await setThreadsPinned([{ id: thread.id, accountId: activeAccountId }], !thread.isPinned);
   };
 
+  // Muting also archives, so later replies stay out of the inbox.
   const handleToggleMute = async () => {
     if (!activeAccountId) return;
-    const newMuted = !thread.isMuted;
-    if (newMuted) {
-      // Mute: mark as muted and archive
-      updateThread(thread.id, { isMuted: true });
-      try {
-        await muteThreadDb(activeAccountId, thread.id);
-        await archiveThread(activeAccountId, thread.id, []);
-      } catch (err) {
-        console.error("Failed to mute:", err);
-        await unmuteThreadDb(activeAccountId, thread.id);
-        updateThread(thread.id, { isMuted: false });
-      }
-    } else {
-      // Unmute
-      updateThread(thread.id, { isMuted: false });
-      try {
-        await unmuteThreadDb(activeAccountId, thread.id);
-      } catch (err) {
-        console.error("Failed to unmute:", err);
-        updateThread(thread.id, { isMuted: true });
-      }
-    }
+    await setThreadMuted({ id: thread.id, accountId: activeAccountId }, !thread.isMuted);
   };
 
   const handleFollowUp = async (remindAt: number) => {

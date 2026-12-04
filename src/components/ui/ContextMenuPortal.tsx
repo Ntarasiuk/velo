@@ -11,12 +11,12 @@ import { useAccountStore } from "@/stores/accountStore";
 import { getActiveLabel } from "@/router/navigate";
 import { useComposerStore } from "@/stores/composerStore";
 import { useLabelStore } from "@/stores/labelStore";
-import { archiveThread, trashThread, permanentDeleteThread, markThreadRead, starThread, spamThread, addThreadLabel, removeThreadLabel } from "@/services/emailActions";
-import { deleteThread as deleteThreadFromDb, pinThread as pinThreadDb, unpinThread as unpinThreadDb, muteThread as muteThreadDb, unmuteThread as unmuteThreadDb } from "@/services/db/threads";
+import { archiveThread, trashThread, permanentDeleteThread, markThreadRead, starThread, spamThread } from "@/services/emailActions";
+import { deleteThread as deleteThreadFromDb } from "@/services/db/threads";
+import { setThreadLabel, setThreadMuted, setThreadsPinned, snoozeThreads } from "@/services/threads/threadActions";
 import { deleteDraftsForThread } from "@/services/gmail/draftDeletion";
 import { getGmailClient } from "@/services/gmail/tokenManager";
 import { getMessagesForThread } from "@/services/db/messages";
-import { snoozeThread } from "@/services/snooze/snoozeManager";
 import { getEnabledQuickStepsForAccount, type DbQuickStep } from "@/services/db/quickSteps";
 import { executeQuickStep } from "@/services/quickSteps/executor";
 import type { QuickStep, QuickStepAction } from "@/services/quickSteps/types";
@@ -76,11 +76,9 @@ export function ContextMenuPortal() {
       return (
         <SnoozeDialog
           onSnooze={async (until) => {
-            for (const id of snoozeTarget.threadIds) {
-              await snoozeThread(snoozeTarget.accountId, id, until);
-              useThreadStore.getState().removeThread(id);
-            }
+            const target = snoozeTarget;
             setSnoozeTarget(null);
+            await snoozeThreads(target.threadIds.map((id) => ({ id, accountId: target.accountId })), until);
           }}
           onClose={() => setSnoozeTarget(null)}
         />
@@ -111,11 +109,9 @@ export function ContextMenuPortal() {
       {snoozeTarget && (
         <SnoozeDialog
           onSnooze={async (until) => {
-            for (const id of snoozeTarget.threadIds) {
-              await snoozeThread(snoozeTarget.accountId, id, until);
-              useThreadStore.getState().removeThread(id);
-            }
+            const target = snoozeTarget;
             setSnoozeTarget(null);
+            await snoozeThreads(target.threadIds.map((id) => ({ id, accountId: target.accountId })), until);
           }}
           onClose={() => setSnoozeTarget(null)}
         />
@@ -355,18 +351,13 @@ function ThreadMenu({
     }
   };
 
+  // Each thread flips its own pin; every row changes at once.
   const handleTogglePin = async () => {
-    for (const id of targetIds) {
-      const t = threads.find((th) => th.id === id);
-      if (!t) continue;
-      const newPinned = !t.isPinned;
-      useThreadStore.getState().updateThread(id, { isPinned: newPinned });
-      if (newPinned) {
-        await pinThreadDb(threadAccountId(id, activeAccountId), id);
-      } else {
-        await unpinThreadDb(threadAccountId(id, activeAccountId), id);
-      }
-    }
+    const refs = targetThreads.map((t) => ({ id: t.id, accountId: threadAccountId(t.id, activeAccountId), isPinned: t.isPinned }));
+    await Promise.all([
+      setThreadsPinned(refs.filter((t) => !t.isPinned), true),
+      setThreadsPinned(refs.filter((t) => t.isPinned), false),
+    ]);
   };
 
   const handleSpam = async () => {
@@ -380,17 +371,8 @@ function ThreadMenu({
   };
 
   const handleToggleMute = async () => {
-    for (const id of targetIds) {
-      const t = threads.find((th) => th.id === id);
-      if (!t) continue;
-      const newMuted = !t.isMuted;
-      if (newMuted) {
-        await muteThreadDb(threadAccountId(id, activeAccountId), id);
-        await archiveThread(threadAccountId(id, activeAccountId), id, []);
-      } else {
-        await unmuteThreadDb(threadAccountId(id, activeAccountId), id);
-        useThreadStore.getState().updateThread(id, { isMuted: false });
-      }
+    for (const t of targetThreads) {
+      await setThreadMuted({ id: t.id, accountId: threadAccountId(t.id, activeAccountId) }, !t.isMuted);
     }
   };
 
@@ -422,20 +404,9 @@ function ThreadMenu({
 
   const handleToggleLabel = async (labelId: string) => {
     for (const id of targetIds) {
-      const t = useThreadStore.getState().threads.find((th) => th.id === id);
+      const t = useThreadStore.getState().threadMap.get(id);
       if (!t) continue;
-      const hasLabel = t.labelIds.includes(labelId);
-      if (hasLabel) {
-        await removeThreadLabel(threadAccountId(id, activeAccountId), id, labelId);
-        useThreadStore.getState().updateThread(id, {
-          labelIds: t.labelIds.filter((l) => l !== labelId),
-        });
-      } else {
-        await addThreadLabel(threadAccountId(id, activeAccountId), id, labelId);
-        useThreadStore.getState().updateThread(id, {
-          labelIds: [...t.labelIds, labelId],
-        });
-      }
+      await setThreadLabel({ ...t, accountId: threadAccountId(id, activeAccountId) }, labelId, !t.labelIds.includes(labelId));
     }
   };
 

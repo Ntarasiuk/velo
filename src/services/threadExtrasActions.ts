@@ -7,14 +7,20 @@ import {
   type Pile,
 } from "./db/threadExtras";
 import { getDb } from "./db/connection";
+import { isThreadListed, runThreadChange, threadKey } from "./threads/threadCollections";
 
 /** Fired when piles, stages, notes or screener state change, so counts and views refresh. */
 export const EXTRAS_CHANGED = "velo-extras-changed";
 const changed = () => window.dispatchEvent(new Event(EXTRAS_CHANGED));
 
+/** Show the change on the thread's rows at once; it rolls back if the save fails. */
 async function apply(thread: Pick<Thread, "id" | "accountId">, patch: ExtrasPatch, ui: Partial<Thread>): Promise<void> {
-  useThreadStore.getState().updateThread(thread.id, ui);
-  await patchThreadExtras(thread.accountId, thread.id, patch);
+  const key = threadKey(thread.accountId, thread.id);
+  // A thread no list holds (a thread window) lives only in the store.
+  if (!isThreadListed(key)) useThreadStore.getState().updateThread(thread.id, ui);
+  await runThreadChange({ keys: [key], update: (d) => { Object.assign(d, ui); } }, () =>
+    patchThreadExtras(thread.accountId, thread.id, patch),
+  );
   changed();
 }
 

@@ -16,6 +16,7 @@ export function createMockThreadStoreState(
     updateThread: vi.fn(),
     removeThread: vi.fn(),
     removeThreads: vi.fn(),
+    deselectThreads: vi.fn(),
     ...overrides,
   };
 }

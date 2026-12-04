@@ -2,6 +2,14 @@ import { useUIStore } from "@/stores/uiStore";
 import { getMergedChildIds } from "./db/threadExtras";
 import { useThreadStore } from "@/stores/threadStore";
 import { batch } from "@/stores/createStore";
+import {
+  isThreadListed,
+  runThreadChange,
+  threadKey,
+  type ThreadChange,
+} from "@/services/threads/threadCollections";
+import { invalidateCountsSoon } from "@/services/query/invalidation";
+import { queryClient } from "@/services/query/queryClient";
 import { getEmailProvider } from "@/services/email/providerFactory";
 import { enqueuePendingOperation } from "@/services/db/pendingOperations";
 import { classifyError } from "@/utils/networkErrors";
@@ -72,7 +80,7 @@ export interface ActionResult {
 }
 
 // ---------------------------------------------------------------------------
-// Optimistic UI helpers
+// Optimistic list changes
 // ---------------------------------------------------------------------------
 
 function getNextThreadId(currentId: string): string | null {
@@ -90,53 +98,40 @@ function getNextThreadId(currentId: string): string | null {
   return null;
 }
 
-function applyOptimisticUpdate(action: EmailAction): void {
-  const store = useThreadStore.getState();
+/** Actions that take the thread out of the list on screen. */
+const REMOVES = new Set<EmailAction["type"]>(["archive", "trash", "permanentDelete", "spam", "moveToFolder"]);
+
+/**
+ * How an action changes the lists' rows while it runs. Rolled back by
+ * runThreadChange if the action fails for good.
+ */
+function listChange(accountId: string, action: EmailAction): ThreadChange | null {
+  if (!("threadId" in action) || !action.threadId) return null;
+  const keys = [threadKey(accountId, action.threadId)];
+  if (REMOVES.has(action.type)) return { keys, remove: true };
   switch (action.type) {
-    case "archive":
-    case "trash":
-    case "permanentDelete":
-    case "spam":
-    case "moveToFolder": {
-      const nextId = getNextThreadId(action.threadId);
-      // Remove and focus the next thread's account in one notification.
-      batch(() => {
-        store.removeThread(action.threadId);
-        if (nextId) navigateToThread(nextId);
-      });
-      break;
+    case "markRead": {
+      const read = action.read;
+      return { keys, update: (d) => { d.isRead = read; } };
     }
-    case "markRead":
-      store.updateThread(action.threadId, { isRead: action.read });
-      break;
-    case "star":
-      store.updateThread(action.threadId, { isStarred: action.starred });
-      break;
-    case "addLabel":
-    case "removeLabel":
-    case "sendMessage":
-    case "createDraft":
-    case "updateDraft":
-    case "deleteDraft":
-      // No universal optimistic update for these
-      break;
+    case "star": {
+      const starred = action.starred;
+      return { keys, update: (d) => { d.isStarred = starred; } };
+    }
+    default:
+      // Labels, sends and drafts have no universal list change.
+      return null;
   }
 }
 
-function revertOptimisticUpdate(action: EmailAction): void {
-  const store = useThreadStore.getState();
-  switch (action.type) {
-    case "markRead":
-      store.updateThread(action.threadId, { isRead: !action.read });
-      break;
-    case "star":
-      store.updateThread(action.threadId, { isStarred: !action.starred });
-      break;
-    // For removes (archive/trash/spam/move), we can't easily restore the thread
-    // to the list from here. The next sync will fix it.
-    default:
-      break;
-  }
+/**
+ * The inverse of a read-state or star change. Bulk actions show the new state
+ * up front, so a failure later has no optimistic change to roll back.
+ */
+function inverseChange(change: ThreadChange, action: EmailAction): ThreadChange | undefined {
+  if (action.type === "markRead") return { keys: change.keys, update: (d) => { d.isRead = !action.read; } };
+  if (action.type === "star") return { keys: change.keys, update: (d) => { d.isStarred = !action.starred; } };
+  return undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -311,26 +306,61 @@ export async function executeEmailAction(
   followMerges = true,
 ): Promise<ActionResult> {
   // Threads merged into this one follow it: archive, trash, read state and so on.
-  // One level only, so a bad merge record can never loop.
-  if (followMerges && MERGE_FOLLOWS.has(action.type) && "threadId" in action && action.threadId) {
+  // One level only, so a bad merge record can never loop. They run before the
+  // thread's own action, while its row already shows the change.
+  const followChildren = async () => {
+    if (!followMerges || !MERGE_FOLLOWS.has(action.type) || !("threadId" in action) || !action.threadId) return;
     const children = await getMergedChildIds(accountId, action.threadId).catch(() => []);
     for (const child of children) {
       if (child === action.threadId) continue;
       await executeEmailAction(accountId, { ...action, threadId: child, messageIds: [] } as EmailAction, false);
     }
-  }
+  };
+  const persist = async () => {
+    await followChildren();
+    return persistEmailAction(accountId, action);
+  };
 
-  // 1. Optimistic UI update
-  applyOptimisticUpdate(action);
+  const change = listChange(accountId, action);
+  if (!change || !("threadId" in action) || !action.threadId) return persist();
 
-  // 2. Local DB update
+  const threadId = action.threadId;
+  const listed = change.keys.some(isThreadListed);
+  let pending!: Promise<ActionResult>;
+  // Leaving the viewed thread moves on to its neighbour, in the same store update as the removal.
+  batch(() => {
+    const nextId = change.remove ? getNextThreadId(threadId) : null;
+    if (change.remove) {
+      const store = useThreadStore.getState();
+      // A listed row leaves through its collection (below), so a failure can bring it back.
+      if (listed) store.deselectThreads([threadId]);
+      else store.removeThread(threadId);
+    }
+    pending = runThreadChange(change, persist, {
+      isFailure: (r) => !r.success,
+      revert: inverseChange(change, action),
+    });
+    if (nextId) navigateToThread(nextId);
+  });
+  const result = await pending;
+  if (result.success) invalidateCountsSoon(queryClient);
+  return result;
+}
+
+/**
+ * Everything after the optimistic change: local DB, then the provider, or the
+ * offline queue when offline or on a retryable error. Resolves with
+ * `success: false` only when the action failed for good.
+ */
+async function persistEmailAction(accountId: string, action: EmailAction): Promise<ActionResult> {
+  // 1. Local DB update
   try {
     await applyLocalDbUpdate(accountId, action);
   } catch (err) {
     console.warn("Local DB update failed:", err);
   }
 
-  // 3. If offline, queue
+  // 2. If offline, queue
   if (!useUIStore.getState().isOnline) {
     await enqueuePendingOperation(
       accountId,
@@ -341,7 +371,7 @@ export async function executeEmailAction(
     return { success: true, queued: true };
   }
 
-  // 4. Try online execution
+  // 3. Try online execution
   try {
     const data = await executeViaProvider(accountId, action);
     return { success: true, data };
@@ -359,8 +389,7 @@ export async function executeEmailAction(
       return { success: true, queued: true };
     }
 
-    // Permanent error — revert optimistic update
-    revertOptimisticUpdate(action);
+    // Permanent error: the caller rolls the list change back.
     console.error(`Email action ${action.type} failed permanently:`, err);
     return { success: false, error: classified.message };
   }
