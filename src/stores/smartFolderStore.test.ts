@@ -28,14 +28,13 @@ import {
   insertSmartFolder,
   deleteSmartFolder,
 } from "@/services/db/smartFolders";
-import { useSmartFolderStore } from "./smartFolderStore";
+import { countSmartFolderUnread, useSmartFolderStore } from "./smartFolderStore";
 
 describe("smartFolderStore", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useSmartFolderStore.setState({
       folders: [],
-      unreadCounts: {},
       isLoading: false,
     });
   });
@@ -166,41 +165,24 @@ describe("smartFolderStore", () => {
             sortOrder: 1,
           },
         ],
-        unreadCounts: { "sf-1": 5, "sf-2": 3 },
       });
 
       await useSmartFolderStore.getState().deleteFolder("sf-1");
 
-      const { folders, unreadCounts } = useSmartFolderStore.getState();
+      const { folders } = useSmartFolderStore.getState();
       expect(folders).toHaveLength(1);
       expect(folders[0]?.id).toBe("sf-2");
-      expect(unreadCounts["sf-1"]).toBeUndefined();
-      expect(unreadCounts["sf-2"]).toBe(3);
       expect(deleteSmartFolder).toHaveBeenCalledWith("sf-1");
     });
   });
 
-  describe("refreshUnreadCounts", () => {
-    it("populates unread counts for all folders", async () => {
-      useSmartFolderStore.setState({
-        folders: [
-          {
-            id: "sf-1",
-            accountId: null,
-            name: "Unread",
-            query: "is:unread",
-            icon: "MailOpen",
-            color: null,
-            isDefault: true,
-            sortOrder: 0,
-          },
-        ],
-      });
-
-      await useSmartFolderStore.getState().refreshUnreadCounts("acc-1");
-
-      const { unreadCounts } = useSmartFolderStore.getState();
-      expect(unreadCounts["sf-1"]).toBe(5);
+  describe("countSmartFolderUnread", () => {
+    it("counts unread threads for every folder", async () => {
+      const counts = await countSmartFolderUnread(
+        [{ id: "sf-1", accountId: null, query: "is:unread" }],
+        "acc-1",
+      );
+      expect(counts["sf-1"]).toBe(5);
     });
   });
 });

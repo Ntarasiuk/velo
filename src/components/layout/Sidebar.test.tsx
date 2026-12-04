@@ -5,6 +5,7 @@ import { useUIStore } from "@/stores/uiStore";
 import { useAccountStore } from "@/stores/accountStore";
 import { useLabelStore } from "@/stores/labelStore";
 import { useSmartFolderStore } from "@/stores/smartFolderStore";
+import { withQueryClient } from "@/test/queryClient";
 
 vi.mock("../accounts/AccountSwitcher", () => ({ AccountSwitcher: () => null }));
 vi.mock("../labels/LabelForm", () => ({
@@ -20,9 +21,11 @@ import { navigateToLabel } from "@/router/navigate";
 
 function renderSidebar(collapsed = false) {
   return render(
-    <DndContext>
-      <Sidebar collapsed={collapsed} onAddAccount={vi.fn()} />
-    </DndContext>,
+    withQueryClient(
+      <DndContext>
+        <Sidebar collapsed={collapsed} onAddAccount={vi.fn()} />
+      </DndContext>,
+    ),
   );
 }
 
@@ -42,9 +45,7 @@ beforeEach(() => {
   } as never);
   useSmartFolderStore.setState({
     folders: [],
-    unreadCounts: {},
     loadFolders: vi.fn(async () => {}),
-    refreshUnreadCounts: vi.fn(async () => {}),
   } as never);
 });
 

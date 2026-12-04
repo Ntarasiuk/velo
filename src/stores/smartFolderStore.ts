@@ -35,7 +35,6 @@ function mapDbFolder(db: DbSmartFolder): SmartFolder {
 
 interface SmartFolderState {
   folders: SmartFolder[];
-  unreadCounts: Record<string, number>;
   isLoading: boolean;
   loadFolders: (accountId?: string) => Promise<void>;
   createFolder: (
@@ -50,12 +49,10 @@ interface SmartFolderState {
     updates: { name?: string; query?: string; icon?: string; color?: string },
   ) => Promise<void>;
   deleteFolder: (id: string) => Promise<void>;
-  refreshUnreadCounts: (accountId: string | null) => Promise<void>;
 }
 
 export const useSmartFolderStore = createStore<SmartFolderState>((set, get) => ({
   folders: [],
-  unreadCounts: {},
   isLoading: false,
 
   loadFolders: async (accountId?: string) => {
@@ -103,37 +100,30 @@ export const useSmartFolderStore = createStore<SmartFolderState>((set, get) => (
 
   deleteFolder: async (id) => {
     await deleteSmartFolderDb(id);
-    const { folders, unreadCounts } = get();
-    const newCounts = { ...unreadCounts };
-    delete newCounts[id];
-    set({
-      folders: folders.filter((f) => f.id !== id),
-      unreadCounts: newCounts,
-    });
-  },
-
-  refreshUnreadCounts: async (accountId: string | null) => {
     const { folders } = get();
-    const counts: Record<string, number> = {};
-
-    try {
-      const db = await getDb();
-      for (const folder of folders) {
-        try {
-          // Shared folders (no account) count every account in the all-accounts view.
-          const { sql, params } = getSmartFolderUnreadCount(
-            folder.query,
-            folder.accountId ?? accountId,
-          );
-          const rows = await db.select<{ count: number }[]>(sql, params);
-          counts[folder.id] = rows[0]?.count ?? 0;
-        } catch {
-          counts[folder.id] = 0;
-        }
-      }
-      set({ unreadCounts: counts });
-    } catch (err) {
-      console.error("Failed to refresh smart folder unread counts:", err);
-    }
+    set({ folders: folders.filter((f) => f.id !== id) });
   },
+
 }));
+
+/**
+ * Unread count per smart folder, for the sidebar badges (a query: see Sidebar).
+ * Shared folders (no account) count every account in the all-accounts view.
+ */
+export async function countSmartFolderUnread(
+  folders: Pick<SmartFolder, "id" | "query" | "accountId">[],
+  accountId: string | null,
+): Promise<Record<string, number>> {
+  const counts: Record<string, number> = {};
+  const db = await getDb();
+  for (const folder of folders) {
+    try {
+      const { sql, params } = getSmartFolderUnreadCount(folder.query, folder.accountId ?? accountId);
+      const rows = await db.select<{ count: number }[]>(sql, params);
+      counts[folder.id] = rows[0]?.count ?? 0;
+    } catch {
+      counts[folder.id] = 0;
+    }
+  }
+  return counts;
+}

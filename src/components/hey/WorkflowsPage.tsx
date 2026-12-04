@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Kanban, Plus, Trash2, X } from "lucide-react";
 import { PageShell } from "./PageShell";
 import { Button } from "../ui/Button";
@@ -16,52 +17,44 @@ import {
 import { getThreadsByIds } from "@/services/db/threads";
 import { mapDbThreads } from "@/services/threadMapper";
 import { extrasKey } from "@/services/db/threadExtras";
-import { EXTRAS_CHANGED, setStage } from "@/services/threadExtrasActions";
+import { setStage } from "@/services/threadExtrasActions";
+import { queryKeys } from "@/services/query/keys";
 import { promptText } from "@/stores/promptStore";
 import { peekThread } from "@/stores/threadPeekStore";
 import type { Thread } from "@/stores/threadStore";
 import { threadTitle } from "@/utils/threadTitle";
 
 const DRAG_TYPE = "application/x-velo-thread";
+const NO_WORKFLOWS: Workflow[] = [];
+const NO_CARDS: Thread[] = [];
+
+async function loadCards(workflowId: string): Promise<Thread[]> {
+  const refs = await getStagedRefs(workflowId);
+  const keys = new Set(refs.map((r) => extrasKey(r.account_id, r.thread_id)));
+  const rows = (await getThreadsByIds([...new Set(refs.map((r) => r.thread_id))], null))
+    .filter((t) => keys.has(extrasKey(t.account_id, t.id)));
+  return mapDbThreads(rows);
+}
 
 /** Conversations moving through stages you define. */
 export function WorkflowsPage() {
-  const [workflows, setWorkflows] = useState<Workflow[]>([]);
+  const queryClient = useQueryClient();
+  const workflowsQuery = useQuery({ queryKey: queryKeys.hey.workflows(), queryFn: getWorkflows });
+  const workflows = workflowsQuery.data ?? NO_WORKFLOWS;
+  const loaded = !workflowsQuery.isPending;
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [cards, setCards] = useState<Thread[]>([]);
-  const [loaded, setLoaded] = useState(false);
   const [dropStage, setDropStage] = useState<string | null>(null);
 
   const active = workflows.find((w) => w.id === activeId) ?? workflows[0] ?? null;
 
-  const load = useCallback(async () => {
-    const flows = await getWorkflows();
-    setWorkflows(flows);
-    setLoaded(true);
-  }, []);
+  // Stage moves made elsewhere are extras changes, which refresh the cards.
+  const { data: cards = NO_CARDS } = useQuery({
+    queryKey: queryKeys.hey.workflowCards(active?.id ?? ""),
+    queryFn: () => loadCards(active!.id),
+    enabled: active !== null,
+  });
 
-  const loadCards = useCallback(async (workflowId: string) => {
-    const refs = await getStagedRefs(workflowId);
-    const keys = new Set(refs.map((r) => extrasKey(r.account_id, r.thread_id)));
-    const rows = (await getThreadsByIds([...new Set(refs.map((r) => r.thread_id))], null))
-      .filter((t) => keys.has(extrasKey(t.account_id, t.id)));
-    setCards(await mapDbThreads(rows));
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  useEffect(() => {
-    if (!active) {
-      setCards([]);
-      return;
-    }
-    const refresh = () => void loadCards(active.id);
-    refresh();
-    window.addEventListener(EXTRAS_CHANGED, refresh);
-    return () => window.removeEventListener(EXTRAS_CHANGED, refresh);
-  }, [active?.id, loadCards]); // eslint-disable-line react-hooks/exhaustive-deps
+  const load = () => queryClient.invalidateQueries({ queryKey: queryKeys.hey.workflows() });
 
   const newWorkflow = () =>
     promptText({
@@ -81,7 +74,9 @@ export function WorkflowsPage() {
   const move = (threadKey: string, stageId: string) => {
     const thread = cards.find((t) => extrasKey(t.accountId, t.id) === threadKey);
     if (!thread || thread.stageId === stageId) return;
-    setCards((list) => list.map((t) => (t === thread ? { ...t, stageId } : t)));
+    queryClient.setQueryData<Thread[]>(queryKeys.hey.workflowCards(active!.id), (list) =>
+      list?.map((t) => (t === thread ? { ...t, stageId } : t)),
+    );
     void setStage(thread, stageId);
   };
 
@@ -186,8 +181,10 @@ export function WorkflowsPage() {
                       size="xs"
                       onClick={async () => {
                         await deleteStage(stage.id);
-                        await load();
-                        await loadCards(active.id);
+                        await Promise.all([
+                          load(),
+                          queryClient.invalidateQueries({ queryKey: queryKeys.hey.workflowCards(active.id) }),
+                        ]);
                       }}
                     />
                   </header>
@@ -227,7 +224,9 @@ export function WorkflowsPage() {
                               icon={<X className="size-3.5" />}
                               size="xs"
                               onClick={() => {
-                                setCards((list) => list.filter((c) => c !== t));
+                                queryClient.setQueryData<Thread[]>(queryKeys.hey.workflowCards(active.id), (list) =>
+                                  list?.filter((c) => c !== t),
+                                );
                                 void setStage(t, null);
                               }}
                             />

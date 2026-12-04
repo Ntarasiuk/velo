@@ -1,27 +1,22 @@
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Scissors, Clipboard, Trash2, Check } from "lucide-react";
 import { PageShell } from "./PageShell";
 import { IconButton } from "../ui/IconButton";
 import { EmptyState } from "../ui/EmptyState";
 import { deleteClip, getClips, type DbClip } from "@/services/db/clips";
 import { peekThread } from "@/stores/threadPeekStore";
-import { EXTRAS_CHANGED } from "@/services/threadExtrasActions";
+import { queryKeys } from "@/services/query/keys";
+
+const NO_CLIPS: DbClip[] = [];
 
 /** Text saved out of emails: codes, addresses, anything worth keeping at hand. */
 export function ClipsPage() {
-  const [clips, setClips] = useState<DbClip[]>([]);
-  const [loaded, setLoaded] = useState(false);
+  const queryClient = useQueryClient();
+  // Saving a clip announces itself as an extras change, which refreshes this query.
+  const { data: clips = NO_CLIPS, isPending } = useQuery({ queryKey: queryKeys.hey.clips(), queryFn: getClips });
+  const loaded = !isPending;
   const [copied, setCopied] = useState<string | null>(null);
-
-  const load = useCallback(() => {
-    getClips().then(setClips).catch(() => {}).finally(() => setLoaded(true));
-  }, []);
-
-  useEffect(() => {
-    load();
-    window.addEventListener(EXTRAS_CHANGED, load);
-    return () => window.removeEventListener(EXTRAS_CHANGED, load);
-  }, [load]);
 
   const copy = async (clip: DbClip) => {
     await navigator.clipboard.writeText(clip.text);
@@ -63,7 +58,7 @@ export function ClipsPage() {
                   icon={<Trash2 className="size-4" />}
                   size="xs"
                   onClick={async () => {
-                    setClips((list) => list.filter((c) => c.id !== clip.id));
+                    queryClient.setQueryData<DbClip[]>(queryKeys.hey.clips(), (list) => list?.filter((c) => c.id !== clip.id));
                     await deleteClip(clip.id);
                   }}
                 />

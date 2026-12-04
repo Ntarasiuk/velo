@@ -1,4 +1,5 @@
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useInfiniteQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { Newspaper, Archive, ExternalLink, CheckCheck } from "lucide-react";
 import { PageShell } from "./PageShell";
 import { Button } from "../ui/Button";
@@ -13,40 +14,47 @@ import { archiveThread } from "@/services/emailActions";
 import { peekThread } from "@/stores/threadPeekStore";
 import type { Thread } from "@/stores/threadStore";
 import { threadTitle } from "@/utils/threadTitle";
+import { queryKeys } from "@/services/query/keys";
 import { formatRelativeDate } from "@/utils/date";
 
 const PAGE = 20;
 
+interface FeedPageData {
+  threads: Thread[];
+  raw: number;
+}
+
+async function loadFeedPage(offset: number): Promise<FeedPageData> {
+  const rows = await getThreadsForCategory(null, "Newsletters", PAGE, offset);
+  return { threads: await mapDbThreads(rows), raw: rows.length };
+}
+
 /** Newsletters laid out open, newest first, to scroll through like a feed. */
 export function FeedPage() {
-  const [threads, setThreads] = useState<Thread[]>([]);
-  const [hasMore, setHasMore] = useState(true);
-  const [loading, setLoading] = useState(true);
-  const loadingRef = useRef(false);
+  const queryClient = useQueryClient();
+  const feed = useInfiniteQuery({
+    queryKey: queryKeys.hey.feed(),
+    queryFn: ({ pageParam }) => loadFeedPage(pageParam),
+    initialPageParam: 0,
+    getNextPageParam: (last, pages) => (last.raw === PAGE ? pages.reduce((n, p) => n + p.raw, 0) : undefined),
+  });
+  const threads = useMemo(() => feed.data?.pages.flatMap((p) => p.threads) ?? [], [feed.data]);
+  const loading = feed.isPending;
+  const hasMore = feed.hasNextPage;
 
-  const load = useCallback(async (offset: number) => {
-    if (loadingRef.current) return;
-    loadingRef.current = true;
-    try {
-      const rows = await getThreadsForCategory(null, "Newsletters", PAGE, offset);
-      const mapped = await mapDbThreads(rows);
-      setThreads((prev) => (offset === 0 ? mapped : [...prev, ...mapped]));
-      setHasMore(rows.length === PAGE);
-    } finally {
-      loadingRef.current = false;
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void load(0);
-  }, [load]);
-
-  const remove = useCallback((id: string) => setThreads((prev) => prev.filter((t) => t.id !== id)), []);
+  // Rows the page changed itself: shown at once, kept until the next refetch.
+  const patchThreads = useCallback(
+    (change: (threads: Thread[]) => Thread[]) =>
+      queryClient.setQueryData<InfiniteData<FeedPageData, number>>(queryKeys.hey.feed(), (data) =>
+        data ? { ...data, pages: data.pages.map((p) => ({ ...p, threads: change(p.threads) })) } : data,
+      ),
+    [queryClient],
+  );
+  const remove = useCallback((id: string) => patchThreads((list) => list.filter((t) => t.id !== id)), [patchThreads]);
 
   const markAllRead = async () => {
     const unread = threads.filter((t) => !t.isRead);
-    setThreads((prev) => prev.map((t) => ({ ...t, isRead: true })));
+    patchThreads((list) => list.map((t) => (t.isRead ? t : { ...t, isRead: true })));
     await runBulkThreadAction(unread, "markRead", false);
   };
 
@@ -78,7 +86,7 @@ export function FeedPage() {
           ))}
           {hasMore && (
             <div className="flex justify-center py-2">
-              <Button variant="secondary" size="sm" onClick={() => load(threads.length)}>
+              <Button variant="secondary" size="sm" disabled={feed.isFetchingNextPage} onClick={() => void feed.fetchNextPage()}>
                 Load more
               </Button>
             </div>

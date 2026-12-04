@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ShieldQuestion, ThumbsUp, ThumbsDown, Newspaper, Receipt, KeyRound, Undo2 } from "lucide-react";
 import { PageShell } from "./PageShell";
 import { Button } from "../ui/Button";
@@ -21,39 +22,49 @@ import {
   setScreenerEnabled,
   setSpeakeasyCode,
 } from "@/services/screener/screener";
-import { EXTRAS_CHANGED } from "@/services/threadExtrasActions";
+import { queryKeys } from "@/services/query/keys";
 import { formatRelativeDate } from "@/utils/date";
+
+interface ScreenerData {
+  enabled: boolean;
+  pending: PendingSender[];
+  history: DbSenderRule[];
+}
+const NO_PENDING: PendingSender[] = [];
+const NO_HISTORY: DbSenderRule[] = [];
+
+async function loadScreener(): Promise<ScreenerData> {
+  const [enabled, pending, history] = await Promise.all([isScreenerEnabled(), getPendingSenders(), getDecidedSenders()]);
+  return { enabled, pending, history };
+}
 
 /** New senders wait here for a yes or no before their mail reaches the inbox. */
 export function ScreenerPage() {
-  const [enabled, setEnabled] = useState<boolean | null>(null);
-  const [pending, setPending] = useState<PendingSender[]>([]);
-  const [history, setHistory] = useState<DbSenderRule[]>([]);
+  const queryClient = useQueryClient();
+  // Decisions and new senders announce themselves as extras changes or syncs, which refresh this query.
+  const { data } = useQuery({ queryKey: queryKeys.hey.screener(), queryFn: loadScreener });
+  const enabled = data?.enabled ?? null;
+  const pending = data?.pending ?? NO_PENDING;
+  const history = data?.history ?? NO_HISTORY;
   const [showHistory, setShowHistory] = useState(false);
   const [code, setCode] = useState("");
 
-  const load = useCallback(async () => {
-    setEnabled(await isScreenerEnabled());
-    setPending(await getPendingSenders());
-    setHistory(await getDecidedSenders());
+  useEffect(() => {
+    void getSpeakeasyCode().then(setCode);
   }, []);
 
-  useEffect(() => {
-    void load();
-    void getSpeakeasyCode().then(setCode);
-    window.addEventListener(EXTRAS_CHANGED, load);
-    return () => window.removeEventListener(EXTRAS_CHANGED, load);
-  }, [load]);
+  const patch = (change: (d: ScreenerData) => ScreenerData) =>
+    queryClient.setQueryData<ScreenerData>(queryKeys.hey.screener(), (d) => (d ? change(d) : d));
 
   const toggle = async (on: boolean) => {
-    setEnabled(on);
+    patch((d) => ({ ...d, enabled: on }));
     await setScreenerEnabled(on);
     if (on) await runSenderRules();
     window.dispatchEvent(new Event("velo-sync-done"));
   };
 
   const decide = async (email: string, action: () => Promise<void>) => {
-    setPending((list) => list.filter((s) => s.email !== email));
+    patch((d) => ({ ...d, pending: d.pending.filter((s) => s.email !== email) }));
     await action();
   };
 

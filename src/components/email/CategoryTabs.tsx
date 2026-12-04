@@ -1,6 +1,8 @@
-import { useEffect, useCallback, useRef, useState, type MouseEvent } from "react";
+import { memo, useEffect, useCallback, useRef, useState, type MouseEvent } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Inbox, Bell, Tag, Users, Newspaper, type LucideIcon } from "lucide-react";
-import { ALL_CATEGORIES } from "@/services/db/threadCategories";
+import { ALL_CATEGORIES, getCategoryUnreadCounts } from "@/services/db/threadCategories";
+import { queryKeys } from "@/services/query/keys";
 import { Tabs, TabsList, TabsTab } from "@/components/ui/Tabs";
 
 export interface CategoryTabsProps {
@@ -20,6 +22,21 @@ const CATEGORY_ICONS: Record<string, LucideIcon> = {
 function scrollTabIntoView(e: MouseEvent<HTMLElement>) {
   e.currentTarget.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
 }
+
+/**
+ * The inbox's category tabs with their unread badges. The counts are a query
+ * of their own, so a count change re-renders the tabs and not the list.
+ */
+export const InboxCategoryTabs = memo(function InboxCategoryTabs({
+  accountId,
+  ...props
+}: Omit<CategoryTabsProps, "unreadCounts"> & { accountId: string | null }) {
+  const { data } = useQuery({
+    queryKey: queryKeys.counts.categoryUnread(accountId),
+    queryFn: async () => Object.fromEntries(await getCategoryUnreadCounts(accountId)),
+  });
+  return <CategoryTabs {...props} unreadCounts={data} />;
+});
 
 export function CategoryTabs({ activeCategory, onCategoryChange, unreadCounts }: CategoryTabsProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);

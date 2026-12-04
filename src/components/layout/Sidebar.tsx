@@ -1,8 +1,9 @@
 import { useEffect, useState, useCallback, useMemo, type ReactElement, type ReactNode } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ShieldQuestion, CornerUpLeft, SquareStack, Scissors, Kanban } from "lucide-react";
 import { getPendingSenderCount } from "@/services/db/senderRules";
 import { getPileCounts } from "@/services/db/threadExtras";
-import { EXTRAS_CHANGED } from "@/services/threadExtrasActions";
+import { queryKeys } from "@/services/query/keys";
 import { useDroppable } from "@dnd-kit/core";
 import { Button as UiButton } from "@ui-sdk/react/button";
 import { Toggle } from "@ui-sdk/react/toggle";
@@ -15,7 +16,7 @@ import { useUIStore } from "@/stores/uiStore";
 import { useAccountStore } from "@/stores/accountStore";
 import { useLabelStore, type Label } from "@/stores/labelStore";
 import { useContextMenuStore } from "@/stores/contextMenuStore";
-import { useSmartFolderStore } from "@/stores/smartFolderStore";
+import { countSmartFolderUnread, useSmartFolderStore } from "@/stores/smartFolderStore";
 import { useActiveLabel, useActiveCategory } from "@/hooks/useRouteNavigation";
 import { navigateToLabel } from "@/router/navigate";
 import {
@@ -241,6 +242,7 @@ function getSmartFolderIcon(iconName: string): LucideIcon {
 }
 
 const LABELS_COLLAPSED_COUNT = 3;
+const NO_COUNTS: Record<string, number> = {};
 
 export function Sidebar({ collapsed, onAddAccount }: SidebarProps) {
   const activeLabel = useActiveLabel();
@@ -257,9 +259,7 @@ export function Sidebar({ collapsed, onAddAccount }: SidebarProps) {
   const loadLabels = useLabelStore((s) => s.loadLabels);
   const deleteLabel = useLabelStore((s) => s.deleteLabel);
   const smartFolders = useSmartFolderStore((s) => s.folders);
-  const smartFolderCounts = useSmartFolderStore((s) => s.unreadCounts);
   const loadSmartFolders = useSmartFolderStore((s) => s.loadFolders);
-  const refreshSmartFolderCounts = useSmartFolderStore((s) => s.refreshUnreadCounts);
   const createSmartFolder = useSmartFolderStore((s) => s.createFolder);
   const SECTION_IDS = new Set(["smart-folders", "labels"]);
 
@@ -290,20 +290,14 @@ export function Sidebar({ collapsed, onAddAccount }: SidebarProps) {
 
   const [labelsExpanded, setLabelsExpanded] = useState(false);
 
-  // Counts for the Screener and the two piles.
-  const [heyCounts, setHeyCounts] = useState<Record<string, number>>({});
-  useEffect(() => {
-    const refresh = () => {
-      Promise.all([getPendingSenderCount(), getPileCounts()])
-        .then(([pending, piles]) =>
-          setHeyCounts({ screener: pending, "reply-later": piles.reply_later, "set-aside": piles.set_aside }),
-        )
-        .catch(() => {});
-    };
-    refresh();
-    window.addEventListener(EXTRAS_CHANGED, refresh);
-    return () => window.removeEventListener(EXTRAS_CHANGED, refresh);
-  }, []);
+  // Counts for the Screener and the two piles; extras changes and sync refresh them.
+  const { data: heyCounts = NO_COUNTS } = useQuery({
+    queryKey: queryKeys.counts.hey(),
+    queryFn: async (): Promise<Record<string, number>> => {
+      const [pending, piles] = await Promise.all([getPendingSenderCount(), getPileCounts()]);
+      return { screener: pending, "reply-later": piles.reply_later, "set-aside": piles.set_aside };
+    },
+  });
 
   // Inline label editing state
   const [editingLabelId, setEditingLabelId] = useState<string | null>(null);
@@ -328,18 +322,21 @@ export function Sidebar({ collapsed, onAddAccount }: SidebarProps) {
   useEffect(() => {
     loadSmartFolders(activeAccountId ?? undefined);
   }, [activeAccountId, loadSmartFolders]);
-  // Counted once the folders have loaded, and again when the account scope changes.
-  const smartFolderTotal = useSmartFolderStore((s) => s.folders.length);
-  useEffect(() => {
-    if (activeAccountId && smartFolderTotal > 0) refreshSmartFolderCounts(countAccountId);
-  }, [activeAccountId, countAccountId, smartFolderTotal, refreshSmartFolderCounts]);
+  // Counted once the folders have loaded, and again when the account scope or a folder's query changes.
+  const smartFolderSig = useMemo(
+    () => smartFolders.map((f) => `${f.id}\u0001${f.accountId ?? ""}\u0001${f.query}`).join("\u0002"),
+    [smartFolders],
+  );
+  const { data: smartFolderCounts = NO_COUNTS } = useQuery({
+    queryKey: queryKeys.counts.smartFolderUnread(countAccountId, smartFolderSig),
+    queryFn: () => countSmartFolderUnread(useSmartFolderStore.getState().folders, countAccountId),
+    enabled: activeAccountId !== null && smartFolders.length > 0,
+    placeholderData: keepPreviousData,
+  });
 
-  // Reload labels and smart folder counts once a burst of sync completions settles
+  // Reload labels once a burst of sync completions settles (counts refresh through their queries).
   useSyncDone(() => {
-    if (activeAccountId) {
-      loadLabels(activeAccountId);
-      refreshSmartFolderCounts(countAccountId);
-    }
+    if (activeAccountId) loadLabels(activeAccountId);
     useUIStore.getState().setSyncingFolder(null);
   });
 
