@@ -1,5 +1,6 @@
 import { useRef, useCallback, useLayoutEffect, useMemo, useState, useEffect } from "react";
-import { ImageOff, EyeOff, Scissors } from "lucide-react";
+import { ImageOff, EyeOff, Scissors, Ellipsis } from "lucide-react";
+import { splitQuotedHtml, splitQuotedText } from "@/utils/quotedText";
 import { stripTrackers } from "@/utils/trackerDetector";
 import { addClip } from "@/services/db/clips";
 import { EXTRAS_CHANGED } from "@/services/threadExtrasActions";
@@ -43,6 +44,7 @@ export function EmailRenderer({
   const observerRef = useRef<ResizeObserver | null>(null);
   const rafRef = useRef<number>(0);
   const [overrideShow, setOverrideShow] = useState(false);
+  const [showQuoted, setShowQuoted] = useState(false);
   const [cidMap, setCidMap] = useState<Map<string, string>>(new Map());
 
   const theme = useUIStore((s) => s.theme);
@@ -104,9 +106,17 @@ export function EmailRenderer({
 
   const isPlainText = !sanitizedBody;
 
+  // Earlier messages quoted under a reply are hidden until asked for.
+  const quote = useMemo(
+    () => (sanitizedBody ? splitQuotedHtml(sanitizedBody) : splitQuotedText(text ?? "")),
+    [sanitizedBody, text],
+  );
+  const hideQuote = quote.hasQuote && !showQuoted;
+
   const bodyHtml = useMemo(() => {
-    let body = sanitizedBody
-      ?? `<pre style="white-space: pre-wrap; font-family: inherit;">${escapeHtml(text ?? "")}</pre>`;
+    const plain = hideQuote ? quote.body : text ?? "";
+    let body = (hideQuote && sanitizedBody ? quote.body : sanitizedBody)
+      ?? `<pre style="white-space: pre-wrap; font-family: inherit;">${escapeHtml(plain)}</pre>`;
 
     if (shouldBlock && sanitizedBody) {
       body = stripRemoteImages(body);
@@ -121,7 +131,7 @@ export function EmailRenderer({
     }
 
     return body;
-  }, [sanitizedBody, text, shouldBlock, cidMap]);
+  }, [sanitizedBody, text, shouldBlock, cidMap, hideQuote, quote]);
 
   const blocked = useMemo(() => {
     if (!shouldBlock || !sanitizedBody) return false;
@@ -287,6 +297,16 @@ export function EmailRenderer({
         style={{ overflow: "hidden" }}
         title="Email content"
       />
+      {quote.hasQuote && (
+        <UiButton
+          onClick={() => setShowQuoted((v) => !v)}
+          aria-label={showQuoted ? "Hide quoted text" : "Show quoted text"}
+          aria-expanded={showQuoted}
+          className="ml-4 mb-2 h-5 w-8 min-w-0 rounded-full border-0 bg-bg-tertiary p-0 text-text-tertiary hover:bg-bg-hover hover:text-text-primary"
+        >
+          <Ellipsis size={14} aria-hidden="true" />
+        </UiButton>
+      )}
     </div>
   );
 }
