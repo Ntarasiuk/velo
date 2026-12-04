@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useUIStore } from "@/stores/uiStore";
-import { useThreadStore } from "@/stores/threadStore";
+import { useThreadStore, threadAccountId } from "@/stores/threadStore";
 import { useComposerStore } from "@/stores/composerStore";
 import { useAccountStore } from "@/stores/accountStore";
 import { useShortcutStore } from "@/stores/shortcutStore";
@@ -303,7 +303,7 @@ async function executeAction(actionId: string): Promise<void> {
       if (multiIds.size > 0 && activeAccountId) {
         const ids = [...multiIds];
         for (const id of ids) {
-          await archiveThread(activeAccountId, id, []);
+          await archiveThread(threadAccountId(id, activeAccountId), id, []);
         }
       } else if (selectedId && activeAccountId) {
         await archiveThread(activeAccountId, selectedId, []);
@@ -319,8 +319,8 @@ async function executeAction(actionId: string): Promise<void> {
         const ids = [...multiDeleteIds];
         for (const id of ids) {
           if (isTrashView) {
-            await permanentDeleteThread(activeAccountId, id, []);
-            await deleteThreadFromDb(activeAccountId, id);
+            await permanentDeleteThread(threadAccountId(id, activeAccountId), id, []);
+            await deleteThreadFromDb(threadAccountId(id, activeAccountId), id);
           } else if (isDraftsView) {
             try {
               const client = await getGmailClient(activeAccountId);
@@ -330,7 +330,7 @@ async function executeAction(actionId: string): Promise<void> {
               console.error("Draft delete failed:", err);
             }
           } else {
-            await trashThread(activeAccountId, id, []);
+            await trashThread(threadAccountId(id, activeAccountId), id, []);
           }
         }
       } else if (selectedId && activeAccountId) {
@@ -366,7 +366,7 @@ async function executeAction(actionId: string): Promise<void> {
       if (multiSpamIds.size > 0 && activeAccountId) {
         const ids = [...multiSpamIds];
         for (const id of ids) {
-          await spamThread(activeAccountId, id, [], !isSpamView);
+          await spamThread(threadAccountId(id, activeAccountId), id, [], !isSpamView);
         }
       } else if (selectedId && activeAccountId) {
         await spamThread(activeAccountId, selectedId, [], !isSpamView);
@@ -426,11 +426,11 @@ async function executeAction(actionId: string): Promise<void> {
         for (const id of ids) {
           const t = threads.find((thread) => thread.id === id);
           if (t?.isMuted) {
-            await unmuteThreadDb(activeAccountId, id);
+            await unmuteThreadDb(threadAccountId(id, activeAccountId), id);
             useThreadStore.getState().updateThread(id, { isMuted: false });
           } else {
-            await muteThreadDb(activeAccountId, id);
-            await archiveThread(activeAccountId, id, []);
+            await muteThreadDb(threadAccountId(id, activeAccountId), id);
+            await archiveThread(threadAccountId(id, activeAccountId), id, []);
           }
         }
       } else if (selectedId && activeAccountId) {

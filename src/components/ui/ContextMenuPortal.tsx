@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
 import { useContextMenuStore } from "@/stores/contextMenuStore";
-import { useThreadStore } from "@/stores/threadStore";
+import { useThreadStore, threadAccountId } from "@/stores/threadStore";
 import { useAccountStore } from "@/stores/accountStore";
 import { getActiveLabel } from "@/router/navigate";
 import { useComposerStore } from "@/stores/composerStore";
@@ -299,15 +299,15 @@ function ThreadMenu({
 
   const handleArchive = async () => {
     for (const id of targetIds) {
-      await archiveThread(activeAccountId, id, []);
+      await archiveThread(threadAccountId(id, activeAccountId), id, []);
     }
   };
 
   const handleDelete = async () => {
     for (const id of targetIds) {
       if (isTrashView) {
-        await permanentDeleteThread(activeAccountId, id, []);
-        await deleteThreadFromDb(activeAccountId, id);
+        await permanentDeleteThread(threadAccountId(id, activeAccountId), id, []);
+        await deleteThreadFromDb(threadAccountId(id, activeAccountId), id);
       } else if (isDraftsView) {
         useThreadStore.getState().removeThread(id);
         try {
@@ -317,7 +317,7 @@ function ThreadMenu({
           console.error("Failed to delete drafts:", err);
         }
       } else {
-        await trashThread(activeAccountId, id, []);
+        await trashThread(threadAccountId(id, activeAccountId), id, []);
       }
     }
   };
@@ -326,7 +326,7 @@ function ThreadMenu({
     for (const id of targetIds) {
       const t = threads.find((th) => th.id === id);
       if (!t) continue;
-      await markThreadRead(activeAccountId, id, [], !t.isRead);
+      await markThreadRead(threadAccountId(id, activeAccountId), id, [], !t.isRead);
     }
   };
 
@@ -334,7 +334,7 @@ function ThreadMenu({
     for (const id of targetIds) {
       const t = threads.find((th) => th.id === id);
       if (!t) continue;
-      await starThread(activeAccountId, id, [], !t.isStarred);
+      await starThread(threadAccountId(id, activeAccountId), id, [], !t.isStarred);
     }
   };
 
@@ -345,16 +345,16 @@ function ThreadMenu({
       const newPinned = !t.isPinned;
       useThreadStore.getState().updateThread(id, { isPinned: newPinned });
       if (newPinned) {
-        await pinThreadDb(activeAccountId, id);
+        await pinThreadDb(threadAccountId(id, activeAccountId), id);
       } else {
-        await unpinThreadDb(activeAccountId, id);
+        await unpinThreadDb(threadAccountId(id, activeAccountId), id);
       }
     }
   };
 
   const handleSpam = async () => {
     for (const id of targetIds) {
-      await spamThread(activeAccountId, id, [], !isSpamView);
+      await spamThread(threadAccountId(id, activeAccountId), id, [], !isSpamView);
     }
   };
 
@@ -368,10 +368,10 @@ function ThreadMenu({
       if (!t) continue;
       const newMuted = !t.isMuted;
       if (newMuted) {
-        await muteThreadDb(activeAccountId, id);
-        await archiveThread(activeAccountId, id, []);
+        await muteThreadDb(threadAccountId(id, activeAccountId), id);
+        await archiveThread(threadAccountId(id, activeAccountId), id, []);
       } else {
-        await unmuteThreadDb(activeAccountId, id);
+        await unmuteThreadDb(threadAccountId(id, activeAccountId), id);
         useThreadStore.getState().updateThread(id, { isMuted: false });
       }
     }
@@ -409,12 +409,12 @@ function ThreadMenu({
       if (!t) continue;
       const hasLabel = t.labelIds.includes(labelId);
       if (hasLabel) {
-        await removeThreadLabel(activeAccountId, id, labelId);
+        await removeThreadLabel(threadAccountId(id, activeAccountId), id, labelId);
         useThreadStore.getState().updateThread(id, {
           labelIds: t.labelIds.filter((l) => l !== labelId),
         });
       } else {
-        await addThreadLabel(activeAccountId, id, labelId);
+        await addThreadLabel(threadAccountId(id, activeAccountId), id, labelId);
         useThreadStore.getState().updateThread(id, {
           labelIds: [...t.labelIds, labelId],
         });
@@ -552,7 +552,7 @@ function ThreadMenu({
         label: cat,
         action: async () => {
           for (const id of targetIds) {
-            await setThreadCategory(activeAccountId, id, cat, true);
+            await setThreadCategory(threadAccountId(id, activeAccountId), id, cat, true);
           }
           window.dispatchEvent(new Event("velo-sync-done"));
         },

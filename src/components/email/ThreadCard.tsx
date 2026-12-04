@@ -9,7 +9,7 @@ import { useThreadStore } from "@/stores/threadStore";
 import { useUIStore } from "@/stores/uiStore";
 import { useActiveLabel } from "@/hooks/useRouteNavigation";
 import { formatRelativeDate } from "@/utils/date";
-import { Paperclip, Star, Check, Pin, BellRing, VolumeX } from "lucide-react";
+import { Paperclip, Star, Check, Pin, BellRing, VolumeX, Square } from "lucide-react";
 import type { DragData } from "@/components/dnd/DndProvider";
 
 const CATEGORY_COLORS: Record<string, string> = {
@@ -56,6 +56,12 @@ export const ThreadCard = memo(function ThreadCard({ thread, isSelected, onClick
   });
 
   const handleClick = (e: React.MouseEvent) => {
+    // The avatar doubles as the row's checkbox.
+    if (!e.shiftKey && (e.target as HTMLElement).closest("[data-row-select]")) {
+      e.preventDefault();
+      toggleThreadSelection(thread.id);
+      return;
+    }
     if (e.shiftKey) {
       e.preventDefault();
       selectThreadRange(thread.id);
@@ -118,16 +124,25 @@ export const ThreadCard = memo(function ThreadCard({ thread, isSelected, onClick
       {/* One line when the list is wide, two when it shares the window with the reading pane. */}
       <div className="flex items-center gap-3">
         <div
+          data-row-select
+          title="Select"
           className={`rounded-full flex items-center justify-center shrink-0 font-medium text-white overflow-hidden ${
             emailDensity === "compact" ? "w-6 h-6 text-[0.625rem]" : "w-8 h-8 text-xs"
           } ${isMultiSelected ? "bg-accent" : "bg-bg-tertiary text-text-secondary"}`}
         >
           {isMultiSelected ? (
             <Check size={14} />
-          ) : avatarUrl ? (
-            <img src={avatarUrl} alt="" className="w-full h-full object-cover bg-white" />
           ) : (
-            initial
+            <>
+              <span className="contents group-hover:hidden">
+                {avatarUrl ? (
+                  <img src={avatarUrl} alt="" className="w-full h-full object-cover bg-white" />
+                ) : (
+                  initial
+                )}
+              </span>
+              <Square size={14} className="hidden group-hover:block text-text-secondary" aria-hidden="true" />
+            </>
           )}
         </div>
 

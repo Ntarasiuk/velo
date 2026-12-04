@@ -4,6 +4,8 @@ import { ThreadCard } from "../email/ThreadCard";
 import { GroupedThreadList } from "../email/GroupedThreadList";
 import { InboxStream } from "../email/InboxStream";
 import { getAttachmentPreviews, type ThreadPreviews } from "@/services/attachments/previews";
+import { runBulkThreadAction, type BulkAction } from "@/services/bulkThreadActions";
+import { Checkbox } from "../ui/Checkbox";
 import { CategoryTabs } from "../email/CategoryTabs";
 import { SearchBar } from "../search/SearchBar";
 import { EmailListSkeleton } from "../ui/Skeleton";
@@ -12,7 +14,7 @@ import { useAccountStore } from "@/stores/accountStore";
 import { useUIStore } from "@/stores/uiStore";
 import { useActiveLabel, useSelectedThreadId, useActiveCategory } from "@/hooks/useRouteNavigation";
 import { navigateToThread, navigateToLabel } from "@/router/navigate";
-import { getThreadsForAccount, getThreadsForCategory, getThreadsByIds, getThreadLabelIds, deleteThread as deleteThreadFromDb } from "@/services/db/threads";
+import { getThreadsForAccount, getThreadsForCategory, getThreadsByIds, getThreadLabelIds } from "@/services/db/threads";
 import { getCategoriesForThreads, getCategoryUnreadCounts } from "@/services/db/threadCategories";
 import { getActiveFollowUpThreadIds } from "@/services/db/followUpReminders";
 import { getBundleRules, getHeldThreadIds, getBundleSummaries, type DbBundleRule } from "@/services/db/bundleRules";
@@ -24,7 +26,7 @@ import { useComposerStore } from "@/stores/composerStore";
 import { getMessagesForThread } from "@/services/db/messages";
 import { getSmartFolderSearchQuery, mapSmartFolderRows, type SmartFolderRow } from "@/services/search/smartFolderQuery";
 import { getDb } from "@/services/db/connection";
-import { Archive, Trash2, X, Ban, Filter, ChevronRight, Package, FolderSearch, Pencil } from "lucide-react";
+import { Archive, Trash2, X, Ban, Filter, ChevronRight, Package, FolderSearch, Pencil, Mail, MailOpen } from "lucide-react";
 import { Tooltip } from "../ui/Tooltip";
 import { EmptyState } from "../ui/EmptyState";
 import { Button as UiButton } from "@ui-sdk/react/button";
@@ -73,7 +75,6 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
   const isLoading = useThreadStore((s) => s.isLoading);
   const setThreads = useThreadStore((s) => s.setThreads);
   const setLoading = useThreadStore((s) => s.setLoading);
-  const removeThreads = useThreadStore((s) => s.removeThreads);
   const clearMultiSelect = useThreadStore((s) => s.clearMultiSelect);
   const selectAll = useThreadStore((s) => s.selectAll);
   const activeAccountId = useAccountStore((s) => s.activeAccountId);
@@ -188,63 +189,20 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
     }
   }, [activeLabel, handleDraftClick]);
 
-  // A multi-selection never spans accounts (threadStore), so the first thread names it.
-  const bulkAccountId = (ids: string[]) =>
-    useThreadStore.getState().threadMap.get(ids[0] ?? "")?.accountId ?? activeAccountId;
+  const [bulkStatus, setBulkStatus] = useState<string | null>(null);
 
-  const handleBulkDelete = async () => {
-    if (!activeAccountId || multiSelectCount === 0) return;
-    const isTrashView = activeLabel === "trash";
-    const ids = [...selectedThreadIds];
-    const accountId = bulkAccountId(ids);
-    if (!accountId) return;
-    removeThreads(ids);
-    try {
-      const client = await getGmailClient(accountId);
-      await Promise.all(ids.map(async (id) => {
-        if (isTrashView) {
-          await client.deleteThread(id);
-          await deleteThreadFromDb(accountId, id);
-        } else {
-          await client.modifyThread(id, ["TRASH"], ["INBOX"]);
-        }
-      }));
-    } catch (err) {
-      console.error("Bulk delete failed:", err);
-    }
-  };
-
-  const handleBulkArchive = async () => {
-    if (!activeAccountId || multiSelectCount === 0) return;
-    const ids = [...selectedThreadIds];
-    const accountId = bulkAccountId(ids);
-    if (!accountId) return;
-    removeThreads(ids);
-    try {
-      const client = await getGmailClient(accountId);
-      await Promise.all(ids.map((id) => client.modifyThread(id, undefined, ["INBOX"])));
-    } catch (err) {
-      console.error("Bulk archive failed:", err);
-    }
-  };
-
-  const handleBulkSpam = async () => {
-    if (!activeAccountId || multiSelectCount === 0) return;
-    const ids = [...selectedThreadIds];
-    const isSpamView = activeLabel === "spam";
-    const accountId = bulkAccountId(ids);
-    if (!accountId) return;
-    removeThreads(ids);
-    try {
-      const client = await getGmailClient(accountId);
-      await Promise.all(ids.map((id) =>
-        isSpamView
-          ? client.modifyThread(id, ["INBOX"], ["SPAM"])
-          : client.modifyThread(id, ["SPAM"], ["INBOX"]),
-      ));
-    } catch (err) {
-      console.error("Bulk spam failed:", err);
-    }
+  const runBulk = async (action: BulkAction) => {
+    const { selectedThreadIds: ids, threadMap } = useThreadStore.getState();
+    let targets = [...ids].map((id) => threadMap.get(id)).filter((t): t is Thread => !!t);
+    if (action === "markRead") targets = targets.filter((t) => !t.isRead);
+    if (action === "markUnread") targets = targets.filter((t) => t.isRead);
+    if (targets.length === 0) return;
+    // Read state changes keep the rows; everything else takes them out of this view.
+    const removes = action !== "markRead" && action !== "markUnread" && !(action === "archive" && activeLabel !== "inbox");
+    setBulkStatus(`Working on ${targets.length}…`);
+    const failed = await runBulkThreadAction(targets, action, removes);
+    if (!removes) clearMultiSelect();
+    setBulkStatus(failed > 0 ? `${failed} of ${targets.length} failed` : null);
   };
 
   const searchThreadIds = useThreadStore((s) => s.searchThreadIds);
@@ -324,7 +282,10 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
   const clearSearch = useThreadStore((s) => s.clearSearch);
   const bundleInStream = activeLabel === "inbox" && activeCategory === "All" && searchThreadIds === null;
   const isGrouped = groupBy !== "none";
-  const pageSize = isGrouped ? GROUP_LIMIT : PAGE_SIZE;
+  // Select-all needs every conversation in the folder loaded, the same as grouping does.
+  const [loadAll, setLoadAll] = useState(false);
+  const selectAfterLoad = useRef(false);
+  const pageSize = isGrouped || loadAll ? GROUP_LIMIT : PAGE_SIZE;
 
   const loadThreads = useCallback(async () => {
     if (!hasAccount) {
@@ -367,7 +328,11 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
 
         const mapped = await mapDbThreads(dbThreads);
         setThreads(mapped);
-        setHasMore(!isGrouped && dbThreads.length === PAGE_SIZE);
+        setHasMore(pageSize === PAGE_SIZE && dbThreads.length === PAGE_SIZE);
+        if (selectAfterLoad.current) {
+          selectAfterLoad.current = false;
+          useThreadStore.getState().selectAll();
+        }
       }
     } catch (err) {
       console.error("Failed to load threads:", err);
@@ -411,7 +376,20 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
   // Leaving the folder, account or category ends the search. Declared before the load effect so it runs first.
   useEffect(() => {
     clearSearch();
-  }, [activeLabel, activeCategory, listAccountId, clearSearch]);
+    clearMultiSelect();
+    setLoadAll(false);
+    setBulkStatus(null);
+  }, [activeLabel, activeCategory, listAccountId, clearSearch, clearMultiSelect]);
+
+  const selectEverything = () => {
+    // Search results and grouped views are already fully loaded.
+    if (hasMore) {
+      selectAfterLoad.current = true;
+      setLoadAll(true);
+    } else {
+      selectAll();
+    }
+  };
 
   useEffect(() => {
     loadThreads();
@@ -605,6 +583,12 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
     >
       {/* Header: title, search, filters */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 shrink-0 border-b border-border-primary bg-bg-primary">
+        <Checkbox
+          aria-label="Select all conversations"
+          checked={multiSelectCount > 0 && multiSelectCount >= filteredThreads.length}
+          indeterminate={multiSelectCount > 0 && multiSelectCount < filteredThreads.length}
+          onCheckedChange={(checked) => (checked ? selectEverything() : clearMultiSelect())}
+        />
         <div className="min-w-0 flex-1 @3xl:flex-none @3xl:w-44">
           <h2 className="text-base font-semibold text-text-primary capitalize flex items-center gap-1.5 truncate">
             {isSmartFolder && <FolderSearch size={14} className="text-accent shrink-0" />}
@@ -650,29 +634,39 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
 
       {/* Multi-select action bar */}
       <CSSTransition nodeRef={multiSelectBarRef} in={multiSelectCount > 0} timeout={150} classNames="slide-down" unmountOnExit>
-        <div ref={multiSelectBarRef} className="px-3 py-2 border-b border-border-primary bg-accent/5 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-medium text-text-primary">
+        <div ref={multiSelectBarRef} className="px-3 h-10 shrink-0 border-b border-border-primary bg-bg-tertiary flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-xs font-medium text-text-primary whitespace-nowrap">
               {multiSelectCount} selected
             </span>
-            {multiSelectCount < filteredThreads.length && (
+            {(hasMore || multiSelectCount < filteredThreads.length) && (
               <UiButton
-                onClick={selectAll}
-                className="h-auto p-0 border-0 bg-transparent text-xs font-normal text-accent hover:text-accent-hover transition-colors"
+                onClick={selectEverything}
+                className="h-auto p-0 border-0 bg-transparent text-xs font-normal text-accent hover:text-accent-hover transition-colors truncate"
               >
-                Select all
+                {hasMore ? "Select all in this folder" : `Select all ${filteredThreads.length}`}
               </UiButton>
             )}
+            {bulkStatus && <span role="status" className="text-xs text-text-secondary truncate">{bulkStatus}</span>}
           </div>
-          <div className="flex items-center gap-1">
-            <IconButton label="Archive selected" icon={<Archive />} onClick={handleBulkArchive} />
-            <IconButton label="Delete selected" icon={<Trash2 />} onClick={handleBulkDelete} />
+          <div className="flex items-center gap-0.5 shrink-0">
+            {activeLabel === "inbox" && (
+              <IconButton label="Archive selected" shortcut="e" icon={<Archive className="size-4" />} onClick={() => runBulk("archive")} />
+            )}
+            <IconButton
+              label={activeLabel === "trash" ? "Delete selected forever" : "Delete selected"}
+              shortcut="#"
+              icon={<Trash2 className="size-4" />}
+              onClick={() => runBulk(activeLabel === "trash" ? "deleteForever" : "trash")}
+            />
+            <IconButton label="Mark selected as read" icon={<MailOpen className="size-4" />} onClick={() => runBulk("markRead")} />
+            <IconButton label="Mark selected as unread" icon={<Mail className="size-4" />} onClick={() => runBulk("markUnread")} />
             <IconButton
               label={activeLabel === "spam" ? "Not spam" : "Report spam"}
-              icon={<Ban />}
-              onClick={handleBulkSpam}
+              icon={<Ban className="size-4" />}
+              onClick={() => runBulk(activeLabel === "spam" ? "notSpam" : "spam")}
             />
-            <IconButton label="Clear selection" icon={<X />} onClick={clearMultiSelect} />
+            <IconButton label="Clear selection" icon={<X className="size-4" />} onClick={clearMultiSelect} />
           </div>
         </div>
       </CSSTransition>

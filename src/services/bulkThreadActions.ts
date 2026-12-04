@@ -1,11 +1,34 @@
 import type { Thread } from "@/stores/threadStore";
 import { useThreadStore } from "@/stores/threadStore";
-import { archiveThread, trashThread, markThreadRead } from "./emailActions";
+import { archiveThread, trashThread, markThreadRead, spamThread, permanentDeleteThread } from "./emailActions";
+import { deleteThread as deleteThreadFromDb } from "./db/threads";
 import { getMessagesForThread } from "./db/messages";
 
-export type BulkAction = "archive" | "trash" | "markRead";
+export type BulkAction = "archive" | "trash" | "markRead" | "markUnread" | "spam" | "notSpam" | "deleteForever";
 
 const CONCURRENCY = 4;
+
+async function runOne(t: Thread, action: BulkAction): Promise<boolean> {
+  switch (action) {
+    case "archive":
+      return (await archiveThread(t.accountId, t.id, [])).success;
+    case "trash":
+      return (await trashThread(t.accountId, t.id, [])).success;
+    case "markRead":
+      return (await markThreadRead(t.accountId, t.id, [], true)).success;
+    case "markUnread":
+      return (await markThreadRead(t.accountId, t.id, [], false)).success;
+    case "spam":
+      return (await spamThread(t.accountId, t.id, [], true)).success;
+    case "notSpam":
+      return (await spamThread(t.accountId, t.id, [], false)).success;
+    case "deleteForever": {
+      const result = await permanentDeleteThread(t.accountId, t.id, []);
+      if (result.success) await deleteThreadFromDb(t.accountId, t.id);
+      return result.success;
+    }
+  }
+}
 
 /**
  * Apply one action to many threads. Each thread goes through emailActions
@@ -26,13 +49,7 @@ export async function runBulkThreadAction(
     while (next < threads.length) {
       const t = threads[next++]!;
       try {
-        const result =
-          action === "archive"
-            ? await archiveThread(t.accountId, t.id, [])
-            : action === "trash"
-              ? await trashThread(t.accountId, t.id, [])
-              : await markThreadRead(t.accountId, t.id, [], true);
-        if (!result.success) failed++;
+        if (!(await runOne(t, action))) failed++;
       } catch {
         failed++;
       }

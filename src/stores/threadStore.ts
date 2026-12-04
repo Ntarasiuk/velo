@@ -41,18 +41,19 @@ interface ThreadState {
   clearSearch: () => void;
 }
 
-function inActiveAccount(threads: Thread[]): Thread[] {
-  const { unifiedInbox, activeAccountId } = useAccountStore.getState();
-  return unifiedInbox ? threads.filter((t) => t.accountId === activeAccountId) : threads;
-}
-
 /**
  * In the all-accounts view the list mixes accounts, while every action works
  * on the active one. Make the thread's account active before acting on it.
+ * A multi-selection can span accounts: use `threadAccountId` per thread there.
  */
 export function focusThreadAccount(threadId: string): void {
   const thread = useThreadStore.getState().threadMap.get(threadId);
   if (thread) useAccountStore.getState().setActiveAccount(thread.accountId);
+}
+
+/** Account a thread belongs to, for actions on a selection that may span accounts. */
+export function threadAccountId(threadId: string, fallback: string): string {
+  return useThreadStore.getState().threadMap.get(threadId)?.accountId ?? fallback;
 }
 
 export const useThreadStore = create<ThreadState>((set, get) => ({
@@ -68,16 +69,6 @@ export const useThreadStore = create<ThreadState>((set, get) => ({
   selectThread: (selectedThreadId) => set({ selectedThreadId, selectedThreadIds: new Set() }),
   toggleThreadSelection: (id) =>
     set((state) => {
-      // A multi-selection stays within one account, so bulk actions have one target.
-      const accountId = state.threadMap.get(id)?.accountId;
-      const sameAccount = [...state.selectedThreadIds].every(
-        (other) => state.threadMap.get(other)?.accountId === accountId,
-      );
-      if (!sameAccount) {
-        focusThreadAccount(id);
-        return { selectedThreadIds: new Set([id]) };
-      }
-      if (state.selectedThreadIds.size === 0) focusThreadAccount(id);
       const next = new Set(state.selectedThreadIds);
       if (next.has(id)) {
         next.delete(id);
@@ -100,25 +91,21 @@ export const useThreadStore = create<ThreadState>((set, get) => ({
     if (anchorIdx === -1 || targetIdx === -1) return;
     const start = Math.min(anchorIdx, targetIdx);
     const end = Math.max(anchorIdx, targetIdx);
-    const accountId = threads[anchorIdx]!.accountId;
-    const rangeIds = threads
-      .slice(start, end + 1)
-      .filter((t) => t.accountId === accountId)
-      .map((t) => t.id);
+    const rangeIds = threads.slice(start, end + 1).map((t) => t.id);
     set((s) => ({
       selectedThreadIds: new Set([...s.selectedThreadIds, ...rangeIds]),
     }));
   },
   clearMultiSelect: () => set({ selectedThreadIds: new Set() }),
   selectAll: () => {
-    const threads = inActiveAccount(get().threads);
+    const threads = get().threads;
     set({ selectedThreadIds: new Set(threads.map((t) => t.id)) });
   },
   selectAllFromHere: () => {
     const { threads, selectedThreadId } = get();
     const idx = threads.findIndex((t) => t.id === selectedThreadId);
     const startIdx = idx === -1 ? 0 : idx;
-    const ids = inActiveAccount(threads.slice(startIdx)).map((t) => t.id);
+    const ids = threads.slice(startIdx).map((t) => t.id);
     set((s) => ({
       selectedThreadIds: new Set([...s.selectedThreadIds, ...ids]),
     }));
