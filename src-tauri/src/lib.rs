@@ -82,6 +82,7 @@ pub fn run() {
         .plugin(tauri_plugin_sql::Builder::default().build())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(external_links_plugin())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_http::init())
@@ -264,4 +265,30 @@ pub fn run() {
         .expect("error while running tauri application");
 
     log::info!("Tauri application exited normally");
+}
+
+/// Sends link clicks to the default browser instead of navigating the app.
+/// Mail is shown in a script-less sandboxed frame, where WebKit runs no click
+/// handlers, so a clicked link reaches us only as a navigation request.
+fn external_links_plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
+    use tauri_plugin_opener::OpenerExt;
+
+    tauri::plugin::Builder::new("external-links")
+        .on_navigation(|webview, url| {
+            let external = match url.scheme() {
+                "http" | "https" => !matches!(
+                    url.host_str(),
+                    Some("localhost" | "127.0.0.1" | "tauri.localhost")
+                ),
+                "mailto" | "tel" => true,
+                _ => false,
+            };
+            if external {
+                if let Err(err) = webview.app_handle().opener().open_url(url.as_str(), None::<&str>) {
+                    log::error!("Failed to open link: {err}");
+                }
+            }
+            !external
+        })
+        .build()
 }

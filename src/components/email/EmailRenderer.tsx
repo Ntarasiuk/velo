@@ -205,7 +205,13 @@ export function EmailRenderer({
     resizeObserver.observe(doc.body);
     observerRef.current = resizeObserver;
 
-    // Open links in external browser via Tauri opener
+    // Links open in the default browser. WebKit runs no click handlers in this
+    // script-less frame, so the click handler only serves other webviews; on macOS
+    // the link navigates the frame and the Rust "external-links" plugin takes it
+    // from there. A target would ask for a popup, which the sandbox refuses.
+    for (const link of doc.querySelectorAll("a[target], area[target]")) {
+      link.removeAttribute("target");
+    }
     const handleClick = (e: MouseEvent) => {
       const target = e.target as HTMLElement;
       const anchor = target.closest("a");
