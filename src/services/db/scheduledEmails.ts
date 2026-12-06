@@ -82,6 +82,16 @@ export async function updateScheduledEmailStatus(
   );
 }
 
+/** Takes a due email for sending; false when another run already took it. */
+export async function claimScheduledEmail(id: string): Promise<boolean> {
+  const db = await getDb();
+  const result = await db.execute(
+    "UPDATE scheduled_emails SET status = 'sending' WHERE id = $1 AND status = 'pending'",
+    [id],
+  );
+  return result.rowsAffected > 0;
+}
+
 export async function deleteScheduledEmail(id: string): Promise<void> {
   const db = await getDb();
   await db.execute("DELETE FROM scheduled_emails WHERE id = $1", [id]);

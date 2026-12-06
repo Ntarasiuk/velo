@@ -58,6 +58,8 @@ vi.mock("@/services/db/threads", () => ({
   muteThread: vi.fn(),
   unmuteThread: vi.fn(),
 }));
+const deleteThreads = vi.fn(async () => {});
+vi.mock("@/services/threads/deleteThreads", () => ({ deleteThreads: (...args: unknown[]) => deleteThreads(...(args as [])) }));
 vi.mock("@/services/gmail/draftDeletion", () => ({ deleteDraftsForThread: vi.fn() }));
 vi.mock("@/services/gmail/tokenManager", () => ({ getGmailClient: vi.fn() }));
 vi.mock("@/services/db/messages", () => ({ getMessagesForThread: vi.fn() }));
@@ -177,7 +179,8 @@ describe("useKeyboardShortcuts", () => {
       press("Delete");
       press("Backspace");
       await act(async () => {});
-      expect(trashThread).toHaveBeenCalledTimes(3);
+      expect(deleteThreads).toHaveBeenCalledTimes(3);
+      expect(deleteThreads).toHaveBeenCalledWith([{ id: "t1", accountId: "a1" }], expect.anything());
     });
   });
 

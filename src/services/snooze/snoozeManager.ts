@@ -28,7 +28,11 @@ async function checkSnoozedThreads(): Promise<void> {
           [thread.account_id, thread.id],
         );
 
-        // Re-add INBOX label
+        // Back to the inbox, out of Snoozed
+        await txDb.execute(
+          "DELETE FROM thread_labels WHERE account_id = $1 AND thread_id = $2 AND label_id = 'SNOOZED'",
+          [thread.account_id, thread.id],
+        );
         await txDb.execute(
           "INSERT OR IGNORE INTO thread_labels (account_id, thread_id, label_id) VALUES ($1, $2, 'INBOX')",
           [thread.account_id, thread.id],

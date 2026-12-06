@@ -13,11 +13,9 @@ import { useAccountStore } from "@/stores/accountStore";
 import { getActiveLabel } from "@/router/navigate";
 import { useComposerStore } from "@/stores/composerStore";
 import { useLabelStore } from "@/stores/labelStore";
-import { archiveThread, trashThread, permanentDeleteThread, markThreadRead, starThread, spamThread } from "@/services/emailActions";
-import { deleteThread as deleteThreadFromDb } from "@/services/db/threads";
+import { archiveThread, markThreadRead, starThread, spamThread } from "@/services/emailActions";
+import { deleteThreads } from "@/services/threads/deleteThreads";
 import { setThreadLabel, setThreadMuted, setThreadsPinned, snoozeThreads } from "@/services/threads/threadActions";
-import { deleteDraftsForThread } from "@/services/gmail/draftDeletion";
-import { getGmailClient } from "@/services/gmail/tokenManager";
 import { getMessagesForThread } from "@/services/db/messages";
 import { getEnabledQuickStepsForAccount, type DbQuickStep } from "@/services/db/quickSteps";
 import { executeQuickStep } from "@/services/quickSteps/executor";
@@ -71,7 +69,7 @@ export function ContextMenuPortal() {
   const position = useContextMenuStore((s) => s.position);
   const data = useContextMenuStore((s) => s.data);
   const closeMenu = useContextMenuStore((s) => s.closeMenu);
-  const [snoozeTarget, setSnoozeTarget] = useState<{ threadIds: string[]; accountId: string } | null>(null);
+  const [snoozeTarget, setSnoozeTarget] = useState<{ id: string; accountId: string }[] | null>(null);
 
   if (!menuType) {
     if (snoozeTarget) {
@@ -80,7 +78,7 @@ export function ContextMenuPortal() {
           onSnooze={async (until) => {
             const target = snoozeTarget;
             setSnoozeTarget(null);
-            await snoozeThreads(target.threadIds.map((id) => ({ id, accountId: target.accountId })), until);
+            await snoozeThreads(target, until);
           }}
           onClose={() => setSnoozeTarget(null)}
         />
@@ -113,7 +111,7 @@ export function ContextMenuPortal() {
           onSnooze={async (until) => {
             const target = snoozeTarget;
             setSnoozeTarget(null);
-            await snoozeThreads(target.threadIds.map((id) => ({ id, accountId: target.accountId })), until);
+            await snoozeThreads(target, until);
           }}
           onClose={() => setSnoozeTarget(null)}
         />
@@ -207,7 +205,7 @@ function ThreadMenu({
   position: { x: number; y: number };
   data: Record<string, unknown>;
   onClose: () => void;
-  onSnooze: (target: { threadIds: string[]; accountId: string }) => void;
+  onSnooze: (target: { id: string; accountId: string }[]) => void;
 }) {
   const threadId = data["threadId"] as string;
   const threads = useThreadStore((s) => s.threads);
@@ -249,7 +247,6 @@ function ThreadMenu({
   const targetThreads = threads.filter((t) => targetIdSet.has(t.id));
 
   const isTrashView = activeLabel === "trash";
-  const isDraftsView = activeLabel === "drafts";
   const isSpamView = activeLabel === "spam";
 
   // For single thread: show current state. For multi: be generic
@@ -259,7 +256,7 @@ function ThreadMenu({
   const isMuted = isMulti ? false : thread.isMuted;
 
   const handleReply = async () => {
-    const messages = await getMessagesForThread(activeAccountId, thread.id);
+    const messages = await getMessagesForThread(thread.accountId ?? activeAccountId, thread.id);
     const lastMessage = messages[messages.length - 1];
     if (!lastMessage) return;
     const { to } = replyRecipients(lastMessage, myAddresses(), false);
@@ -274,7 +271,7 @@ function ThreadMenu({
   };
 
   const handleReplyAll = async () => {
-    const messages = await getMessagesForThread(activeAccountId, thread.id);
+    const messages = await getMessagesForThread(thread.accountId ?? activeAccountId, thread.id);
     const lastMessage = messages[messages.length - 1];
     if (!lastMessage) return;
     const { to, cc } = replyRecipients(lastMessage, myAddresses(), true);
@@ -290,7 +287,7 @@ function ThreadMenu({
   };
 
   const handleForward = async () => {
-    const messages = await getMessagesForThread(activeAccountId, thread.id);
+    const messages = await getMessagesForThread(thread.accountId ?? activeAccountId, thread.id);
     const lastMessage = messages[messages.length - 1];
     if (!lastMessage) return;
     openComposer({
@@ -310,22 +307,7 @@ function ThreadMenu({
   };
 
   const handleDelete = async () => {
-    for (const id of targetIds) {
-      if (isTrashView) {
-        await permanentDeleteThread(threadAccountId(id, activeAccountId), id, []);
-        await deleteThreadFromDb(threadAccountId(id, activeAccountId), id);
-      } else if (isDraftsView) {
-        useThreadStore.getState().removeThread(id);
-        try {
-          const client = await getGmailClient(activeAccountId);
-          await deleteDraftsForThread(client, activeAccountId, id);
-        } catch (err) {
-          console.error("Failed to delete drafts:", err);
-        }
-      } else {
-        await trashThread(threadAccountId(id, activeAccountId), id, []);
-      }
-    }
+    await deleteThreads(targetIds.map((id) => ({ id, accountId: threadAccountId(id, activeAccountId) })), activeLabel);
   };
 
   const handleToggleRead = async () => {
@@ -360,7 +342,7 @@ function ThreadMenu({
   };
 
   const handleSnooze = () => {
-    onSnooze({ threadIds: [...targetIds], accountId: activeAccountId });
+    onSnooze(targetIds.map((id) => ({ id, accountId: threadAccountId(id, activeAccountId) })));
   };
 
   const handleToggleMute = async () => {
@@ -568,7 +550,13 @@ function ThreadMenu({
                     sortOrder: qs.sort_order,
                     createdAt: qs.created_at,
                   };
-                  await executeQuickStep(step, [...targetIds], activeAccountId);
+                  // A mixed-account selection runs once per account.
+                  const byAccount = new Map<string, string[]>();
+                  for (const id of targetIds) {
+                    const acc = threadAccountId(id, activeAccountId);
+                    byAccount.set(acc, [...(byAccount.get(acc) ?? []), id]);
+                  }
+                  for (const [acc, ids] of byAccount) await executeQuickStep(step, ids, acc);
                 },
               };
             }),

@@ -9,6 +9,8 @@ vi.mock("@/stores/uiStore", () => ({
 vi.mock("../db/pendingOperations", () => ({
   getPendingOperations: vi.fn(() => Promise.resolve([])),
   updateOperationStatus: vi.fn(() => Promise.resolve()),
+  claimOperation: vi.fn(() => Promise.resolve(true)),
+  recoverInterruptedOperations: vi.fn(() => Promise.resolve()),
   deleteOperation: vi.fn(() => Promise.resolve()),
   incrementRetry: vi.fn(() => Promise.resolve()),
   getPendingOpsCount: vi.fn(() => Promise.resolve(0)),
@@ -38,6 +40,7 @@ import { useUIStore } from "@/stores/uiStore";
 import {
   getPendingOperations,
   updateOperationStatus,
+  claimOperation,
   deleteOperation,
   incrementRetry,
   compactQueue,
@@ -91,7 +94,7 @@ describe("queueProcessor", () => {
 
     await triggerQueueFlush();
 
-    expect(updateOperationStatus).toHaveBeenCalledWith("op-1", "executing");
+    expect(claimOperation).toHaveBeenCalledWith("op-1");
     expect(executeQueuedAction).toHaveBeenCalledWith("acct-1", "archive", {
       threadId: "t1",
       messageIds: [],

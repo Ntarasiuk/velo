@@ -15,11 +15,9 @@ import {
   type ShortcutId,
 } from "@/constants/shortcuts";
 import { navigateToLabel, navigateToThread, navigateBack, getActiveLabel, getSelectedThreadId } from "@/router/navigate";
-import { archiveThread, trashThread, permanentDeleteThread, starThread, spamThread } from "@/services/emailActions";
-import { deleteThread as deleteThreadFromDb } from "@/services/db/threads";
+import { archiveThread, starThread, spamThread } from "@/services/emailActions";
+import { deleteThreads } from "@/services/threads/deleteThreads";
 import { setThreadMuted, setThreadsPinned } from "@/services/threads/threadActions";
-import { deleteDraftsForThread } from "@/services/gmail/draftDeletion";
-import { getGmailClient } from "@/services/gmail/tokenManager";
 import { getMessagesForThread } from "@/services/db/messages";
 import { parseUnsubscribeUrl } from "@/components/email/MessageItem";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -207,56 +205,22 @@ async function executeAction(actionId: string): Promise<void> {
           await archiveThread(threadAccountId(id, activeAccountId), id, []);
         }
       } else if (selectedId && activeAccountId) {
-        await archiveThread(activeAccountId, selectedId, []);
+        await archiveThread(threadAccountId(selectedId, activeAccountId), selectedId, []);
       }
       break;
     }
     case "action.delete": {
-      const deleteLabelCtx = getActiveLabel();
-      const isTrashView = deleteLabelCtx === "trash";
-      const isDraftsView = deleteLabelCtx === "drafts";
       const multiDeleteIds = useThreadStore.getState().selectedThreadIds;
-      if (multiDeleteIds.size > 0 && activeAccountId) {
-        const ids = [...multiDeleteIds];
-        for (const id of ids) {
-          if (isTrashView) {
-            await permanentDeleteThread(threadAccountId(id, activeAccountId), id, []);
-            await deleteThreadFromDb(threadAccountId(id, activeAccountId), id);
-          } else if (isDraftsView) {
-            try {
-              const client = await getGmailClient(activeAccountId);
-              await deleteDraftsForThread(client, activeAccountId, id);
-              useThreadStore.getState().removeThread(id);
-            } catch (err) {
-              console.error("Draft delete failed:", err);
-            }
-          } else {
-            await trashThread(threadAccountId(id, activeAccountId), id, []);
-          }
-        }
-      } else if (selectedId && activeAccountId) {
-        if (isTrashView) {
-          await permanentDeleteThread(activeAccountId, selectedId, []);
-          await deleteThreadFromDb(activeAccountId, selectedId);
-        } else if (isDraftsView) {
-          try {
-            const client = await getGmailClient(activeAccountId);
-            await deleteDraftsForThread(client, activeAccountId, selectedId);
-            useThreadStore.getState().removeThread(selectedId);
-          } catch (err) {
-            console.error("Draft delete failed:", err);
-          }
-        } else {
-          await trashThread(activeAccountId, selectedId, []);
-        }
-      }
+      if (!activeAccountId) break;
+      const ids = multiDeleteIds.size > 0 ? [...multiDeleteIds] : selectedId ? [selectedId] : [];
+      await deleteThreads(ids.map((id) => ({ id, accountId: threadAccountId(id, activeAccountId) })), getActiveLabel());
       break;
     }
     case "action.star": {
       if (selectedId && activeAccountId) {
         const thread = threads.find((t) => t.id === selectedId);
         if (thread) {
-          await starThread(activeAccountId, selectedId, [], !thread.isStarred);
+          await starThread(threadAccountId(selectedId, activeAccountId), selectedId, [], !thread.isStarred);
         }
       }
       break;
@@ -270,7 +234,7 @@ async function executeAction(actionId: string): Promise<void> {
           await spamThread(threadAccountId(id, activeAccountId), id, [], !isSpamView);
         }
       } else if (selectedId && activeAccountId) {
-        await spamThread(activeAccountId, selectedId, [], !isSpamView);
+        await spamThread(threadAccountId(selectedId, activeAccountId), selectedId, [], !isSpamView);
       }
       break;
     }
@@ -278,7 +242,7 @@ async function executeAction(actionId: string): Promise<void> {
       if (selectedId && activeAccountId) {
         const thread = threads.find((t) => t.id === selectedId);
         if (thread) {
-          await setThreadsPinned([{ id: selectedId, accountId: activeAccountId }], !thread.isPinned);
+          await setThreadsPinned([{ id: selectedId, accountId: threadAccountId(selectedId, activeAccountId) }], !thread.isPinned);
         }
       }
       break;
@@ -294,13 +258,13 @@ async function executeAction(actionId: string): Promise<void> {
     case "action.unsubscribe": {
       if (selectedId && activeAccountId) {
         try {
-          const msgs = await getMessagesForThread(activeAccountId, selectedId);
+          const msgs = await getMessagesForThread(threadAccountId(selectedId, activeAccountId), selectedId);
           const unsubMsg = msgs.find((m) => m.list_unsubscribe);
           if (unsubMsg) {
             const url = parseUnsubscribeUrl(unsubMsg.list_unsubscribe!);
             if (url) {
               await openUrl(url);
-              await archiveThread(activeAccountId, selectedId, []);
+              await archiveThread(threadAccountId(selectedId, activeAccountId), selectedId, []);
             }
           }
         } catch (err) {
@@ -319,7 +283,7 @@ async function executeAction(actionId: string): Promise<void> {
         }
       } else if (selectedId && activeAccountId) {
         const thread = threads.find((t) => t.id === selectedId);
-        if (thread) await setThreadMuted({ id: selectedId, accountId: activeAccountId }, !thread.isMuted);
+        if (thread) await setThreadMuted({ id: selectedId, accountId: threadAccountId(selectedId, activeAccountId) }, !thread.isMuted);
       }
       break;
     }

@@ -1,7 +1,10 @@
 import {
+  claimScheduledEmail,
   getPendingScheduledEmails,
   updateScheduledEmailStatus,
 } from "../db/scheduledEmails";
+import { getReplyHeaders } from "../db/messages";
+import { splitAddresses } from "@/utils/replyRecipients";
 import { getGmailClient } from "../gmail/tokenManager";
 import { buildRawEmail, type EmailAttachment } from "@/utils/emailBuilder";
 import { getAccount } from "../db/accounts";
@@ -10,7 +13,14 @@ import { createBackgroundChecker } from "../backgroundCheckers";
 /**
  * Check for scheduled emails that are ready to be sent.
  */
-async function checkScheduledEmails(): Promise<void> {
+let running: Promise<void> | null = null;
+
+function checkScheduledEmails(): Promise<void> {
+  if (!running) running = sendDue().finally(() => { running = null; });
+  return running;
+}
+
+async function sendDue(): Promise<void> {
   const pending = await getPendingScheduledEmails();
 
   for (const email of pending) {
@@ -21,8 +31,8 @@ async function checkScheduledEmails(): Promise<void> {
         continue;
       }
 
-      // Mark as "sending" BEFORE attempting send to prevent duplicate sends
-      await updateScheduledEmailStatus(email.id, "sending");
+      // Claim it before sending; another run may already have
+      if (!(await claimScheduledEmail(email.id))) continue;
 
       const client = await getGmailClient(email.account_id);
 
@@ -36,15 +46,14 @@ async function checkScheduledEmails(): Promise<void> {
         }
       }
 
+      const replyHeaders = await getReplyHeaders(email.account_id, email.reply_to_message_id);
       const raw = buildRawEmail({
         from: account.email,
-        to: email.to_addresses.split(",").map((a) => a.trim()),
-        cc: email.cc_addresses
-          ? email.cc_addresses.split(",").map((a) => a.trim())
-          : undefined,
-        bcc: email.bcc_addresses
-          ? email.bcc_addresses.split(",").map((a) => a.trim())
-          : undefined,
+        to: splitAddresses(email.to_addresses),
+        cc: email.cc_addresses ? splitAddresses(email.cc_addresses) : undefined,
+        bcc: email.bcc_addresses ? splitAddresses(email.bcc_addresses) : undefined,
+        inReplyTo: replyHeaders.inReplyTo,
+        references: replyHeaders.references,
         subject: email.subject ?? "",
         htmlBody: email.body_html,
         threadId: email.thread_id ?? undefined,

@@ -124,7 +124,8 @@ async function executeSingleAction(
 
     case "snooze":
       if (action.params?.snoozeDuration) {
-        const until = Date.now() + action.params.snoozeDuration;
+        // snooze_until is in seconds; the duration is in ms.
+        const until = Math.floor((Date.now() + action.params.snoozeDuration) / 1000);
         await Promise.all(threadIds.map((id) => snoozeThread(accountId, id, until)));
       }
       break;

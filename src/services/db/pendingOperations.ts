@@ -66,6 +66,29 @@ export async function updateOperationStatus(
   );
 }
 
+/** Claims a pending operation for this run; false when another run already took it. */
+export async function claimOperation(id: string): Promise<boolean> {
+  const db = await getDb();
+  const result = await db.execute(
+    `UPDATE pending_operations SET status = 'executing' WHERE id = $1 AND status = 'pending'`,
+    [id],
+  );
+  return result.rowsAffected > 0;
+}
+
+/**
+ * Operations left 'executing' by a crash or quit. Re-running a send could deliver it twice,
+ * so sends are marked failed for the user to check; other operations are safe to retry.
+ */
+export async function recoverInterruptedOperations(): Promise<void> {
+  const db = await getDb();
+  await db.execute(
+    `UPDATE pending_operations SET status = 'failed', error_message = 'Interrupted while sending: check Sent before retrying'
+     WHERE status = 'executing' AND operation_type = 'sendMessage'`,
+  );
+  await db.execute(`UPDATE pending_operations SET status = 'pending' WHERE status = 'executing'`);
+}
+
 export async function deleteOperation(id: string): Promise<void> {
   const db = await getDb();
   await db.execute(`DELETE FROM pending_operations WHERE id = $1`, [id]);

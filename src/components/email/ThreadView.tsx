@@ -73,7 +73,9 @@ async function handlePopOut(thread: Thread) {
 }
 
 export function ThreadView({ thread }: ThreadViewProps) {
-  const activeAccountId = useAccountStore((s) => s.activeAccountId);
+  const selectedAccountId = useAccountStore((s) => s.activeAccountId);
+  // This view is one thread: it belongs to the thread's own account (unified inbox).
+  const activeAccountId = thread.accountId ?? selectedAccountId;
   const contactSidebarVisible = useUIStore((s) => s.contactSidebarVisible);
   const toggleContactSidebar = useUIStore((s) => s.toggleContactSidebar);
   const taskSidebarVisible = useUIStore((s) => s.taskSidebarVisible);

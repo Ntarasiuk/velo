@@ -2,6 +2,8 @@ import { createBackgroundChecker, type BackgroundChecker } from "../backgroundCh
 import { useUIStore } from "@/stores/uiStore";
 import {
   getPendingOperations,
+  claimOperation,
+  recoverInterruptedOperations,
   updateOperationStatus,
   deleteOperation,
   incrementRetry,
@@ -14,10 +16,27 @@ import { classifyError } from "@/utils/networkErrors";
 const BATCH_SIZE = 50;
 
 let checker: BackgroundChecker | null = null;
+/** One run at a time: the timer and a back-online flush must not both execute the same operation. */
+let running: Promise<void> | null = null;
+let recovered = false;
 
-async function processQueue(): Promise<void> {
+function processQueue(): Promise<void> {
+  if (!running) {
+    running = runQueue().finally(() => {
+      running = null;
+    });
+  }
+  return running;
+}
+
+async function runQueue(): Promise<void> {
   // Skip if offline
   if (!useUIStore.getState().isOnline) return;
+
+  if (!recovered) {
+    recovered = true;
+    await recoverInterruptedOperations();
+  }
 
   // Compact first to eliminate redundant ops
   await compactQueue();
@@ -31,8 +50,8 @@ async function processQueue(): Promise<void> {
 
   for (const op of ops) {
     try {
-      // Mark as executing
-      await updateOperationStatus(op.id, "executing");
+      // Mark as executing; skip it if something else claimed it first
+      if (!(await claimOperation(op.id))) continue;
 
       // Parse params and execute
       const params = JSON.parse(op.params) as Record<string, unknown>;
