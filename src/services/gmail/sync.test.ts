@@ -58,6 +58,7 @@ function fakeClient(opts: FakeClientOptions = {}) {
     modifyThread: vi.fn().mockResolvedValue({}),
     listLabels: vi.fn().mockResolvedValue({ labels: [{ id: "INBOX", name: "INBOX", type: "system" }] }),
     listThreads: vi.fn(async () => pages.shift() ?? { threads: [] }),
+    getProfile: vi.fn(async () => ({ emailAddress: "me@example.com", messagesTotal: 0, threadsTotal: 0, historyId: "100" })),
   };
   return { client: client as unknown as GmailClient & typeof client, calls: fake.calls };
 }
@@ -232,7 +233,7 @@ describe("deltaSync", () => {
 });
 
 describe("initialSync", () => {
-  it("lists 500 ids a page, fetches threads 50 per batch and stores the newest history id", async () => {
+  it("lists 500 ids a page, fetches threads 50 per batch and stores the history id from before listing", async () => {
     const ids = Array.from({ length: 120 }, (_, i) => ({ id: `t${i}` }));
     const { client, calls } = fakeClient({
       pages: [{ threads: ids.slice(0, 100), nextPageToken: "p2" }, { threads: ids.slice(100) }],
@@ -254,7 +255,8 @@ describe("initialSync", () => {
     const [{ n }] = await db.select<{ n: number }[]>("SELECT COUNT(*) AS n FROM threads");
     expect(n).toBe(119);
     const [acct] = await db.select<{ history_id: string }[]>("SELECT history_id FROM accounts");
-    expect(acct!.history_id).toBe("999");
+    // From getProfile before listing, so changes during the sync are replayed by the next delta.
+    expect(acct!.history_id).toBe("100");
     expect(progress).toHaveBeenLastCalledWith({ phase: "done", current: 120, total: 120 });
     const [m] = await db.select<{ label_ids: string }[]>("SELECT label_ids FROM messages WHERE id = 'm-t0'");
     expect(JSON.parse(m!.label_ids)).toEqual(["INBOX"]);

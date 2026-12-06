@@ -185,6 +185,8 @@ export interface ApplyHistoryDeps {
   afterThread: (thread: AppliedThread) => Promise<void>;
   /** True when local changes are waiting to reach the server: leave the thread alone. */
   hasPendingLocalChanges: (threadId: string) => Promise<boolean>;
+  /** A thread could not be fully fetched (not a 404): its new messages are missing. */
+  onIncomplete?: (threadId: string) => void;
 }
 
 /**
@@ -425,7 +427,10 @@ export async function applyHistoryDelta(
         }
 
         const aggregate = await recomputeThreadFromMessages(accountId, threadId);
-        if (incomplete.has(threadId)) await clearMessageLabelIds(accountId, [threadId]);
+        if (incomplete.has(threadId)) {
+          deps.onIncomplete?.(threadId);
+          await clearMessageLabelIds(accountId, [threadId]);
+        }
         if (!aggregate) return;
         const result: AppliedThread = {
           threadId,
@@ -439,6 +444,7 @@ export async function applyHistoryDelta(
         await deps.afterThread(result);
       } catch (err) {
         console.error(`Failed to re-sync thread ${threadId}:`, err);
+        deps.onIncomplete?.(threadId);
         // Labels may now be half-applied; re-read this thread next time it changes.
         await clearMessageLabelIds(accountId, [threadId]).catch(() => {});
       }

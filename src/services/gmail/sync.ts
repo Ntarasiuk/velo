@@ -201,7 +201,8 @@ export async function initialSync(
   // Load auto-archive categories once for the whole sync
   const autoArchiveCategories = await loadAutoArchiveCategories();
 
-  let historyId = "0";
+  // Start delta sync from before the listing, so changes made while it runs are replayed, not lost.
+  const { historyId } = await client.getProfile();
   let listed = 0;
   let stored = 0;
   let listingDone = false;
@@ -219,9 +220,6 @@ export async function initialSync(
             throw new Error(`Gmail API error: ${part.status} ${part.text}`);
           }
           const thread = part.body;
-          if (thread.historyId && BigInt(thread.historyId) > BigInt(historyId)) {
-            historyId = thread.historyId;
-          }
           if (!thread.messages || thread.messages.length === 0) return;
           const parsedMessages = thread.messages.map(parseGmailMessage);
           await processAndStoreThread(thread, accountId, parsedMessages, client, autoArchiveCategories);
@@ -337,8 +335,10 @@ export async function deltaSync(
     );
     const vipSenders = smartNotifications ? await getVipSenders(accountId) : new Set<string>();
     const newInboxMessageIds = delta.newInboxMessageIds;
+    const incomplete = new Set<string>();
 
     await applyHistoryDelta(client, accountId, delta, {
+      onIncomplete: (threadId) => incomplete.add(threadId),
       // Skip metadata overwrite for threads with pending local changes
       hasPendingLocalChanges: async (threadId) =>
         (await getPendingOpsForResource(accountId, threadId)).length > 0,
@@ -411,7 +411,13 @@ export async function deltaSync(
       },
     });
 
-    await updateGmailSyncState(accountId, delta.historyId);
+    // A thread that failed to fetch would never be fetched again once the history id moves past it:
+    // keep the old id so the next sync replays these changes (applying them again is harmless).
+    if (incomplete.size > 0) {
+      console.warn(`[deltaSync] ${incomplete.size} thread(s) incomplete; history id kept for a retry`);
+    } else {
+      await updateGmailSyncState(accountId, delta.historyId);
+    }
 
     // Fire-and-forget AI categorization for new threads
     import("@/services/ai/categorizationManager")

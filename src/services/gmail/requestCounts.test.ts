@@ -168,6 +168,7 @@ describe("Gmail request counts", () => {
     const TOTAL = 16_000;
     const meter = fakeGmail((_m, path) => {
       if (path.startsWith("/labels")) return [200, { labels: [] }];
+      if (path.startsWith("/profile")) return [200, { emailAddress: "me@example.com", messagesTotal: 0, threadsTotal: 0, historyId: "70" }];
       if (path.startsWith("/threads?")) {
         const params = new URLSearchParams(path.split("?")[1]);
         const start = Number(params.get("pageToken") ?? 0);
@@ -182,7 +183,7 @@ describe("Gmail request counts", () => {
     await initialSync(client, "acc", 365);
     const [{ n }] = await db.select<{ n: number }[]>("SELECT COUNT(*) AS n FROM threads");
     expect(n).toBe(TOTAL);
-    expect(meter.http).toBe(1 + 32 + 320);
+    expect(meter.http).toBe(1 + 1 + 32 + 320);
     report("Initial sync, 16,000 threads", { http: 1 + 160 + TOTAL, units: 1 + 160 * 10 + TOTAL * 120 }, meter);
   });
 });
