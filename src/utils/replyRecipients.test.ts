@@ -29,4 +29,9 @@ describe("replyRecipients", () => {
   it("never lists anyone twice", () => {
     expect(replyRecipients(msg({ to_addresses: "SAM@x.com", cc_addresses: "sam@x.com" }), ME, true)).toEqual({ to: ["sam@x.com"], cc: [] });
   });
+
+  it("a note to yourself replies to you rather than to no one", () => {
+    const note = msg({ from_address: "me@gmail.com", to_addresses: "me@gmail.com", cc_addresses: null });
+    expect(replyRecipients(note, ME, false).to).toEqual(["me@gmail.com"]);
+  });
 });

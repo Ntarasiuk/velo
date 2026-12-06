@@ -21,8 +21,8 @@ function hostOf(url: string): string | null {
 export async function addLinkClick(click: LinkClick): Promise<void> {
   const db = await getDb();
   await db.execute(
-    `INSERT INTO link_clicks (id, account_id, thread_id, message_id, sender_address, url, host, link_text)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    `INSERT INTO link_clicks (id, account_id, thread_id, message_id, sender_address, url, host, link_text, clicked_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
     [
       crypto.randomUUID(),
       click.accountId,
@@ -32,6 +32,7 @@ export async function addLinkClick(click: LinkClick): Promise<void> {
       click.url,
       hostOf(click.url),
       click.linkText?.trim().slice(0, 200) || null,
+      Date.now(),
     ],
   );
 }

@@ -10,7 +10,7 @@ import { useThreadStore, type Thread } from "@/stores/threadStore";
 import { useComposerStore } from "@/stores/composerStore";
 import { useContextMenuStore } from "@/stores/contextMenuStore";
 import { markThreadRead } from "@/services/emailActions";
-import { recordSignal, runAs } from "@/services/signals";
+import { recordSignal, runAsSync } from "@/services/signals";
 import { getSetting } from "@/services/db/settings";
 import { getAllowlistedSenders } from "@/services/db/imageAllowlist";
 import { VolumeX } from "lucide-react";
@@ -158,7 +158,7 @@ export function ThreadView({ thread }: ThreadViewProps) {
     const markRead = () => {
       markedReadRef.current = thread.id;
       // Opening did this, not a choice to mark it read.
-      runAs("auto", () => markThreadRead(activeAccountId, thread.id, [], true)).catch((err) => {
+      runAsSync("auto", () => markThreadRead(activeAccountId, thread.id, [], true)).catch((err) => {
         console.error("Failed to mark thread as read:", err);
       });
     };

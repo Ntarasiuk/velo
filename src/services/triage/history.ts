@@ -56,6 +56,19 @@ export async function getSenderHistories(
     ),
     db.select<Row[]>(`SELECT DISTINCT sender_address AS s, account_id AS a, thread_id AS t FROM link_clicks WHERE sender_address IN (${marks})`, senders),
   ]);
+  // A Trash/Spam/Starred label put there by a rule, the agent or triage itself is not the user's verdict.
+  const machine = await db.select<{ a: string; t: string; kind: string }[]>(
+    `SELECT DISTINCT account_id AS a, thread_id AS t, kind FROM interaction_events
+     WHERE actor <> 'user' AND sender_address IN (${marks}) AND kind IN ('trash', 'spam', 'star')
+     EXCEPT SELECT DISTINCT account_id, thread_id, kind FROM interaction_events
+     WHERE actor = 'user' AND sender_address IN (${marks}) AND kind IN ('trash', 'spam', 'star')`,
+    senders,
+  );
+  const byMachine = new Set(machine.map((m) => `${m.a}\u0000${m.t}\u0000${m.kind === "star" ? "STARRED" : "TRASH"}`));
+  const userLabelled = labelled.filter((r) => {
+    const kind = r.label_id === "STARRED" ? "STARRED" : "TRASH";
+    return !byMachine.has(`${r.a}\u0000${r.t}\u0000${kind}`);
+  });
 
   for (const target of targets) {
     const sender = target.sender.toLowerCase();
@@ -78,8 +91,8 @@ export async function getSenderHistories(
     out.set(key, {
       threads: count(threads),
       replied: Math.max(count(replied), kinds(["reply"])),
-      trashed: Math.max(count(labelled as Row[], (r) => (r as Row & { label_id: string }).label_id !== "STARRED"), kinds(["trash", "spam"])),
-      starred: Math.max(count(labelled as Row[], (r) => (r as Row & { label_id: string }).label_id === "STARRED"), kinds(["star"])),
+      trashed: Math.max(count(userLabelled as Row[], (r) => (r as Row & { label_id: string }).label_id !== "STARRED"), kinds(["trash", "spam"])),
+      starred: Math.max(count(userLabelled as Row[], (r) => (r as Row & { label_id: string }).label_id === "STARRED"), kinds(["star"])),
       opened: kinds(["open"]),
       clicked: count(clicks),
       unsubscribed: ev.some((e) => e.kind === "unsubscribe"),

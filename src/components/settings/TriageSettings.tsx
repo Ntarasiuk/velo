@@ -4,7 +4,7 @@ import { Switch } from "@/components/ui/Switch";
 import { Button } from "@/components/ui/Button";
 import { getSetting, setSetting } from "@/services/db/settings";
 import { ACTIONS, type ActionMode, type Modes } from "@/services/triage/policy";
-import { getModes, getPersonalModel, isModelInstalled, maybeLearn, runTriage, setMode } from "@/services/triage/triage";
+import { getModes, getPersonalModel, isModelInstalled, maybeLearn, resetAutoSince, runTriage, setMode } from "@/services/triage/triage";
 
 const MODE_OPTIONS = [
   { value: "auto", label: "Automatic" },
@@ -16,7 +16,7 @@ const MODE_OPTIONS = [
 export function TriageSettings() {
   const [installed, setInstalled] = useState<boolean | null>(null);
   const [enabled, setEnabled] = useState(true);
-  const [askClaude, setAskClaude] = useState(true);
+  const [askClaude, setAskClaude] = useState(false);
   const [modes, setModes] = useState<Modes | null>(null);
   const [learned, setLearned] = useState<number | null>(null);
   const [status, setStatus] = useState<string | null>(null);
@@ -24,7 +24,7 @@ export function TriageSettings() {
   useEffect(() => {
     void isModelInstalled().then(setInstalled);
     void getSetting("triage_enabled").then((v) => setEnabled(v !== "false"));
-    void getSetting("triage_ask_claude").then((v) => setAskClaude(v !== "false"));
+    void getSetting("triage_ask_claude").then((v) => setAskClaude(v === "true"));
     void getModes().then(setModes);
     void getPersonalModel().then((m) => setLearned(m?.trainedOn ?? null));
   }, []);
@@ -56,7 +56,7 @@ export function TriageSettings() {
         <div>
           <span className="text-sm text-text-secondary">Sort incoming mail</span>
           <p className="text-xs text-text-tertiary mt-0.5">
-            A model on this Mac decides what needs you, what can wait and what is noise. Mail never leaves the machine.
+            A model on this Mac decides what needs you, what can wait and what is noise. Mail stays on this Mac unless "Ask Claude when unsure" is on.
           </p>
         </div>
         <Switch
@@ -66,6 +66,8 @@ export function TriageSettings() {
           onCheckedChange={(on) => {
             setEnabled(on);
             void setSetting("triage_enabled", on ? "true" : "false");
+            // Automatic actions start from now, not from when it was first on.
+            if (on) void resetAutoSince();
           }}
           className="ml-4"
         />
@@ -73,7 +75,7 @@ export function TriageSettings() {
       <div className="flex items-center justify-between">
         <div>
           <span className="text-sm text-text-secondary">Ask Claude when unsure</span>
-          <p className="text-xs text-text-tertiary mt-0.5">Up to six borderline emails per sync get a second opinion from your Claude subscription</p>
+          <p className="text-xs text-text-tertiary mt-0.5">Up to six borderline emails per sync are sent to your AI provider for a second opinion</p>
         </div>
         <Switch
           size="md"

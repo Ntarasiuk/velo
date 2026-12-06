@@ -16,6 +16,9 @@ export async function runAgentCommand(tool: string | null, args: Record<string, 
   const found = TOOLS.find((t) => t.name === tool);
   if (!found) return { error: `Unknown tool: ${tool}` };
   try {
+    // run_triage can take minutes and marks its own actions; wrapping it would count the user's
+    // actions in that time as the agent's.
+    if (found.name === "run_triage") return { result: await found.run(args ?? {}) };
     return { result: await runAs("agent", () => found.run(args ?? {})) };
   } catch (err) {
     return { error: err instanceof Error ? err.message : String(err) };

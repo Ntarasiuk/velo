@@ -2,6 +2,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { getDb } from "@/services/db/connection";
 import { getSetting, setSetting } from "@/services/db/settings";
 import {
+  getDecision,
+  getRefusedActions,
   getUndecidedInboxThreads,
   saveDecision,
   type ActionRef,
@@ -102,13 +104,33 @@ async function getPersonalModel(): Promise<PersonalModel | null> {
   }
 }
 
-/** Automatic actions only touch mail that arrived after triage was switched on. */
-async function autoSince(): Promise<number> {
-  const v = await getSetting("triage_auto_since");
+/**
+ * Automatic actions only touch mail that arrived after triage was switched on for that account.
+ * Each account gets its own start, so an account added later doesn't have its existing mail acted on.
+ */
+async function autoSince(accountId: string): Promise<number> {
+  const key = `triage_auto_since:${accountId}`;
+  const v = await getSetting(key);
   if (v) return Number(v);
-  const now = Date.now();
-  await setSetting("triage_auto_since", String(now));
-  return now;
+  // Accounts triage already worked on keep the original start; a new one starts now.
+  const legacy = await getSetting("triage_auto_since");
+  const db = await getDb();
+  const seen = await db.select<{ n: number }[]>(
+    "SELECT 1 AS n FROM thread_decisions WHERE account_id = $1 AND source <> 'training' LIMIT 1",
+    [accountId],
+  );
+  const start = legacy && seen.length > 0 ? Number(legacy) : Date.now();
+  await setSetting(key, String(start));
+  return start;
+}
+
+/** Turning triage (back) on: automatic actions start from now, not from the first time it was on. */
+export async function resetAutoSince(): Promise<void> {
+  const db = await getDb();
+  const now = String(Date.now());
+  const accounts = await db.select<{ id: string }[]>("SELECT id FROM accounts");
+  await Promise.all(accounts.map((a) => setSetting(`triage_auto_since:${a.id}`, now)));
+  await setSetting("triage_auto_since", now);
 }
 
 // ---------------------------------------------------------------------------
@@ -289,7 +311,7 @@ export interface RunSummary {
  */
 async function decideBatch(
   pending: { account_id: string; thread_id: string; message_id: string }[],
-  opts: { live: boolean; modes: Modes; autoFrom: number; personal: PersonalModel | null; claudeBudget: { left: number } },
+  opts: { live: boolean; modes: Modes; autoFrom: (accountId: string) => Promise<number>; personal: PersonalModel | null; claudeBudget: { left: number } },
   summary: RunSummary,
 ): Promise<void> {
   const messages = await getMessages(pending);
@@ -309,6 +331,7 @@ async function decideBatch(
         return [m.thread_id, stateOf(m, describeHistory(h))];
       }),
     );
+    const autoFrom = await opts.autoFrom(accountId);
     const answers = await askModel(
       rows.map((m) => ({ key: m.thread_id, state: states.get(m.thread_id)! })),
       questions(labels),
@@ -335,19 +358,31 @@ async function decideBatch(
         }
       }
 
-      const { apply, suggest } = opts.live
-        ? plan(outcome, opts.modes, m.last_message_at >= opts.autoFrom)
+      const planned = opts.live
+        ? plan(outcome, opts.modes, m.last_message_at >= autoFrom)
         : { apply: [], suggest: [] };
-      const applied: ActionRef[] = [];
-      for (const ref of apply) if (await applyAction(accountId, m.thread_id, ref)) applied.push(ref);
-      summary.applied += applied.length;
+      // A new message re-decides the thread: keep what was already done, and never redo or re-offer
+      // an action the user undid or dismissed here.
+      const previous = opts.live ? await getDecision(accountId, m.thread_id) : null;
+      const refused = opts.live ? await getRefusedActions(accountId, m.thread_id) : new Set<string>();
+      const sameRef = (a: ActionRef, b: ActionRef) => a.action === b.action && (a.labelId ?? null) === (b.labelId ?? null);
+      const kept = previous && previous.source !== "training" ? previous.applied : [];
+      const fresh = (r: ActionRef) => !refused.has(r.action) && !kept.some((k) => sameRef(k, r));
+      const applied: ActionRef[] = [...kept];
+      for (const ref of planned.apply.filter(fresh)) {
+        if (await applyAction(accountId, m.thread_id, ref)) {
+          applied.push(ref);
+          summary.applied++;
+        }
+      }
+      const suggest = planned.suggest.filter((r) => fresh(r) && !applied.some((a) => sameRef(a, r)));
 
       const decision: Decision = {
         account_id: accountId,
         thread_id: m.thread_id,
         message_id: m.id,
         decided_at: Date.now(),
-        source,
+        source: opts.live ? source : "training",
         tier: outcome.tier,
         tier_override: null,
         needs_p: outcome.needsP,
@@ -363,7 +398,7 @@ async function decideBatch(
         dismissed: opts.live ? 0 : 1,
         model_answers: JSON.stringify({ ...model, hasList: !!m.list_unsubscribe }),
       };
-      await saveDecision(decision);
+      await saveDecision(decision, { keepExisting: !opts.live });
       summary.decided++;
       summary.byTier[outcome.tier]++;
     }
@@ -379,10 +414,17 @@ export function runTriage(): Promise<RunSummary> {
     const summary: RunSummary = { decided: 0, byTier: { needs_you: 0, can_wait: 0, noise: 0 }, applied: 0, askedClaude: 0 };
     try {
       if (!(await isTriageEnabled()) || !(await isModelInstalled())) return summary;
-      const [modes, personal, autoFrom, askClaudeSetting] = await Promise.all([
-        getModes(), getPersonalModel(), autoSince(), getSetting("triage_ask_claude"),
+      const [modes, personal, askClaudeSetting] = await Promise.all([
+        getModes(), getPersonalModel(), getSetting("triage_ask_claude"),
       ]);
-      const claudeBudget = { left: askClaudeSetting === "false" ? 0 : CLAUDE_PER_RUN };
+      // Off unless switched on: it sends the email to the configured AI provider.
+      const claudeBudget = { left: askClaudeSetting === "true" ? CLAUDE_PER_RUN : 0 };
+      const autoFromCache = new Map<string, Promise<number>>();
+      const autoFrom = (accountId: string) => {
+        let p = autoFromCache.get(accountId);
+        if (!p) autoFromCache.set(accountId, (p = autoSince(accountId)));
+        return p;
+      };
       const since = Date.now() - BACKFILL_DAYS * DAY;
       for (let round = 0; round < 20; round++) {
         const pending = await getUndecidedInboxThreads(since, BATCH);
@@ -424,6 +466,9 @@ async function backfillTraining(): Promise<void> {
   const db = await getDb();
   const firstInbound = `(SELECT m.id FROM messages m WHERE m.account_id = t.account_id AND m.thread_id = t.id
        AND LOWER(COALESCE(m.from_address, '')) NOT IN (SELECT e FROM me) ORDER BY m.date ASC LIMIT 1)`;
+  // Inbox mail inside the live window is for live triage; a training decision there would hide it.
+  const liveInbox = (since: string) => `(t.last_message_at >= ${since} AND EXISTS (SELECT 1 FROM thread_labels il
+       WHERE il.account_id = t.account_id AND il.thread_id = t.id AND il.label_id = 'INBOX'))`;
   // Replies are the rare outcome, so every thread the user answered is included; the rest is a sample.
   const replied = await db.select<{ account_id: string; thread_id: string; message_id: string }[]>(
     `WITH me AS (SELECT LOWER(email) AS e FROM accounts UNION SELECT LOWER(email) FROM send_as_aliases)
@@ -432,22 +477,23 @@ async function backfillTraining(): Promise<void> {
      JOIN messages m ON m.account_id = t.account_id AND m.thread_id = t.id AND LOWER(COALESCE(m.from_address, '')) NOT IN (SELECT e FROM me)
      JOIN messages r ON r.account_id = t.account_id AND r.thread_id = t.id AND r.date > m.date AND LOWER(r.from_address) IN (SELECT e FROM me)
      LEFT JOIN thread_decisions d ON d.account_id = t.account_id AND d.thread_id = t.id
-     WHERE d.thread_id IS NULL LIMIT 500`,
+     WHERE d.thread_id IS NULL AND NOT ${liveInbox("$1")} LIMIT 500`,
+    [Date.now() - BACKFILL_DAYS * DAY],
   );
   const sample = await db.select<{ account_id: string; thread_id: string; message_id: string }[]>(
     `WITH me AS (SELECT LOWER(email) AS e FROM accounts UNION SELECT LOWER(email) FROM send_as_aliases)
      SELECT t.account_id, t.id AS thread_id, ${firstInbound} AS message_id
      FROM threads t
      LEFT JOIN thread_decisions d ON d.account_id = t.account_id AND d.thread_id = t.id
-     WHERE d.thread_id IS NULL AND t.last_message_at >= $1
+     WHERE d.thread_id IS NULL AND t.last_message_at >= $1 AND NOT ${liveInbox("$3")}
      ORDER BY RANDOM() LIMIT $2`,
-    [Date.now() - 180 * DAY, TRAINING_SAMPLE],
+    [Date.now() - 180 * DAY, TRAINING_SAMPLE, Date.now() - BACKFILL_DAYS * DAY],
   );
   const pending = [...replied, ...sample].filter((r) => r.message_id);
   const summary: RunSummary = { decided: 0, byTier: { needs_you: 0, can_wait: 0, noise: 0 }, applied: 0, askedClaude: 0 };
   for (let i = 0; i < pending.length; i += BATCH) {
     await decideBatch(pending.slice(i, i + BATCH), {
-      live: false, modes: DEFAULT_MODES, autoFrom: Infinity, personal: null, claudeBudget: { left: 0 },
+      live: false, modes: DEFAULT_MODES, autoFrom: async () => Infinity, personal: null, claudeBudget: { left: 0 },
     }, summary);
   }
   await setSetting("triage_training_backfill", "v2");
@@ -469,6 +515,12 @@ interface TrainingRow {
 /** Labels from what the user did after the decision, or did with that thread at all for past mail. */
 export async function getTrainingRows(): Promise<TrainingRow[]> {
   const db = await getDb();
+  // The label came from a rule, the agent or triage itself, and the user never did the same.
+  const byMachineOnly = (kinds: string) =>
+    `(EXISTS (SELECT 1 FROM interaction_events e WHERE e.account_id = d.account_id AND e.thread_id = d.thread_id
+        AND e.actor <> 'user' AND e.kind IN ${kinds})
+      AND NOT EXISTS (SELECT 1 FROM interaction_events e WHERE e.account_id = d.account_id AND e.thread_id = d.thread_id
+        AND e.actor = 'user' AND e.kind IN ${kinds}))`;
   return db.select<TrainingRow[]>(
     `WITH me AS (SELECT LOWER(email) AS e FROM accounts UNION SELECT LOWER(email) FROM send_as_aliases)
      SELECT d.account_id, d.thread_id, d.model_answers, d.tier_override, d.decided_at,
@@ -476,10 +528,12 @@ export async function getTrainingRows(): Promise<TrainingRow[]> {
        EXISTS (SELECT 1 FROM messages r JOIN messages m ON m.account_id = r.account_id AND m.id = d.message_id
                WHERE r.account_id = d.account_id AND r.thread_id = d.thread_id AND r.date > m.date
                  AND LOWER(r.from_address) IN (SELECT e FROM me)) AS replied,
-       EXISTS (SELECT 1 FROM thread_labels l WHERE l.account_id = d.account_id AND l.thread_id = d.thread_id AND l.label_id IN ('TRASH', 'SPAM'))
+       (EXISTS (SELECT 1 FROM thread_labels l WHERE l.account_id = d.account_id AND l.thread_id = d.thread_id AND l.label_id IN ('TRASH', 'SPAM'))
+          AND NOT ${byMachineOnly("('trash', 'spam')")})
          OR EXISTS (SELECT 1 FROM interaction_events e WHERE e.account_id = d.account_id AND e.thread_id = d.thread_id
                     AND e.actor = 'user' AND e.kind IN ('trash', 'spam', 'unsubscribe')) AS trashed,
-       EXISTS (SELECT 1 FROM thread_labels l WHERE l.account_id = d.account_id AND l.thread_id = d.thread_id AND l.label_id = 'STARRED') AS starred,
+       (EXISTS (SELECT 1 FROM thread_labels l WHERE l.account_id = d.account_id AND l.thread_id = d.thread_id AND l.label_id = 'STARRED')
+          AND NOT ${byMachineOnly("('star')")}) AS starred,
        EXISTS (SELECT 1 FROM interaction_events e WHERE e.account_id = d.account_id AND e.thread_id = d.thread_id
                AND e.actor = 'user' AND e.kind = 'archive' AND e.was_unread = 1) AS archived_unread
      FROM thread_decisions d WHERE d.model_answers IS NOT NULL`,

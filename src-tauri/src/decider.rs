@@ -58,7 +58,7 @@ async fn exchange(running: &mut Running, mut request: Value) -> Result<Value, St
     loop {
         let mut reply = String::new();
         // Loading the model takes a while the first time; a batch of mail takes seconds.
-        let read = tokio::time::timeout(Duration::from_secs(300), running.stdout.read_line(&mut reply))
+        let read = tokio::time::timeout(Duration::from_secs(900), running.stdout.read_line(&mut reply))
             .await
             .map_err(|_| "Decision model timed out".to_string())?
             .map_err(|e| e.to_string())?;

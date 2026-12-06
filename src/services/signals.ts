@@ -38,6 +38,20 @@ export function runAs<T>(actor: Exclude<Actor, "user">, fn: () => T): T {
   }
 }
 
+/**
+ * Like runAs, but only for the synchronous part of `fn`. For actions that record their signal
+ * before their first await (executeEmailAction does), so user actions while it is still in
+ * flight are not misattributed.
+ */
+export function runAsSync<T>(actor: Exclude<Actor, "user">, fn: () => T): T {
+  active[actor]++;
+  try {
+    return fn();
+  } finally {
+    active[actor]--;
+  }
+}
+
 export type SignalValue = Record<string, string | number | boolean | null>;
 
 /** Never throws and never blocks the action it describes. */

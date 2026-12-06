@@ -16,6 +16,11 @@ import type { Thread } from "./stores/threadStore";
 
 export default function ThreadWindow() {
   useFlushSendOnClose();
+  // Replies from this window need your aliases, and its link clicks are recorded here.
+  useEffect(() => {
+    void import("@/services/myAddresses").then((m) => m.startMyAddresses()).catch(() => {});
+    void import("@/services/linkClicks").then((m) => m.startLinkClickRecorder()).catch(() => {});
+  }, []);
   const setTheme = useUIStore((s) => s.setTheme);
   const setFontScale = useUIStore((s) => s.setFontScale);
   const setColorTheme = useUIStore((s) => s.setColorTheme);

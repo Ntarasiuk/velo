@@ -280,11 +280,19 @@ fn external_links_plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
     tauri::plugin::Builder::new("external-links")
         .on_navigation(|webview, url| {
             let external = match url.scheme() {
-                "http" | "https" => !matches!(
-                    url.host_str(),
-                    Some("localhost" | "127.0.0.1" | "tauri.localhost")
-                ),
-                "mailto" | "tel" => true,
+                // Only the app's own origin loads in the window (the Vite dev server in dev builds);
+                // any other web link, localhost included, goes to the browser.
+                "http" | "https" => {
+                    let own = match url.host_str() {
+                        Some("tauri.localhost") => true,
+                        Some("localhost" | "127.0.0.1") => cfg!(debug_assertions) && url.port() == Some(1420),
+                        _ => false,
+                    };
+                    !own
+                }
+                // Links that belong to another app (Messages, Calendar, Zoom, Teams, FaceTime).
+                "mailto" | "tel" | "sms" | "webcal" | "facetime" | "facetime-audio" | "zoommtg" | "zoomus"
+                | "msteams" => true,
                 _ => false,
             };
             if external {

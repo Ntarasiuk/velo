@@ -57,8 +57,23 @@ export async function getDecision(accountId: string, threadId: string): Promise<
   return row ? { ...row, suggestions: parse(row.suggestions), applied: parse(row.applied) } : null;
 }
 
-export async function saveDecision(d: Decision): Promise<void> {
+/** `keepExisting`: only store when the thread has no decision yet (training must not overwrite live ones). */
+export async function saveDecision(d: Decision, opts: { keepExisting?: boolean } = {}): Promise<void> {
   const db = await getDb();
+  if (opts.keepExisting) {
+    await db.execute(
+      `INSERT INTO thread_decisions (account_id, thread_id, message_id, decided_at, source, tier, needs_p, noise_p, reply_p,
+         important_p, reference_p, label_id, label_p, reason, suggestions, applied, dismissed, model_answers)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+       ON CONFLICT(account_id, thread_id) DO NOTHING`,
+      [
+        d.account_id, d.thread_id, d.message_id, d.decided_at, d.source, d.tier, d.needs_p, d.noise_p, d.reply_p,
+        d.important_p, d.reference_p, d.label_id, d.label_p, d.reason, JSON.stringify(d.suggestions), JSON.stringify(d.applied),
+        d.dismissed, d.model_answers,
+      ],
+    );
+    return;
+  }
   // A correction the user made survives a new decision about the same thread.
   await db.execute(
     `INSERT INTO thread_decisions (account_id, thread_id, message_id, decided_at, source, tier, needs_p, noise_p, reply_p,
@@ -123,6 +138,26 @@ export interface PendingThread {
  * Inbox threads since `since` (ms) whose newest message from someone else has no decision yet.
  * Threads the user has written last are left out: the ball is in the other court.
  */
+/** Triage actions the user undid or dismissed on this thread: never apply or suggest them again. */
+export async function getRefusedActions(accountId: string, threadId: string): Promise<Set<string>> {
+  const db = await getDb();
+  const rows = await db.select<{ value: string | null }[]>(
+    `SELECT value FROM interaction_events WHERE account_id = $1 AND thread_id = $2 AND actor = 'user'
+       AND kind IN ('triage_undo', 'triage_dismiss')`,
+    [accountId, threadId],
+  );
+  const out = new Set<string>();
+  for (const r of rows) {
+    try {
+      const action = (JSON.parse(r.value ?? "{}") as { action?: string }).action;
+      if (action) out.add(action);
+    } catch {
+      // ignore malformed rows
+    }
+  }
+  return out;
+}
+
 export async function getUndecidedInboxThreads(since: number, limit: number): Promise<PendingThread[]> {
   const db = await getDb();
   return db.select(
@@ -140,7 +175,7 @@ export async function getUndecidedInboxThreads(since: number, limit: number): Pr
      SELECT x.account_id, x.thread_id, x.message_id, x.last_message_at FROM latest x
      LEFT JOIN thread_decisions d ON d.account_id = x.account_id AND d.thread_id = x.thread_id
      WHERE x.message_id IS NOT NULL AND COALESCE(x.mine_last, 0) = 0
-       AND (d.thread_id IS NULL OR d.message_id IS NOT x.message_id)
+       AND (d.thread_id IS NULL OR d.message_id IS NOT x.message_id OR d.source = 'training')
      ORDER BY x.last_message_at DESC LIMIT $2`,
     [since, limit],
   );

@@ -16,3 +16,13 @@ export function myAddresses(): Set<string> {
   for (const a of useAccountStore.getState().accounts) if (a.email) mine.add(a.email.toLowerCase());
   return mine;
 }
+
+let watching = false;
+
+/** Loads aliases now and again after each sync (an account or alias added later counts too). */
+export function startMyAddresses(): void {
+  void loadMyAddresses().catch(() => {});
+  if (watching) return;
+  watching = true;
+  window.addEventListener("velo-sync-done", () => void loadMyAddresses().catch(() => {}));
+}

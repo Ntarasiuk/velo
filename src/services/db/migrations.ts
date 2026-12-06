@@ -947,6 +947,16 @@ const MIGRATIONS = [
       ALTER TABLE thread_decisions ADD COLUMN model_answers TEXT;
     `,
   },
+  {
+    version: 32,
+    description: "Mark training-only decisions so live triage re-decides them; link click times in ms",
+    sql: `
+      UPDATE thread_decisions SET source = 'training'
+        WHERE dismissed = 1 AND NOT EXISTS (SELECT 1 FROM interaction_events e
+          WHERE e.account_id = thread_decisions.account_id AND e.thread_id = thread_decisions.thread_id AND e.kind = 'triage_done');
+      UPDATE link_clicks SET clicked_at = clicked_at * 1000 WHERE clicked_at < 100000000000;
+    `,
+  },
 ];
 
 /**

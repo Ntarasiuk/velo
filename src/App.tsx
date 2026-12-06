@@ -392,7 +392,7 @@ export default function App() {
       void import("@/services/agentBridge").then((m) => m.startAgentBridge()).catch(() => {});
       void import("@/services/linkClicks").then((m) => m.startLinkClickRecorder()).catch(() => {});
       void import("@/services/triage/scheduler").then((m) => m.startTriage()).catch(() => {});
-      void import("@/services/myAddresses").then((m) => m.loadMyAddresses()).catch(() => {});
+      void import("@/services/myAddresses").then((m) => m.startMyAddresses()).catch(() => {});
       invoke("close_splashscreen").catch(() => {});
     }
 

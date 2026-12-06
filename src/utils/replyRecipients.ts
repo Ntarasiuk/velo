@@ -61,6 +61,14 @@ export function replyRecipients(msg: ReplySource, mine: ReadonlySet<string>, all
     for (const e of replyTo.length > 0 ? replyTo : sender ? [sender] : []) add(to, e);
     if (all) for (const e of addresses(msg.to_addresses)) add(to, e);
   }
+  // Nobody left (a note to yourself, or no sender): reply to the original address rather than to no one.
+  if (to.length === 0) {
+    const fallback = fromMe ? (addresses(msg.to_addresses)[0] ?? sender) : (replyTo[0] ?? sender ?? addresses(msg.to_addresses)[0]);
+    if (fallback) {
+      seen.add(fallback);
+      to.push(fallback);
+    }
+  }
   if (!all) return { to: fromMe ? to : to.slice(0, Math.max(1, replyTo.length)), cc: [] };
 
   const cc: string[] = [];
