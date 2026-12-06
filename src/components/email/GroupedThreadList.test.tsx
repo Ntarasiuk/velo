@@ -107,7 +107,7 @@ describe("GroupedThreadList", () => {
       fromAddress: `s${i}@example.com`,
     }));
     renderList(threads);
-    expect(screen.getByText("2,000 senders · 2,000 conversations")).toBeInTheDocument();
+    expect(screen.getByText("2,000 conversations from 2,000 senders")).toBeInTheDocument();
     const headers = screen.getAllByRole("button", { expanded: false });
     expect(headers.length).toBeGreaterThan(5);
     expect(headers.length).toBeLessThan(40);

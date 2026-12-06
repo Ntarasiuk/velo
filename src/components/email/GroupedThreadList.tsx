@@ -14,8 +14,9 @@ import { runBulkThreadAction, unsubscribeFromSender, type BulkAction } from "@/s
 const GROUP_PAGE = 50;
 
 const GROUP_NOUN: Record<Exclude<GroupBy, "none">, string> = { sender: "sender", domain: "domain", subject: "subject", time: "period" };
+const GROUP_JOIN: Record<Exclude<GroupBy, "none">, string> = { sender: "from", domain: "from", subject: "in", time: "over" };
 
-const ROW_ESTIMATE: Record<GroupRow["kind"], number> = { summary: 29, group: 52, thread: 56, more: 37 };
+const ROW_ESTIMATE: Record<GroupRow["kind"], number> = { summary: 36, group: 48, thread: 56, more: 36 };
 /** An open inline thread is far taller than a row; measuring corrects it. */
 const EXPANDED_ESTIMATE = 600;
 
@@ -121,8 +122,8 @@ export function GroupedThreadList({
         switch (row.kind) {
           case "summary":
             content = (
-              <div className="px-4 py-1.5 text-xs text-text-tertiary border-b border-border-secondary">
-                {groups.length.toLocaleString()} {GROUP_NOUN[groupBy]}{groups.length === 1 ? "" : "s"} · {threads.length.toLocaleString()} conversations
+              <div className="px-5 pt-3 pb-1.5 text-[11px] font-medium tracking-wide text-text-tertiary tabular-nums">
+                {threads.length.toLocaleString()} conversations {GROUP_JOIN[groupBy]} {groups.length.toLocaleString()} {GROUP_NOUN[groupBy]}{groups.length === 1 ? "" : "s"}
               </div>
             );
             break;
@@ -142,7 +143,7 @@ export function GroupedThreadList({
             break;
           case "thread":
             content = (
-              <div className="pl-4 flow-root">
+              <div className="pl-5 flow-root">
                 <ListThread
                   thread={row.thread}
                   isSelected={row.thread.id === selectedThreadId}
@@ -184,11 +185,11 @@ const ShowMoreRow = memo(function ShowMoreRow({
   onShowMore: (groupKey: string) => void;
 }) {
   return (
-    <div className="pl-4">
+    <div className="pl-5">
       <Button
         variant="ghost"
         onClick={() => onShowMore(groupKey)}
-        className="w-full h-auto! justify-start! rounded-none! px-4! py-2! font-normal! text-accent! hover:text-accent! border-b border-border-secondary"
+        className="h-auto! justify-start! rounded-md! px-3! py-2! text-[13px]! font-medium! text-accent! hover:text-accent-hover! hover:bg-transparent!"
       >
         Show {count} more
       </Button>
@@ -230,7 +231,7 @@ const GroupHeader = memo(function GroupHeader({
         e.stopPropagation();
         return onAction(group, action);
       }}
-      className={`text-text-secondary! hover:bg-bg-tertiary! ${danger ? "hover:text-danger!" : ""}`}
+      className={`size-7! rounded-md! text-text-tertiary! hover:text-text-primary! hover:bg-bg-tertiary! ${danger ? "hover:text-danger!" : ""}`}
     />
   );
 
@@ -249,44 +250,54 @@ const GroupHeader = memo(function GroupHeader({
       }}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      onFocus={() => setFocused(true)}
+      // Keyboard focus shows the actions; a click's focus doesn't, so they don't linger after the pointer leaves.
+      onFocus={(e) => setFocused(e.currentTarget.matches(":focus-visible") || e.target !== e.currentTarget)}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false);
       }}
-      className="w-full flex items-center gap-3 px-4 py-2.5 border-b border-border-secondary hover:bg-bg-hover cursor-pointer select-none"
+      className="group/header mx-2 my-px flex h-12 items-center gap-3 rounded-lg px-3 cursor-default select-none outline-none transition-colors duration-150 hover:bg-bg-hover focus-visible:bg-bg-hover"
     >
-      <ChevronRight
-        size={14}
-        className={`text-text-tertiary transition-transform shrink-0 ${isExpanded ? "rotate-90" : ""}`}
-      />
-      {showAvatar && (
-        <div className="w-7 h-7 rounded-full bg-text-tertiary text-white text-xs font-medium flex items-center justify-center shrink-0 overflow-hidden">
+      {showAvatar ? (
+        <div className="relative size-8 shrink-0 overflow-hidden rounded-full bg-linear-to-b from-[#a8adb8] to-[#868a95] text-[13px] font-semibold text-white flex items-center justify-center shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.08)]">
           {avatarUrl ? (
-            <img src={avatarUrl} alt="" className="w-full h-full object-cover bg-white" />
+            <img src={avatarUrl} alt="" className="size-full object-cover bg-white" />
           ) : (
             (group.title[0] ?? "?").toUpperCase()
           )}
         </div>
-      )}
+      ) : null}
       <div className="flex-1 min-w-0">
-        <div className={`text-sm truncate ${group.unreadCount > 0 ? "font-semibold text-text-primary" : "text-text-secondary"}`}>
-          {group.title}
-        </div>
+        <div className="truncate text-[13px] font-semibold leading-tight text-text-primary">{group.title}</div>
         {(status ?? group.subtitle) && (
-          <div className="text-xs text-text-tertiary truncate">{status ?? group.subtitle}</div>
+          <div className={`mt-0.5 truncate text-[11px] leading-tight ${status ? "text-accent" : "text-text-tertiary"}`}>
+            {status ?? group.subtitle}
+          </div>
         )}
       </div>
-      {showActions && (
-        <div className="flex items-center shrink-0">
+      {showActions ? (
+        <div className="flex shrink-0 items-center gap-0.5 animate-[fadeIn_120ms_ease-out]">
           {group.unreadCount > 0 && actionButton("markRead", `Mark ${group.unreadCount} as read`, MailOpen)}
           {canUnsubscribe && actionButton("unsubscribe", "Unsubscribe from this sender", MailX)}
           {actionButton("archive", `Archive all ${count}`, Archive)}
           {canTrash && actionButton("trash", `Move all ${count} to trash`, Trash2, true)}
         </div>
+      ) : (
+        <div className="flex shrink-0 items-center gap-2 text-[12px] tabular-nums">
+          {group.unreadCount > 0 && (
+            <span className="flex items-center gap-1.5 font-medium text-accent" aria-label={`${group.unreadCount} unread`}>
+              <span className="size-1.5 rounded-full bg-accent" aria-hidden="true" />
+              {group.unreadCount}
+            </span>
+          )}
+          <span className="text-text-tertiary">{count}</span>
+        </div>
       )}
-      <span className="text-xs text-text-tertiary shrink-0 bg-bg-tertiary rounded-full px-2 py-0.5 tabular-nums">
-        {group.unreadCount > 0 ? `${group.unreadCount} / ${count}` : count}
-      </span>
+      <ChevronRight
+        size={13}
+        strokeWidth={2.5}
+        aria-hidden="true"
+        className={`shrink-0 text-text-tertiary/70 transition-transform duration-200 ease-out ${isExpanded ? "rotate-90" : ""}`}
+      />
     </div>
   );
 });
