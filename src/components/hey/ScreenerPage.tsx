@@ -6,6 +6,7 @@ import { Button } from "../ui/Button";
 import { Switch } from "../ui/Switch";
 import { EmptyState } from "../ui/EmptyState";
 import { openSenderMail } from "@/services/senderMail";
+import { peekThread } from "@/stores/threadPeekStore";
 import {
   getDecidedSenders,
   getPendingSenders,
@@ -144,9 +145,9 @@ export function ScreenerPage() {
                 <div className="flex items-start gap-3">
                   <button
                     type="button"
-                    onClick={() => openSenderMail(s.email, s.name)}
-                    className="flex-1 min-w-0 text-left"
-                    title="See their mail"
+                    onClick={() => void peekThread(s.latest_account_id, s.latest_thread_id)}
+                    className="-mx-2 -my-1 flex-1 min-w-0 rounded-md px-2 py-1 text-left transition-colors duration-150 ease-out hover:bg-bg-hover"
+                    title="Read this email"
                   >
                     <div className="flex items-baseline gap-2">
                       <span className="truncate text-[13px] font-semibold text-text-primary">{s.name ?? s.email}</span>
@@ -172,7 +173,15 @@ export function ScreenerPage() {
                   <Button variant="secondary" size="sm" icon={<ThumbsDown className="size-3.5" />} onClick={() => decide(s.email, () => screenOut(s.email))}>
                     No
                   </Button>
-                  {s.thread_count > 1 && <span className="ml-auto text-[11px] tabular-nums text-text-tertiary">{s.thread_count} conversations</span>}
+                  {s.thread_count > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => openSenderMail(s.email, s.name)}
+                      className="ml-auto text-[11px] tabular-nums text-text-tertiary transition-colors duration-150 hover:text-text-primary"
+                    >
+                      All {s.thread_count} conversations
+                    </button>
+                  )}
                 </div>
               </li>
             ))}

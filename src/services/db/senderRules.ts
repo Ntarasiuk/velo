@@ -54,6 +54,9 @@ export interface PendingSender {
   latest_subject: string | null;
   latest_snippet: string | null;
   latest_at: number | null;
+  /** The newest message's thread, to open it before deciding. */
+  latest_account_id: string;
+  latest_thread_id: string;
 }
 
 /** Senders waiting for a decision, newest first, with their most recent message. */
@@ -63,7 +66,8 @@ export async function getPendingSenders(): Promise<PendingSender[]> {
   return db.select<PendingSender[]>(
     `SELECT sr.email, m.from_name AS name,
        COUNT(DISTINCT m.account_id || '/' || m.thread_id) AS thread_count,
-       m.subject AS latest_subject, m.snippet AS latest_snippet, MAX(m.date) AS latest_at
+       m.subject AS latest_subject, m.snippet AS latest_snippet, MAX(m.date) AS latest_at,
+       m.account_id AS latest_account_id, m.thread_id AS latest_thread_id
      FROM messages m JOIN sender_rules sr ON sr.email = LOWER(m.from_address)
      WHERE sr.decision = 'pending'
      GROUP BY sr.email
