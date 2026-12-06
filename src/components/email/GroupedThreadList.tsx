@@ -67,7 +67,7 @@ export function GroupedThreadList({
     (row: GroupRow) => (row.kind === "thread" && row.thread.id === openThreadId ? EXPANDED_ESTIMATE : ROW_ESTIMATE[row.kind]),
     [openThreadId],
   );
-  const virtualizer = useVirtualRows({ rows, scrollElement, rowKey, estimateSize, threadIdOf, selectedThreadId });
+  const virtualizer = useVirtualRows({ rows, scrollElement, rowKey, estimateSize, threadIdOf, selectedThreadId, openThreadId });
 
   const toggle = useCallback((key: string) => {
     setExpanded((prev) => {

@@ -110,6 +110,7 @@ export function InboxStream({
     estimateSize,
     threadIdOf,
     selectedThreadId,
+    openThreadId,
     paddingEnd: STREAM_PADDING_END,
   });
 

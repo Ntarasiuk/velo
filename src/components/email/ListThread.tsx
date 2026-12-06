@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, type ComponentProps } from "react";
+import { memo, type ComponentProps } from "react";
 import { ChevronUp } from "lucide-react";
 import { ThreadCard } from "./ThreadCard";
 import { ThreadView } from "./ThreadView";
@@ -23,14 +23,9 @@ export const ListThread = memo(function ListThread({
 });
 
 function ExpandedThread({ thread, wide }: { thread: ComponentProps<typeof ThreadCard>["thread"]; wide: boolean }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    ref.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  }, [thread.id]);
-
+  // The list keeps it in view as it opens (useVirtualRows).
   return (
     <div
-      ref={ref}
       className={`overflow-hidden rounded-lg border border-border-primary bg-bg-primary shadow-xl ring-1 ring-accent/20 transition-[margin] duration-200 ${
         wide ? "relative z-10 my-4 -mx-2 @2xl:-mx-5 @6xl:-mx-14" : "my-2"
       }`}
