@@ -26,6 +26,10 @@ export interface ComposerState {
   draftId: string | null;
   undoSendTimer: ReturnType<typeof setTimeout> | null;
   undoSendVisible: boolean;
+  /** Set when a send fails; the message has been reopened. */
+  sendError: string | null;
+  /** Bumps on every openComposer so the editor reloads its content. */
+  openSeq: number;
   attachments: ComposerAttachment[];
   lastSavedAt: number | null;
   isSaving: boolean;
@@ -55,6 +59,7 @@ export interface ComposerState {
   setDraftId: (id: string | null) => void;
   setUndoSendTimer: (timer: ReturnType<typeof setTimeout> | null) => void;
   setUndoSendVisible: (visible: boolean) => void;
+  setSendError: (error: string | null) => void;
   addAttachment: (attachment: ComposerAttachment) => void;
   removeAttachment: (id: string) => void;
   clearAttachments: () => void;
@@ -80,6 +85,8 @@ export const useComposerStore = createStore<ComposerState>((set) => ({
   draftId: null,
   undoSendTimer: null,
   undoSendVisible: false,
+  sendError: null,
+  openSeq: 0,
   attachments: [],
   viewMode: "modal",
   fromEmail: null,
@@ -89,7 +96,8 @@ export const useComposerStore = createStore<ComposerState>((set) => ({
   signatureId: null,
 
   openComposer: (opts) =>
-    set({
+    set((state) => ({
+      openSeq: state.openSeq + 1,
       isOpen: true,
       mode: opts?.mode ?? "new",
       to: opts?.to ?? [],
@@ -108,7 +116,7 @@ export const useComposerStore = createStore<ComposerState>((set) => ({
       isSaving: false,
       signatureHtml: "",
       signatureId: null,
-    }),
+    })),
   closeComposer: () =>
     set({
       isOpen: false,
@@ -139,6 +147,7 @@ export const useComposerStore = createStore<ComposerState>((set) => ({
   setDraftId: (draftId) => set({ draftId }),
   setUndoSendTimer: (undoSendTimer) => set({ undoSendTimer }),
   setUndoSendVisible: (undoSendVisible) => set({ undoSendVisible }),
+  setSendError: (sendError) => set({ sendError }),
   addAttachment: (attachment) =>
     set((state) => ({ attachments: [...state.attachments, attachment] })),
   removeAttachment: (id) =>

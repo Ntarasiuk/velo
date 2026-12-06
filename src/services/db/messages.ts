@@ -293,3 +293,37 @@ export async function getRecentSentMessages(
     [accountId, accountEmail, limit],
   );
 }
+
+/**
+ * In-Reply-To and References for a reply to `ref` (a stored message id, or already a Message-ID header).
+ * Returns nothing when the original's Message-ID was never stored: a provider id there would be a bogus header.
+ */
+export async function getReplyHeaders(
+  accountId: string,
+  ref: string | null | undefined,
+): Promise<{ inReplyTo?: string; references?: string }> {
+  if (!ref) return {};
+  if (ref.startsWith("<")) return { inReplyTo: ref, references: ref };
+  const db = await getDb();
+  const rows = await db.select<{ message_id_header: string | null; references_header: string | null }[]>(
+    "SELECT message_id_header, references_header FROM messages WHERE account_id = $1 AND id = $2",
+    [accountId, ref],
+  );
+  const header = rows[0]?.message_id_header?.trim();
+  if (!header) return {};
+  const references = [rows[0]?.references_header?.trim(), header].filter(Boolean).join(" ");
+  return { inReplyTo: header, references };
+}
+
+/** To and Cc of one stored message, for picking the alias a reply goes out from. */
+export async function getMessageAddressing(
+  accountId: string,
+  id: string,
+): Promise<{ to: string | null; cc: string | null } | null> {
+  const db = await getDb();
+  const rows = await db.select<{ to_addresses: string | null; cc_addresses: string | null }[]>(
+    "SELECT to_addresses, cc_addresses FROM messages WHERE account_id = $1 AND (id = $2 OR message_id_header = $2) LIMIT 1",
+    [accountId, id],
+  );
+  return rows[0] ? { to: rows[0].to_addresses, cc: rows[0].cc_addresses } : null;
+}

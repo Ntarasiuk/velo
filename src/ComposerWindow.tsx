@@ -8,6 +8,7 @@ import { runMigrations } from "./services/db/migrations";
 import { getAllAccounts } from "./services/db/accounts";
 import { getSetting } from "./services/db/settings";
 import { initializeClients } from "./services/gmail/tokenManager";
+import { useFlushSendOnClose } from "./hooks/useFlushSendOnClose";
 import { getThemeById, COLOR_THEMES } from "./constants/themes";
 import type { ColorThemeId } from "./constants/themes";
 import type { ComposerMode } from "./stores/composerStore";
@@ -55,7 +56,7 @@ export default function ComposerWindow() {
           isActive: a.is_active === 1,
           provider: a.provider,
         }));
-        setAccounts(mapped);
+        setAccounts(mapped, params.get("accountId"));
 
         // Initialize Gmail clients
         await initializeClients();
@@ -110,6 +111,8 @@ export default function ComposerWindow() {
     init();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- store setters are stable references
   }, []);
+
+  useFlushSendOnClose();
 
   // Sync theme class to <html>
   const theme = useUIStore((s) => s.theme);

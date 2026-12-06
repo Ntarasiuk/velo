@@ -1,4 +1,5 @@
 import type { SendAsAlias } from "@/services/db/sendAsAliases";
+import { emailOf, splitAddresses } from "./replyRecipients";
 
 /**
  * Resolve which send-as alias to use as the "From" address.
@@ -17,18 +18,12 @@ export function resolveFromAddress(
 ): SendAsAlias | null {
   if (aliases.length === 0) return null;
 
-  // Collect all addresses from To and CC into a normalized set
+  // Collect all addresses from To and CC ("Name <a@b>" included) into a normalized set
   const recipientEmails = new Set<string>();
-  if (toAddresses) {
-    for (const addr of toAddresses.split(",")) {
-      const trimmed = addr.trim().toLowerCase();
-      if (trimmed) recipientEmails.add(trimmed);
-    }
-  }
-  if (ccAddresses) {
-    for (const addr of ccAddresses.split(",")) {
-      const trimmed = addr.trim().toLowerCase();
-      if (trimmed) recipientEmails.add(trimmed);
+  for (const field of [toAddresses, ccAddresses]) {
+    for (const addr of splitAddresses(field ?? "")) {
+      const email = emailOf(addr);
+      if (email) recipientEmails.add(email);
     }
   }
 

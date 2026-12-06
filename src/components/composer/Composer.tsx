@@ -20,15 +20,16 @@ import { FromSelector } from "./FromSelector";
 import { useComposerStore } from "@/stores/composerStore";
 import { useAccountStore } from "@/stores/accountStore";
 import { useUIStore } from "@/stores/uiStore";
-import { sendEmail, archiveThread, deleteDraft as deleteDraftAction } from "@/services/emailActions";
+import { archiveThread, deleteDraft as deleteDraftAction } from "@/services/emailActions";
+import { scheduleSend } from "@/services/composer/pendingSend";
 import { buildRawEmail } from "@/utils/emailBuilder";
 import { upsertContact } from "@/services/db/contacts";
-import { getSetting } from "@/services/db/settings";
+import { getMessageAddressing, getReplyHeaders } from "@/services/db/messages";
 import { insertScheduledEmail } from "@/services/db/scheduledEmails";
 import { getDefaultSignature } from "@/services/db/signatures";
 import { getAliasesForAccount, mapDbAlias, type SendAsAlias } from "@/services/db/sendAsAliases";
 import { resolveFromAddress } from "@/utils/resolveFromAddress";
-import { startAutoSave, stopAutoSave } from "@/services/composer/draftAutoSave";
+import { flushAutoSave, startAutoSave, stopAutoSave, stopAutoSaveAndSettle } from "@/services/composer/draftAutoSave";
 import { getTemplatesForAccount, type DbTemplate } from "@/services/db/templates";
 import { readFileAsBase64 } from "@/utils/fileUtils";
 import { interpolateVariables } from "@/utils/templateVariables";
@@ -154,11 +155,13 @@ export function Composer() {
     if (!isOpen || !activeAccountId) return;
     let cancelled = false;
 
+    const replyRef = useComposerStore.getState().inReplyToMessageId;
     Promise.all([
       getDefaultSignature(activeAccountId),
       getAliasesForAccount(activeAccountId),
       getTemplatesForAccount(activeAccountId),
-    ]).then(([sig, dbAliases, templates]) => {
+      replyRef ? getMessageAddressing(activeAccountId, replyRef).catch(() => null) : Promise.resolve(null),
+    ]).then(([sig, dbAliases, templates, original]) => {
       if (cancelled) return;
       const store = useComposerStore.getState();
 
@@ -173,7 +176,8 @@ export function Composer() {
       setAliases(mapped);
       if (!store.fromEmail && mapped.length > 0) {
         if (store.mode === "reply" || store.mode === "replyAll" || store.mode === "forward") {
-          const resolved = resolveFromAddress(mapped, store.to.join(", "), store.cc.join(", "));
+          // The alias the original was sent to, not the reply's own recipients.
+          const resolved = resolveFromAddress(mapped, original?.to ?? null, original?.cc ?? null);
           if (resolved) store.setFromEmail(resolved.email);
         } else {
           const defaultAlias = mapped.find((a) => a.isDefault) ?? mapped.find((a) => a.isPrimary) ?? mapped[0];
@@ -187,6 +191,13 @@ export function Composer() {
 
     return () => { cancelled = true; };
   }, [isOpen, activeAccountId]);
+
+  // The editor outlives each open: load the body this open was given (reply quote, draft, restore).
+  const openSeq = useComposerStore((s) => s.openSeq);
+  useEffect(() => {
+    if (!editor || openSeq === 0) return;
+    editor.commands.setContent(useComposerStore.getState().bodyHtml || "");
+  }, [editor, openSeq]);
 
   // Start/stop draft auto-save
   useEffect(() => {
@@ -244,69 +255,80 @@ export function Composer() {
 
   const handleSend = useCallback(async () => {
     if (!activeAccountId || !activeAccount || sendingRef.current) return;
-    const state = useComposerStore.getState();
-    if (state.to.length === 0) return;
+    if (useComposerStore.getState().to.length === 0) return;
 
     sendingRef.current = true;
-    stopAutoSave();
+    try {
+      // Wait for a draft save in flight so its draft id is known and deleted after sending.
+      await stopAutoSaveAndSettle();
+      const state = useComposerStore.getState();
+      const accountId = activeAccountId;
+      const editorHtml = editor?.getHTML() ?? state.bodyHtml;
+      const html = getFullHtml();
+      const senderEmail = state.fromEmail ?? activeAccount.email;
+      const replyHeaders = await getReplyHeaders(accountId, state.inReplyToMessageId);
+      const raw = buildRawEmail({
+        from: senderEmail,
+        to: state.to,
+        cc: state.cc.length > 0 ? state.cc : undefined,
+        bcc: state.bcc.length > 0 ? state.bcc : undefined,
+        subject: state.subject,
+        htmlBody: html,
+        inReplyTo: replyHeaders.inReplyTo,
+        references: replyHeaders.references,
+        threadId: state.threadId ?? undefined,
+        attachments: state.attachments.length > 0
+          ? state.attachments.map((a) => ({
+              filename: a.filename,
+              mimeType: a.mimeType,
+              content: a.content,
+            }))
+          : undefined,
+      });
+      const snapshot = {
+        mode: state.mode,
+        to: state.to,
+        cc: state.cc,
+        bcc: state.bcc,
+        subject: state.subject,
+        threadId: state.threadId,
+        inReplyToMessageId: state.inReplyToMessageId,
+        draftId: state.draftId,
+        fromEmail: state.fromEmail,
+        attachments: state.attachments,
+      };
 
-    const html = getFullHtml();
-    const senderEmail = state.fromEmail ?? activeAccount.email;
-    const raw = buildRawEmail({
-      from: senderEmail,
-      to: state.to,
-      cc: state.cc.length > 0 ? state.cc : undefined,
-      bcc: state.bcc.length > 0 ? state.bcc : undefined,
-      subject: state.subject,
-      htmlBody: html,
-      inReplyTo: state.inReplyToMessageId ?? undefined,
-      threadId: state.threadId ?? undefined,
-      attachments: state.attachments.length > 0
-        ? state.attachments.map((a) => ({
-            filename: a.filename,
-            mimeType: a.mimeType,
-            content: a.content,
-          }))
-        : undefined,
-    });
-
-    // Get undo send delay
-    const delaySetting = await getSetting("undo_send_delay_seconds");
-    const delay = parseInt(delaySetting ?? "5", 10) * 1000;
-    const currentDraftId = state.draftId;
-
-    // Show undo send UI
-    state.setUndoSendVisible(true);
-
-    const timer = setTimeout(async () => {
-      try {
-        await sendEmail(activeAccountId, raw, state.threadId ?? undefined);
-
-        // Delete draft if it was saved
-        if (currentDraftId) {
-          try { await deleteDraftAction(activeAccountId, currentDraftId); } catch { /* ignore */ }
-        }
-
-        // Send & archive: remove from inbox if replying to a thread
-        if (useUIStore.getState().sendAndArchive && state.threadId) {
-          try { await archiveThread(activeAccountId, state.threadId, []); } catch { /* ignore */ }
-        }
-
-        // Update contacts frequency
-        for (const addr of [...state.to, ...state.cc, ...state.bcc]) {
-          await upsertContact(addr, null);
-        }
-      } catch (err) {
-        console.error("Failed to send email:", err);
-      } finally {
-        useComposerStore.getState().setUndoSendVisible(false);
-        sendingRef.current = false;
-      }
-    }, delay);
-
-    state.setUndoSendTimer(timer);
-    closeComposer();
-  }, [activeAccountId, activeAccount, closeComposer, getFullHtml]);
+      await scheduleSend({
+        accountId,
+        raw,
+        threadId: snapshot.threadId ?? undefined,
+        restore: () => {
+          const store = useComposerStore.getState();
+          if (useAccountStore.getState().activeAccountId !== accountId) {
+            useAccountStore.getState().setActiveAccount(accountId);
+          }
+          store.openComposer({ ...snapshot, bodyHtml: editorHtml });
+          if (snapshot.fromEmail) store.setFromEmail(snapshot.fromEmail);
+          for (const a of snapshot.attachments) store.addAttachment(a);
+        },
+        onSent: async () => {
+          if (snapshot.draftId) {
+            try { await deleteDraftAction(accountId, snapshot.draftId); } catch { /* ignore */ }
+          }
+          // Send & archive: remove from inbox if replying to a thread
+          if (useUIStore.getState().sendAndArchive && snapshot.threadId) {
+            try { await archiveThread(accountId, snapshot.threadId, []); } catch { /* ignore */ }
+          }
+          for (const addr of [...snapshot.to, ...snapshot.cc, ...snapshot.bcc]) {
+            await upsertContact(addr, null);
+          }
+        },
+      });
+      closeComposer();
+    } finally {
+      sendingRef.current = false;
+    }
+  }, [activeAccountId, activeAccount, closeComposer, getFullHtml, editor]);
 
   const handleSchedule = useCallback(async (scheduledAt: number) => {
     if (!activeAccountId || !activeAccount) return;
@@ -355,11 +377,12 @@ export function Composer() {
       }
     }
 
-    stopAutoSave();
+    await stopAutoSaveAndSettle();
     // Delete the draft if exists
-    if (state.draftId) {
+    const scheduledDraftId = useComposerStore.getState().draftId;
+    if (scheduledDraftId) {
       try {
-        await deleteDraftAction(activeAccountId, state.draftId);
+        await deleteDraftAction(activeAccountId, scheduledDraftId);
       } catch { /* ignore */ }
     }
 
@@ -367,8 +390,14 @@ export function Composer() {
     closeComposer();
   }, [activeAccountId, activeAccount, closeComposer, getFullHtml]);
 
+  const handleClose = useCallback(async () => {
+    // Save the last few seconds of typing before the store is cleared.
+    try { await flushAutoSave(); } catch { /* ignore */ }
+    closeComposer();
+  }, [closeComposer]);
+
   const handleDiscard = useCallback(async () => {
-    stopAutoSave();
+    await stopAutoSaveAndSettle();
     // Delete the draft if it was saved
     const currentDraftId = useComposerStore.getState().draftId;
     if (currentDraftId && activeAccountId) {
@@ -382,9 +411,11 @@ export function Composer() {
   const handlePopOutComposer = useCallback(async () => {
     try {
       const { WebviewWindow } = await import("@tauri-apps/api/webviewWindow");
+      await stopAutoSaveAndSettle();
       const state = useComposerStore.getState();
       const params = new URLSearchParams();
       params.set("compose", "true");
+      if (activeAccountId) params.set("accountId", activeAccountId);
       params.set("mode", state.mode);
       if (state.to.length > 0) params.set("to", state.to.join(","));
       if (state.cc.length > 0) params.set("cc", state.cc.join(","));
@@ -413,12 +444,11 @@ export function Composer() {
         center: true,
       });
 
-      stopAutoSave();
       closeComposer();
     } catch (err) {
       console.error("Failed to pop out composer:", err);
     }
-  }, [editor, closeComposer]);
+  }, [editor, closeComposer, activeAccountId]);
 
   const isFullpage = viewMode === "fullpage";
 
@@ -464,7 +494,7 @@ export function Composer() {
   return (
     <Modal
       isOpen={isOpen}
-      onClose={closeComposer}
+      onClose={handleClose}
       title={modeLabel}
       width={isFullpage ? "w-[min(64rem,calc(100%-2rem))]" : "w-[min(42rem,calc(100%-2rem))]"}
       panelClassName={`overflow-hidden ${
@@ -492,7 +522,7 @@ export function Composer() {
               label="Close"
               icon={<X className="size-4" />}
               size="xs"
-              onClick={closeComposer}
+              onClick={handleClose}
             />
           </div>
         </div>

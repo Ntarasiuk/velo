@@ -2,10 +2,15 @@ import { Debouncer } from "@tanstack/pacer";
 import { useComposerStore } from "@/stores/composerStore";
 import { createDraft as createDraftAction, updateDraft as updateDraftAction } from "@/services/emailActions";
 import { buildRawEmail } from "@/utils/emailBuilder";
+import { getReplyHeaders } from "@/services/db/messages";
 import { useAccountStore } from "@/stores/accountStore";
 
 let unsubscribe: (() => void) | null = null;
 let currentAccountId: string | null = null;
+/** Content changed since the last save started. */
+let dirty = false;
+/** Saves run one at a time, so a second save sees the draft id the first one created. */
+let inflight: Promise<void> = Promise.resolve();
 
 const DEBOUNCE_MS = 3000;
 
@@ -22,14 +27,20 @@ async function saveDraft(): Promise<void> {
   // Don't save empty drafts
   if (!state.bodyHtml && !state.subject && state.to.length === 0) return;
 
+  dirty = false;
   state.setIsSaving(true);
 
   try {
+    const replyHeaders = await getReplyHeaders(accountId, state.inReplyToMessageId);
     const raw = buildRawEmail({
-      from: account.email,
+      from: state.fromEmail ?? account.email,
       to: state.to.length > 0 ? state.to : [""],
+      cc: state.cc.length > 0 ? state.cc : undefined,
+      bcc: state.bcc.length > 0 ? state.bcc : undefined,
       subject: state.subject,
       htmlBody: state.bodyHtml,
+      inReplyTo: replyHeaders.inReplyTo,
+      references: replyHeaders.references,
       threadId: state.threadId ?? undefined,
       attachments: state.attachments.length > 0
         ? state.attachments.map((a) => ({
@@ -40,12 +51,14 @@ async function saveDraft(): Promise<void> {
         : undefined,
     });
 
-    if (state.draftId) {
-      await updateDraftAction(accountId, state.draftId, raw, state.threadId ?? undefined);
+    // Re-read: an earlier save may have created the draft while this one waited.
+    const draftId = useComposerStore.getState().draftId;
+    if (draftId) {
+      await updateDraftAction(accountId, draftId, raw, state.threadId ?? undefined);
     } else {
       const result = await createDraftAction(accountId, raw, state.threadId ?? undefined);
       if (result.data && typeof result.data === "object" && "draftId" in result.data) {
-        state.setDraftId((result.data as { draftId: string }).draftId);
+        useComposerStore.getState().setDraftId((result.data as { draftId: string }).draftId);
       }
     }
 
@@ -57,8 +70,13 @@ async function saveDraft(): Promise<void> {
   }
 }
 
+function queueSave(): Promise<void> {
+  inflight = inflight.then(saveDraft, saveDraft);
+  return inflight;
+}
+
 /** Saves DEBOUNCE_MS after the last content change. */
-const saveDebouncer = new Debouncer(() => void saveDraft(), { wait: DEBOUNCE_MS });
+const saveDebouncer = new Debouncer(() => void queueSave(), { wait: DEBOUNCE_MS });
 
 /**
  * Start watching composerStore changes and auto-saving drafts.
@@ -78,8 +96,10 @@ export function startAutoSave(accountId: string): void {
         state.to !== prevState.to ||
         state.cc !== prevState.cc ||
         state.bcc !== prevState.bcc ||
-        state.attachments !== prevState.attachments
+        state.attachments !== prevState.attachments ||
+        state.fromEmail !== prevState.fromEmail
       ) {
+        dirty = true;
         saveDebouncer.maybeExecute();
       }
     },
@@ -96,4 +116,18 @@ export function stopAutoSave(): void {
     unsubscribe = null;
   }
   currentAccountId = null;
+  dirty = false;
+}
+
+/** Saves unsaved changes now (call before closing the composer, while it is still open). */
+export async function flushAutoSave(): Promise<void> {
+  saveDebouncer.cancel();
+  if (dirty) await queueSave();
+  else await inflight;
+}
+
+/** Stops auto-save and waits for a save in progress, so its draft id is known. */
+export async function stopAutoSaveAndSettle(): Promise<void> {
+  stopAutoSave();
+  await inflight;
 }

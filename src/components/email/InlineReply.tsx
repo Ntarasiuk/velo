@@ -12,10 +12,13 @@ import { Tooltip } from "@/components/ui/Tooltip";
 import { useAccountStore } from "@/stores/accountStore";
 import { useComposerStore } from "@/stores/composerStore";
 import { useUIStore } from "@/stores/uiStore";
-import { sendEmail, archiveThread } from "@/services/emailActions";
+import { archiveThread } from "@/services/emailActions";
+import { scheduleSend } from "@/services/composer/pendingSend";
+import { getReplyHeaders } from "@/services/db/messages";
+import { getAliasesForAccount, mapDbAlias } from "@/services/db/sendAsAliases";
+import { resolveFromAddress } from "@/utils/resolveFromAddress";
 import { buildRawEmail } from "@/utils/emailBuilder";
 import { upsertContact } from "@/services/db/contacts";
-import { getSetting } from "@/services/db/settings";
 import { getDefaultSignature } from "@/services/db/signatures";
 import {
   isAutoDraftEnabled,
@@ -186,68 +189,6 @@ export function InlineReply({ thread, messages, accountId, noReply, onSent }: In
     return sub.startsWith("Re:") ? sub : `Re: ${sub}`;
   }, [lastMessage, mode]);
 
-  const handleSend = useCallback(async () => {
-    if (!activeAccount || !editor || sending) return;
-    const { to, cc } = getRecipients();
-    if (to.length === 0 && mode !== "forward") return;
-
-    setSending(true);
-    try {
-      let html = editor.getHTML();
-      if (signatureHtml) {
-        html += `<div style="margin-top:16px;border-top:1px solid #e5e5e5;padding-top:12px">${signatureHtml}</div>`;
-      }
-
-      const raw = buildRawEmail({
-        from: activeAccount.email,
-        to,
-        cc: cc.length > 0 ? cc : undefined,
-        subject: getSubject(),
-        htmlBody: html,
-        inReplyTo: lastMessage?.id,
-        threadId: replyThreadId,
-      });
-
-      // Get undo send delay
-      const delaySetting = await getSetting("undo_send_delay_seconds");
-      const delay = parseInt(delaySetting ?? "5", 10) * 1000;
-
-      const { setUndoSendVisible, setUndoSendTimer } = useComposerStore.getState();
-      setUndoSendVisible(true);
-
-      const timer = setTimeout(async () => {
-        try {
-          await sendEmail(accountId, raw, replyThreadId);
-
-          // Send & archive: remove from inbox if enabled
-          if (useUIStore.getState().sendAndArchive) {
-            try { await archiveThread(accountId, thread.id, []); } catch { /* ignore */ }
-          }
-
-          // Update contacts frequency
-          for (const addr of [...to, ...cc]) {
-            await upsertContact(addr, null);
-          }
-        } catch (err) {
-          console.error("Failed to send inline reply:", err);
-        } finally {
-          setUndoSendVisible(false);
-        }
-      }, delay);
-
-      setUndoSendTimer(timer);
-
-      // Reset state
-      editor.commands.setContent("");
-      setMode(null);
-      onSent();
-    } catch (err) {
-      console.error("Failed to send:", err);
-    } finally {
-      setSending(false);
-    }
-  }, [activeAccount, editor, sending, getRecipients, getSubject, signatureHtml, lastMessage, thread.id, replyThreadId, accountId, mode, onSent]);
-
   const handleExpandToComposer = useCallback(() => {
     if (!editor || !lastMessage) return;
     const { to, cc } = getRecipients();
@@ -267,6 +208,88 @@ export function InlineReply({ thread, messages, accountId, noReply, onSent }: In
     editor.commands.setContent("");
     setMode(null);
   }, [editor, lastMessage, getRecipients, getSubject, mode, replyThreadId, openComposer]);
+
+  const handleSend = useCallback(async () => {
+    if (!activeAccount || !editor || sending) return;
+    const { to, cc } = getRecipients();
+    // Forward has no recipient field here: finish it in the full composer.
+    if (mode === "forward") {
+      handleExpandToComposer();
+      return;
+    }
+    if (to.length === 0) return;
+
+    setSending(true);
+    try {
+      const editorHtml = editor.getHTML();
+      let html = editorHtml;
+      if (signatureHtml) {
+        html += `<div style="margin-top:16px;border-top:1px solid #e5e5e5;padding-top:12px">${signatureHtml}</div>`;
+      }
+
+      // Send from the alias the message was addressed to.
+      const aliases = (await getAliasesForAccount(accountId)).map(mapDbAlias);
+      const alias = resolveFromAddress(aliases, lastMessage?.to_addresses ?? null, lastMessage?.cc_addresses ?? null);
+      const from = alias?.email ?? activeAccount.email;
+      const replyHeaders = await getReplyHeaders(accountId, lastMessage?.id);
+      const subject = getSubject();
+      const composerMode = mode === "replyAll" ? "replyAll" : "reply";
+      const inReplyToMessageId = lastMessage?.id ?? null;
+
+      const raw = buildRawEmail({
+        from,
+        to,
+        cc: cc.length > 0 ? cc : undefined,
+        subject,
+        htmlBody: html,
+        inReplyTo: replyHeaders.inReplyTo,
+        references: replyHeaders.references,
+        threadId: replyThreadId,
+      });
+
+      await scheduleSend({
+        accountId,
+        raw,
+        threadId: replyThreadId,
+        // Undo or a failed send puts the reply in the full composer rather than losing it.
+        restore: () => {
+          const store = useComposerStore.getState();
+          if (useAccountStore.getState().activeAccountId !== accountId) {
+            useAccountStore.getState().setActiveAccount(accountId);
+          }
+          store.openComposer({
+            mode: composerMode,
+            to,
+            cc,
+            subject,
+            bodyHtml: editorHtml,
+            threadId: replyThreadId,
+            inReplyToMessageId,
+          });
+          store.setFromEmail(from);
+        },
+        onSent: async () => {
+          // Send & archive: remove from inbox if enabled
+          if (useUIStore.getState().sendAndArchive) {
+            try { await archiveThread(accountId, thread.id, []); } catch { /* ignore */ }
+          }
+          for (const addr of [...to, ...cc]) {
+            await upsertContact(addr, null);
+          }
+        },
+      });
+
+      // Reset state
+      editor.commands.setContent("");
+      setMode(null);
+      onSent();
+    } catch (err) {
+      console.error("Failed to send:", err);
+    } finally {
+      setSending(false);
+    }
+  }, [activeAccount, editor, sending, getRecipients, getSubject, signatureHtml, lastMessage, thread.id, replyThreadId, accountId, mode, onSent, handleExpandToComposer]);
+
 
   const handleRegenerateDraft = useCallback(async () => {
     if (!editor || !mode || mode === "forward") return;

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ThreadView } from "./components/email/ThreadView";
 import { Composer } from "./components/composer/Composer";
 import { UndoSendToast } from "./components/composer/UndoSendToast";
+import { useFlushSendOnClose } from "./hooks/useFlushSendOnClose";
 import { useAccountStore } from "./stores/accountStore";
 import { useUIStore } from "./stores/uiStore";
 import { runMigrations } from "./services/db/migrations";
@@ -14,6 +15,7 @@ import type { ColorThemeId } from "./constants/themes";
 import type { Thread } from "./stores/threadStore";
 
 export default function ThreadWindow() {
+  useFlushSendOnClose();
   const setTheme = useUIStore((s) => s.setTheme);
   const setFontScale = useUIStore((s) => s.setFontScale);
   const setColorTheme = useUIStore((s) => s.setColorTheme);

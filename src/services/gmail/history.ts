@@ -136,6 +136,9 @@ export async function storeParsedMessage(accountId: string, parsed: ParsedMessag
     listUnsubscribe: parsed.listUnsubscribe,
     listUnsubscribePost: parsed.listUnsubscribePost,
     authResults: parsed.authResults,
+    messageIdHeader: parsed.messageIdHeader,
+    referencesHeader: parsed.referencesHeader,
+    inReplyToHeader: parsed.inReplyToHeader,
     labelIds: parsed.labelIds,
   });
 

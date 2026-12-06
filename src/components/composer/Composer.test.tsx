@@ -13,9 +13,12 @@ const stopAutoSave = vi.fn();
 vi.mock("@/services/composer/draftAutoSave", () => ({
   startAutoSave: (...args: unknown[]) => startAutoSave(...args),
   stopAutoSave: () => stopAutoSave(),
+  stopAutoSaveAndSettle: async () => stopAutoSave(),
+  flushAutoSave: vi.fn(async () => {}),
 }));
+const sendEmail = vi.fn();
 vi.mock("@/services/emailActions", () => ({
-  sendEmail: vi.fn(),
+  sendEmail: (...args: unknown[]) => sendEmail(...args),
   archiveThread: vi.fn(),
   deleteDraft: vi.fn(),
 }));
@@ -39,6 +42,10 @@ vi.mock("@/services/db/templates", () => ({
 vi.mock("@/services/ai/providerManager", () => ({
   isAiAvailable: vi.fn().mockResolvedValue(false),
 }));
+vi.mock("@/services/db/messages", () => ({
+  getReplyHeaders: vi.fn().mockResolvedValue({}),
+  getMessageAddressing: vi.fn().mockResolvedValue(null),
+}));
 vi.mock("@/utils/emailBuilder", () => ({ buildRawEmail: vi.fn(() => "raw") }));
 
 async function openComposer(opts: Parameters<ReturnType<typeof useComposerStore.getState>["openComposer"]>[0] = {}) {
@@ -59,6 +66,8 @@ describe("Composer", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     startAutoSave.mockClear();
     stopAutoSave.mockClear();
+    sendEmail.mockReset();
+    sendEmail.mockResolvedValue({ success: true });
     useAccountStore.setState({
       activeAccountId: "acc-1",
       accounts: [{ id: "acc-1", email: "me@example.com", displayName: "Me", avatarUrl: null, isActive: true, provider: "gmail_api" }],
@@ -109,6 +118,22 @@ describe("Composer", () => {
     }
   });
 
+  it("reopens the message when the send fails", async () => {
+    sendEmail.mockResolvedValue({ success: false, error: "offline" });
+    await openComposer({ to: ["a@b.com"], subject: "Hi" });
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Subject" }), { key: "Enter", ...MOD });
+    await act(async () => {});
+    expect(useComposerStore.getState().isOpen).toBe(false);
+    await act(async () => {
+      await vi.runAllTimersAsync();
+    });
+    expect(sendEmail).toHaveBeenCalled();
+    const state = useComposerStore.getState();
+    expect(state.isOpen).toBe(true);
+    expect(state.to).toEqual(["a@b.com"]);
+    expect(state.subject).toBe("Hi");
+  });
+
   it("does not send with Mod+Enter when there are no recipients", async () => {
     await openComposer();
     fireEvent.keyDown(screen.getByRole("textbox", { name: "Subject" }), { key: "Enter", ...MOD });
@@ -135,6 +160,7 @@ describe("Composer", () => {
 
     await openComposer();
     fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0]!);
+    await act(async () => {});
     expect(useComposerStore.getState().isOpen).toBe(false);
   });
 
