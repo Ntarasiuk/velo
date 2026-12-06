@@ -88,13 +88,13 @@ export function ScreenerPage() {
         </>
       }
     >
-      <div className="mx-auto w-full max-w-3xl px-4 py-4 space-y-4">
+      <div className="mx-auto w-full max-w-3xl px-6 py-4 space-y-4">
         {enabled && (
-          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border-primary bg-bg-secondary px-4 py-3 text-xs text-text-secondary">
-            <KeyRound size={14} className="text-accent shrink-0" aria-hidden="true" />
+          <div className="flex flex-wrap items-center gap-2 rounded-lg bg-bg-secondary px-3 py-2.5 text-[12px] text-text-secondary">
+            <KeyRound size={14} className="text-text-tertiary shrink-0" aria-hidden="true" />
             <span className="flex-1 min-w-48">
               {code
-                ? <>Speakeasy code: <code className="select-all rounded bg-bg-tertiary px-1.5 py-0.5 text-text-primary">{code}</code> — anyone who puts it in a subject line skips the Screener.</>
+                ? <>Speakeasy code: <code className="select-all rounded-[5px] bg-bg-tertiary px-1.5 py-0.5 text-text-primary">{code}</code> — anyone who puts it in a subject line skips the Screener.</>
                 : "A speakeasy code lets a new sender skip the Screener by putting it in the subject."}
             </span>
             <Button variant="secondary" size="xs" onClick={newCode}>{code ? "New code" : "Create code"}</Button>
@@ -116,11 +116,11 @@ export function ScreenerPage() {
           history.length === 0 ? (
             <EmptyState icon={ShieldQuestion} title="No decisions yet" />
           ) : (
-            <ul className="overflow-hidden rounded-lg border border-border-primary bg-bg-secondary divide-y divide-border-primary">
+            <ul className="divide-y divide-border-secondary">
               {history.map((rule) => (
-                <li key={rule.email} className="flex items-center gap-3 px-4 py-2.5">
-                  <span className="flex-1 min-w-0 truncate text-sm text-text-primary">{rule.email}</span>
-                  <span className={`text-xs ${rule.decision === "in" ? "text-success" : "text-danger"}`}>
+                <li key={rule.email} className="flex items-center gap-3 py-2">
+                  <span className="flex-1 min-w-0 truncate text-[13px] text-text-primary">{rule.email}</span>
+                  <span className={`text-[12px] ${rule.decision === "in" ? "text-text-secondary" : "text-danger"}`}>
                     {rule.decision === "in" ? `In${rule.destination && rule.destination !== "Primary" ? ` · ${rule.destination === "Newsletters" ? "Feed" : "Paper Trail"}` : ""}` : "Screened out"}
                   </span>
                   <Button
@@ -138,9 +138,9 @@ export function ScreenerPage() {
         ) : pending.length === 0 ? (
           <EmptyState icon={ThumbsUp} title="Nobody is waiting" subtitle="New senders will show up here." />
         ) : (
-          <ul className="space-y-2">
+          <ul className="divide-y divide-border-secondary">
             {pending.map((s) => (
-              <li key={s.email} className="rounded-lg border border-border-primary bg-bg-secondary px-4 py-3">
+              <li key={s.email} className="py-3.5">
                 <div className="flex items-start gap-3">
                   <button
                     type="button"
@@ -149,14 +149,14 @@ export function ScreenerPage() {
                     title="See their mail"
                   >
                     <div className="flex items-baseline gap-2">
-                      <span className="truncate text-sm font-semibold text-text-primary">{s.name ?? s.email}</span>
-                      {s.name && <span className="truncate text-xs text-text-tertiary">{s.email}</span>}
+                      <span className="truncate text-[13px] font-semibold text-text-primary">{s.name ?? s.email}</span>
+                      {s.name && <span className="truncate text-[12px] text-text-tertiary">{s.email}</span>}
                       {s.latest_at && (
-                        <span className="ml-auto shrink-0 text-xs text-text-tertiary">{formatRelativeDate(s.latest_at)}</span>
+                        <span className="ml-auto shrink-0 text-[12px] tabular-nums text-text-tertiary">{formatRelativeDate(s.latest_at)}</span>
                       )}
                     </div>
-                    <div className="mt-0.5 truncate text-sm text-text-secondary">{s.latest_subject ?? "(No subject)"}</div>
-                    {s.latest_snippet && <div className="truncate text-xs text-text-tertiary">{s.latest_snippet}</div>}
+                    <div className="mt-0.5 truncate text-[13px] text-text-primary">{s.latest_subject ?? "(No subject)"}</div>
+                    {s.latest_snippet && <div className="mt-0.5 line-clamp-2 text-[12px] leading-4 text-text-secondary">{s.latest_snippet}</div>}
                   </button>
                 </div>
                 <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
@@ -172,7 +172,7 @@ export function ScreenerPage() {
                   <Button variant="secondary" size="sm" icon={<ThumbsDown className="size-3.5" />} onClick={() => decide(s.email, () => screenOut(s.email))}>
                     No
                   </Button>
-                  {s.thread_count > 1 && <span className="ml-auto text-xs text-text-tertiary">{s.thread_count} conversations</span>}
+                  {s.thread_count > 1 && <span className="ml-auto text-[11px] tabular-nums text-text-tertiary">{s.thread_count} conversations</span>}
                 </div>
               </li>
             ))}

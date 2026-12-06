@@ -70,12 +70,12 @@ export function ThreadSummary({ threadId, accountId, messages }: ThreadSummaryPr
     <Collapsible
       open={!collapsed}
       onOpenChange={(open) => setCollapsed(!open)}
-      className="mx-4 my-2 p-3 rounded-lg bg-accent/5 border border-accent/20"
+      className="mx-8 mt-3 mb-1 px-3 py-2.5 rounded-lg bg-bg-tertiary/70"
     >
       <div className="flex items-center gap-2">
         <CollapsibleTrigger className="flex flex-1 min-h-0 items-center gap-2 text-left">
           <Sparkles size={14} className="text-accent shrink-0" />
-          <span className="text-xs font-medium text-accent flex-1">AI Summary</span>
+          <span className="text-[12px] font-medium text-text-secondary flex-1">AI Summary</span>
           {collapsed ? <ChevronDown size={14} className="text-text-tertiary" /> : <ChevronUp size={14} className="text-text-tertiary" />}
         </CollapsibleTrigger>
         {summary && (
@@ -84,18 +84,18 @@ export function ThreadSummary({ threadId, accountId, messages }: ThreadSummaryPr
             size="xs"
             icon={<RefreshCw className={`size-3 ${loading ? "animate-spin" : ""}`} />}
             onClick={handleRefresh}
-            className="-my-1 hover:text-accent!"
+            className="-my-1"
           />
         )}
       </div>
-      <CollapsiblePanel className="mt-2 text-sm text-text-secondary">
+      <CollapsiblePanel className="mt-1.5 pl-[22px] text-text-primary">
         {loading && !summary && (
           <div className="flex items-center gap-2 text-text-tertiary">
-            <div className="w-3 h-3 border-2 border-accent/30 border-t-accent rounded-full animate-spin" />
-            <span className="text-xs">Generating summary...</span>
+            <div className="w-3 h-3 border-2 border-text-tertiary/30 border-t-text-tertiary rounded-full animate-spin" />
+            <span className="text-[12px]">Generating summary...</span>
           </div>
         )}
-        {summary && <p className="text-xs leading-relaxed">{summary}</p>}
+        {summary && <p className="text-[12px] leading-[1.5]">{summary}</p>}
       </CollapsiblePanel>
     </Collapsible>
   );

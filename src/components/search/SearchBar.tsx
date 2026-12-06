@@ -105,8 +105,9 @@ export function SearchBar() {
   return (
     <div className="relative">
       <Search
-        size={14}
-        className="absolute left-2.5 top-1/2 -translate-y-1/2 z-10 text-text-tertiary pointer-events-none"
+        size={13}
+        strokeWidth={2.25}
+        className="absolute left-2 top-1/2 -translate-y-1/2 z-10 text-text-tertiary pointer-events-none"
       />
       <TextField
         ref={inputRef}
@@ -116,11 +117,11 @@ export function SearchBar() {
         onChange={(e) => handleChange(e.target.value)}
         onKeyDown={handleKeyDown}
         placeholder="Search, or describe what you're looking for"
-        inputClassName="pl-8 pr-24"
+        inputClassName="h-7! py-0! pl-7! pr-24 text-[13px]! border-0! rounded-md transition-shadow duration-150 focus:ring-2 focus:ring-accent/40"
         aria-busy={aiBusy}
       />
       {searchQuery && (
-        <div className="absolute right-1 top-1/2 -translate-y-1/2 flex items-center gap-0.5">
+        <div className="absolute right-0.5 top-1/2 -translate-y-1/2 flex items-center gap-0.5">
           {searchQuery.trim().length >= 2 && (
             <IconButton
               label="Search with AI"
@@ -143,7 +144,7 @@ export function SearchBar() {
         </div>
       )}
       {aiNote && (
-        <div role="status" className="absolute left-0 right-0 top-full z-10 mt-1 truncate rounded-md border border-border-primary bg-bg-popup px-2.5 py-1 text-xs text-text-secondary">
+        <div role="status" className="absolute left-0 right-0 top-full z-10 mt-1 truncate rounded-lg bg-bg-popup backdrop-blur-xl shadow-[var(--glass-shadow-elevated)] px-2.5 py-1 text-[11px] text-text-secondary">
           {aiNote}
         </div>
       )}

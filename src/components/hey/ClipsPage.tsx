@@ -33,30 +33,32 @@ export function ClipsPage() {
           subtitle="Select text in an email and choose Save clip to keep it here."
         />
       ) : (
-        <ul className="mx-auto w-full max-w-3xl px-4 py-4 space-y-2">
+        <ul className="mx-auto w-full max-w-3xl px-6 py-2 divide-y divide-border-secondary">
           {clips.map((clip) => (
-            <li key={clip.id} className="rounded-lg border border-border-primary bg-bg-secondary px-4 py-3">
-              <p className="whitespace-pre-wrap break-words text-sm text-text-primary select-text">{clip.text}</p>
-              <div className="mt-2 flex items-center gap-1">
+            <li key={clip.id} className="group/clip py-3">
+              <p className="whitespace-pre-wrap break-words text-[13px] leading-[1.45] text-text-primary select-text">{clip.text}</p>
+              <div className="mt-1.5 flex items-center gap-1">
                 <button
                   type="button"
                   disabled={clip.subject === null}
                   onClick={() => peekThread(clip.account_id, clip.thread_id)}
-                  className="flex-1 min-w-0 truncate text-left text-xs text-accent hover:text-accent-hover disabled:text-text-tertiary"
+                  className="flex-1 min-w-0 truncate text-left text-[12px] text-text-secondary hover:text-accent disabled:text-text-tertiary"
                 >
                   {clip.subject ?? "Source email no longer available"}
                 </button>
-                <span className="text-xs text-text-tertiary">{new Date(clip.created_at * 1000).toLocaleDateString()}</span>
+                <span className="text-[11px] tabular-nums text-text-tertiary">{new Date(clip.created_at * 1000).toLocaleDateString()}</span>
                 <IconButton
                   label={copied === clip.id ? "Copied" : "Copy"}
                   icon={copied === clip.id ? <Check className="size-4" /> : <Clipboard className="size-4" />}
                   size="xs"
+                  className="opacity-0 transition-opacity duration-150 group-hover/clip:opacity-100 focus-visible:opacity-100"
                   onClick={() => copy(clip)}
                 />
                 <IconButton
                   label="Delete clip"
                   icon={<Trash2 className="size-4" />}
                   size="xs"
+                  className="opacity-0 transition-opacity duration-150 group-hover/clip:opacity-100 focus-visible:opacity-100"
                   onClick={async () => {
                     queryClient.setQueryData<DbClip[]>(queryKeys.hey.clips(), (list) => list?.filter((c) => c.id !== clip.id));
                     await deleteClip(clip.id);

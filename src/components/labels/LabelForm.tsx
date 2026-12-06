@@ -105,7 +105,7 @@ export function LabelForm({ accountId, label, onDone, variant = "settings" }: La
     <div
       className={
         isSidebar
-          ? "px-2 py-2 space-y-2"
+          ? "mx-2 px-2 py-2 space-y-2"
           : "border border-border-primary rounded-md p-3 space-y-3"
       }
       onKeyDown={handleKeyDown}
@@ -132,7 +132,7 @@ export function LabelForm({ accountId, label, onDone, variant = "settings" }: La
           onChange={(e) => setName(e.target.value)}
           placeholder="Label name"
           aria-label="Label name"
-          className="w-full h-6 px-2 py-1 bg-sidebar-hover border border-sidebar-text/20 rounded text-xs text-sidebar-text outline-none focus:border-accent"
+          className="w-full h-7 px-2 bg-bg-primary border-0 rounded-md text-[13px] text-text-primary placeholder:text-text-tertiary outline-none shadow-[0_0_0_0.5px_var(--color-border-primary)] focus:ring-2 focus:ring-accent/40"
         />
       ) : (
         <TextField

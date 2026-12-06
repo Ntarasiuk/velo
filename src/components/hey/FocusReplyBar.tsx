@@ -43,12 +43,12 @@ export function FocusReplyBar() {
   };
 
   return (
-    <div className="flex items-center gap-2 px-4 h-10 shrink-0 border-b border-border-primary bg-bg-tertiary">
-      <span className="text-xs font-semibold text-text-primary">Focus & Reply</span>
-      <span className="text-xs text-text-tertiary tabular-nums" role="status">
+    <div className="flex items-center gap-2 px-4 h-10 shrink-0 border-b border-border-secondary">
+      <span className="text-[13px] font-semibold text-text-primary">Focus & Reply</span>
+      <span className="text-[12px] text-text-tertiary tabular-nums" role="status">
         {index === -1 ? "" : `${index + 1} of ${queue.length}`}
       </span>
-      <span className="text-xs text-text-tertiary hidden @2xl:inline">
+      <span className="text-[12px] text-text-tertiary hidden @2xl:inline">
         {replyKey ? `Press ${replyKey} to reply. ` : ""}Sending takes it off the pile.
       </span>
       <div className="ml-auto flex items-center gap-0.5">

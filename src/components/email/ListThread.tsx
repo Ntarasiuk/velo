@@ -39,7 +39,7 @@ function ExpandedThread({ thread, wide }: { thread: ComponentProps<typeof Thread
         type="button"
         onClick={navigateBack}
         aria-label="Collapse conversation"
-        className="flex w-full items-center justify-end gap-1 px-3 h-6 text-xs text-text-tertiary hover:text-text-primary hover:bg-bg-hover"
+        className="flex w-full items-center justify-end gap-1 px-3 h-7 text-[11px] text-text-tertiary transition-colors hover:text-text-primary"
       >
         <ChevronUp className="size-3.5" aria-hidden="true" />
         Collapse

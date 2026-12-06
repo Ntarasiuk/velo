@@ -46,7 +46,7 @@ export function Checkbox({
       value={value}
       aria-label={ariaLabel}
       className={cx(
-        "size-3.5 rounded-[0.25rem] border border-text-tertiary bg-bg-primary text-(--ui-primary-foreground) transition-colors data-checked:border-accent data-checked:bg-accent data-indeterminate:border-accent data-indeterminate:bg-accent",
+        "size-3.5 rounded-[4px] border-0 bg-bg-primary text-white shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-text-tertiary)_55%,transparent)] transition-colors duration-150 ease-out data-checked:bg-accent data-checked:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.25)] data-indeterminate:bg-accent data-indeterminate:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.25)] data-disabled:opacity-40",
         !label && className,
       )}
     >
@@ -62,7 +62,7 @@ export function Checkbox({
 
   if (!label) return control;
   return (
-    <label className={cx("inline-flex items-center gap-1.5 text-xs text-text-secondary", className)}>
+    <label className={cx("inline-flex items-center gap-2 text-[13px] text-text-primary", className)}>
       {control}
       {label}
     </label>

@@ -59,7 +59,7 @@ function ReplyModeButton({
       onClick={onClick}
       disabled={disabledReason !== undefined}
       focusableWhenDisabled
-      className="h-auto flex items-center gap-1.5 px-4 py-2 text-xs font-normal text-text-secondary border border-border-primary rounded-lg bg-transparent hover:bg-bg-hover hover:text-text-primary transition-colors data-disabled:opacity-40 data-disabled:cursor-not-allowed data-disabled:hover:bg-transparent data-disabled:hover:text-text-secondary"
+      className="h-7 flex items-center gap-1.5 px-3 text-[12px] font-medium text-text-secondary border-0 rounded-md bg-bg-tertiary hover:bg-bg-hover hover:text-text-primary transition-colors duration-150 ease-out data-disabled:opacity-40 data-disabled:cursor-not-allowed data-disabled:hover:bg-transparent data-disabled:hover:text-text-secondary"
     >
       {icon}
       {label}
@@ -108,7 +108,7 @@ export function InlineReply({ thread, messages, accountId, noReply, onSent }: In
     content: "",
     editorProps: {
       attributes: {
-        class: "prose prose-sm max-w-none px-3 py-2 min-h-[80px] max-h-[200px] overflow-y-auto focus:outline-none text-text-primary text-sm",
+        class: "prose prose-sm max-w-none px-4 py-3 min-h-[96px] max-h-[240px] overflow-y-auto focus:outline-none text-text-primary text-[13px] leading-[1.55]",
       },
     },
   });
@@ -356,7 +356,7 @@ export function InlineReply({ thread, messages, accountId, noReply, onSent }: In
   // Collapsed state — show reply buttons
   if (!mode) {
     return (
-      <div ref={containerRef} className="mx-4 my-3 flex items-center gap-2">
+      <div ref={containerRef} className="mx-auto w-full max-w-[880px] px-8 pt-5 pb-8 flex items-center gap-2">
         <ReplyModeButton
           label="Reply"
           icon={<Reply className="size-3.5" />}
@@ -383,9 +383,10 @@ export function InlineReply({ thread, messages, accountId, noReply, onSent }: In
   const modeLabel = mode === "reply" ? "Reply" : mode === "replyAll" ? "Reply All" : "Forward";
 
   return (
-    <div ref={containerRef} className="mx-4 my-3 border border-border-primary rounded-lg overflow-hidden bg-bg-primary">
+    <div ref={containerRef} className="mx-auto w-full max-w-[880px] px-8 pt-5 pb-8">
+    <div className="border border-border-primary rounded-xl overflow-hidden bg-bg-primary shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
       {/* Header */}
-      <div className="flex items-center justify-between px-3 py-2 bg-bg-secondary border-b border-border-secondary">
+      <div className="flex items-center justify-between px-3 py-2 border-b border-border-secondary">
         <div className="flex items-center gap-2">
           <SegmentedControl
             aria-label="Reply mode"
@@ -394,7 +395,7 @@ export function InlineReply({ thread, messages, accountId, noReply, onSent }: In
             onValueChange={setMode}
           />
           {to.length > 0 && (
-            <span className="text-[0.6875rem] text-text-tertiary truncate max-w-[200px]">
+            <span className="text-[12px] text-text-tertiary truncate max-w-[240px]">
               to {to.join(", ")}
             </span>
           )}
@@ -409,7 +410,7 @@ export function InlineReply({ thread, messages, accountId, noReply, onSent }: In
         <EditorContent editor={editor} />
         {autoDraftLoading && (
           <div className="absolute inset-0 flex items-center justify-center bg-bg-primary/60 backdrop-blur-[1px]">
-            <div className="flex items-center gap-2 text-xs text-text-secondary">
+            <div className="flex items-center gap-2 text-[12px] text-text-secondary">
               <Loader2 size={14} className="animate-spin" />
               Generating draft...
             </div>
@@ -418,7 +419,7 @@ export function InlineReply({ thread, messages, accountId, noReply, onSent }: In
       </div>
 
       {/* Footer */}
-      <div className="flex items-center justify-between px-3 py-2 border-t border-border-secondary bg-bg-secondary">
+      <div className="flex items-center justify-between px-3 py-2">
         <div className="flex items-center gap-1">
           <Tooltip content="Expand to full composer">
             <Button variant="ghost" size="xs" onClick={handleExpandToComposer} icon={<Maximize2 className="size-3" />}>
@@ -450,11 +451,13 @@ export function InlineReply({ thread, messages, accountId, noReply, onSent }: In
           variant="primary"
           onClick={handleSend}
           disabled={sending || (to.length === 0 && mode !== "forward")}
-          icon={<Send className="size-3" />}
+          icon={<Send className="size-3.5" />}
+          className="h-7 px-3 text-[13px]"
         >
           {modeLabel}
         </Button>
       </div>
+    </div>
     </div>
   );
 }

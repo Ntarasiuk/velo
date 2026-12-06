@@ -33,7 +33,7 @@ export function Textarea({
 }: TextareaProps) {
   return (
     <Field className={cx("gap-1.5", className)} invalid={error ? true : undefined}>
-      {label && <FieldLabel className="text-sm font-normal text-text-secondary">{label}</FieldLabel>}
+      {label && <FieldLabel className="text-[12px] font-normal text-text-secondary">{label}</FieldLabel>}
       <UiTextarea
         rows={rows}
         value={toText(value)}
@@ -41,9 +41,9 @@ export function Textarea({
         autoResize={autoResize}
         className={cx(
           inputClasses,
-          "min-h-16 px-3 py-2 text-sm resize-y",
+          "min-h-16 px-2.5 py-1.5 text-[13px] leading-[1.45] resize-y",
           mono && "font-mono text-xs",
-          error ? "border-danger" : "border-border-primary",
+          error ? "border-danger" : "border-transparent",
           textareaClassName,
         )}
         {...rest}

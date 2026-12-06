@@ -83,7 +83,7 @@ export function CalDavSettings({ account, onSaved }: CalDavSettingsProps) {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h4 className="text-sm font-medium text-text-primary">Calendar (CalDAV)</h4>
+        <h4 className="text-[13px] font-medium text-text-primary">Calendar (CalDAV)</h4>
         {isConfigured && (
           <span className="text-xs text-success font-medium">Connected</span>
         )}

@@ -48,17 +48,17 @@ export function UndoSendToast() {
     <>
     <ToastRegion toaster={errorToaster} side="bottom" align="center" className="w-auto">
       {() => (
-        <Toast className="px-4 py-2.5 border-0 bg-danger text-white rounded-lg shadow-lg">
-          <ToastTitle className="text-sm font-normal text-white" />
+        <Toast className="px-4 py-2.5 border-0 bg-danger text-white rounded-xl shadow-[var(--glass-shadow-elevated)]">
+          <ToastTitle className="text-[13px] font-normal text-white" />
         </Toast>
       )}
     </ToastRegion>
     <ToastRegion toaster={undoToaster} side="bottom" align="center" className="w-auto">
       {() => (
-        <Toast className="flex-col items-stretch gap-0 p-0 border-0 bg-text-primary text-bg-primary rounded-lg shadow-lg overflow-hidden">
+        <Toast className="flex-col items-stretch gap-0 p-0 border-0 bg-[rgb(36_36_38/0.94)]! text-white backdrop-blur-xl rounded-xl shadow-[var(--glass-shadow-elevated)] overflow-hidden dark:bg-[rgb(64_64_68/0.94)]!">
           <div className="px-4 py-2.5 flex items-center gap-3">
-            <ToastTitle className="text-sm font-normal text-bg-primary" />
-            <ToastAction className="h-auto min-w-0 p-0 border-0 bg-transparent text-sm font-medium text-accent hover:text-accent-hover underline">
+            <ToastTitle className="text-[13px] font-normal text-white" />
+            <ToastAction className="h-auto min-w-0 p-0 border-0 bg-transparent text-[13px] font-semibold text-[#64b5ff] hover:text-white">
               Undo
             </ToastAction>
           </div>

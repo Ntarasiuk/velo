@@ -34,7 +34,7 @@ function showUpdate(version: string) {
   });
 }
 
-const ANSWER = "h-auto border-0 bg-transparent p-0 text-xs transition-colors";
+const ANSWER = "h-auto border-0 bg-transparent p-0 text-[13px] transition-colors";
 
 export function UpdateToast() {
   useEffect(() => {
@@ -51,8 +51,8 @@ export function UpdateToast() {
   return (
     <ToastRegion toaster={updateToaster} side="bottom" align="end" className="max-w-xs">
       {(item) => (
-        <Toast className="glass-panel flex-col items-start gap-2 px-4 py-3">
-          <ToastTitle className="text-sm font-medium text-text-primary" />
+        <Toast className="glass-panel flex-col items-start gap-2 rounded-xl border-0 px-4 py-3 backdrop-blur-xl shadow-[var(--glass-shadow-elevated)]">
+          <ToastTitle className="text-[13px] font-semibold text-text-primary" />
           <div className="flex items-center gap-2">
             <ToastClose
               className={`${ANSWER} text-text-secondary hover:text-text-primary data-disabled:opacity-50`}

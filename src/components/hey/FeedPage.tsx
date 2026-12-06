@@ -80,12 +80,12 @@ export function FeedPage() {
           subtitle="Newsletters land here. Send a sender here from the Screener or the contact sidebar."
         />
       ) : (
-        <div className="mx-auto w-full max-w-3xl px-4 py-4 space-y-4">
+        <div className="mx-auto w-full max-w-3xl px-6 pb-6 divide-y divide-border-secondary">
           {threads.map((t) => (
             <FeedItem key={`${t.accountId}/${t.id}`} thread={t} onRemoved={remove} />
           ))}
           {hasMore && (
-            <div className="flex justify-center py-2">
+            <div className="flex justify-center py-4">
               <Button variant="secondary" size="sm" disabled={feed.isFetchingNextPage} onClick={() => void feed.fetchNextPage()}>
                 Load more
               </Button>
@@ -133,18 +133,19 @@ const FeedItem = memo(function FeedItem({ thread, onRemoved }: { thread: Thread;
   }, [near, thread.accountId, thread.id]);
 
   return (
-    <article ref={ref} className="overflow-hidden rounded-lg border border-border-primary bg-bg-secondary">
-      <header className="flex items-center gap-3 px-4 py-2.5 border-b border-border-primary">
+    <article ref={ref} className="group/feed py-5">
+      <header className="flex items-center gap-3 pb-3">
         <div className="flex-1 min-w-0">
-          <div className={`truncate text-sm ${thread.isRead ? "text-text-secondary" : "font-semibold text-text-primary"}`}>
+          <div className={`truncate text-[15px] tracking-[-0.01em] text-text-primary ${thread.isRead ? "font-medium" : "font-semibold"}`}>
             {threadTitle(thread)}
           </div>
-          <div className="truncate text-xs text-text-tertiary">
+          <div className="mt-0.5 truncate text-[12px] text-text-tertiary">
             {thread.fromName ?? thread.fromAddress ?? "Unknown"} · {formatRelativeDate(thread.lastMessageAt)}
           </div>
         </div>
-        <IconButton label="Open conversation" icon={<ExternalLink className="size-4" />} onClick={() => peekThread(thread.accountId, thread.id)} />
+        <IconButton className="opacity-0 transition-opacity duration-150 group-hover/feed:opacity-100 focus-visible:opacity-100" label="Open conversation" icon={<ExternalLink className="size-4" />} onClick={() => peekThread(thread.accountId, thread.id)} />
         <IconButton
+          className="opacity-0 transition-opacity duration-150 group-hover/feed:opacity-100 focus-visible:opacity-100"
           label="Archive"
           icon={<Archive className="size-4" />}
           onClick={() => {
@@ -153,7 +154,7 @@ const FeedItem = memo(function FeedItem({ thread, onRemoved }: { thread: Thread;
           }}
         />
       </header>
-      <div className="min-h-32 max-h-[70vh] overflow-y-auto bg-bg-primary">
+      <div className="min-h-32 max-h-[70vh] overflow-y-auto">
         {message ? (
           <EmailRenderer
             html={message.body_html}
@@ -163,7 +164,7 @@ const FeedItem = memo(function FeedItem({ thread, onRemoved }: { thread: Thread;
             messageId={message.id}
           />
         ) : (
-          <div className="px-4 py-6 text-sm text-text-tertiary">{thread.snippet}</div>
+          <div className="py-4 text-[13px] text-text-secondary">{thread.snippet}</div>
         )}
       </div>
     </article>

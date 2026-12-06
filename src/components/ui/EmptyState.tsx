@@ -15,10 +15,10 @@ export function EmptyState({ title, subtitle, ...rest }: EmptyStateProps) {
       {"illustration" in rest && rest.illustration ? (
         <rest.illustration size={140} className="mb-4 opacity-80" />
       ) : "icon" in rest && rest.icon ? (
-        (() => { const Icon = rest.icon; return <Icon size={48} strokeWidth={1} className="mb-3 opacity-40" />; })()
+        (() => { const Icon = rest.icon; return <Icon size={44} strokeWidth={1.25} className="mb-3 opacity-35" />; })()
       ) : null}
-      <p className="text-sm font-medium">{title}</p>
-      {subtitle && <p className="text-xs mt-1 text-center">{subtitle}</p>}
+      <p className="text-[15px] font-semibold tracking-[-0.01em] text-text-secondary">{title}</p>
+      {subtitle && <p className="text-[13px] mt-1 text-center max-w-[32ch] leading-[1.45]">{subtitle}</p>}
     </div>
   );
 }

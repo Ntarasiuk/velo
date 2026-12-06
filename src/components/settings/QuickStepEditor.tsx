@@ -184,15 +184,15 @@ export function QuickStepEditor() {
       {quickSteps.map((qs) => (
         <div
           key={qs.id}
-          className="flex items-center justify-between py-2 px-3 bg-bg-secondary rounded-md"
+          className="flex items-center justify-between -mx-2 px-2 py-1.5 rounded-md transition-colors hover:bg-bg-hover"
         >
           <div className="flex items-center gap-2 flex-1 min-w-0">
             <GripVertical size={12} className="text-text-tertiary shrink-0" />
             <div className="flex-1 min-w-0">
-              <div className="text-sm font-medium text-text-primary flex items-center gap-2">
+              <div className="text-[13px] font-medium text-text-primary flex items-center gap-2">
                 {qs.name}
                 {qs.shortcut && (
-                  <kbd className="text-[0.625rem] bg-bg-tertiary text-text-tertiary px-1.5 py-0.5 rounded border border-border-primary font-mono">
+                  <kbd className="text-[0.625rem] bg-bg-tertiary text-text-tertiary px-1.5 py-0.5 rounded font-sans">
                     {qs.shortcut}
                   </kbd>
                 )}
@@ -230,7 +230,7 @@ export function QuickStepEditor() {
       ))}
 
       {showForm ? (
-        <div className="border border-border-primary rounded-md p-3 space-y-3">
+        <div className="rounded-lg p-3 space-y-3 shadow-[0_0_0_0.5px_var(--color-border-primary)]">
           <TextField
             type="text"
             value={name}

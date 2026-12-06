@@ -41,7 +41,7 @@ export function AttachmentPicker({ inputRef: externalRef }: { inputRef?: RefObje
   };
 
   return (
-    <div className="px-4 shrink-0">
+    <div className="px-5 shrink-0">
       <input
         ref={inputRef}
         type="file"
@@ -69,7 +69,7 @@ export function AttachmentPicker({ inputRef: externalRef }: { inputRef?: RefObje
         {attachments.map((att) => (
           <div
             key={att.id}
-            className="flex items-center gap-1.5 bg-bg-secondary border border-border-secondary rounded-md px-2 py-1 text-xs"
+            className="flex items-center gap-1.5 bg-bg-tertiary rounded-md pl-2 pr-1 h-6 text-[12px]"
           >
             <span className="text-text-primary truncate max-w-[150px]">
               {att.filename}

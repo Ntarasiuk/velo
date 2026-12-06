@@ -19,6 +19,10 @@ const CATEGORY_ICONS: Record<string, LucideIcon> = {
   Newsletters: Newspaper,
 };
 
+/** One segment. Overrides the underline tab's look; the count badge becomes quiet tertiary text. */
+const SEGMENT =
+  "h-6! flex-1 justify-center rounded-[5px] px-2.5! text-[12px]! font-medium! text-text-secondary! transition-[background-color,color,box-shadow] duration-150 ease-out hover:text-text-primary! data-selected:bg-bg-primary data-selected:text-text-primary! data-selected:shadow-[0_0_0_0.5px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.12)] dark:data-selected:bg-white/15! [&>span:last-child:not(:first-child)]:bg-transparent! [&>span:last-child:not(:first-child)]:px-0! [&>span:last-child:not(:first-child)]:text-[11px]! [&>span:last-child:not(:first-child)]:tabular-nums [&>span:last-child:not(:first-child)]:text-text-tertiary!";
+
 function scrollTabIntoView(e: MouseEvent<HTMLElement>) {
   e.currentTarget.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
 }
@@ -71,14 +75,20 @@ export function CategoryTabs({ activeCategory, onCategoryChange, unreadCounts }:
   );
 
   return (
-    <Tabs value={activeCategory} onValueChange={handleValueChange} className="relative shrink-0">
+    <Tabs value={activeCategory} onValueChange={handleValueChange} className="relative shrink-0 px-3 py-2 border-b border-border-secondary">
       {canScrollLeft && (
-        <div className="absolute left-0 top-0 bottom-0 w-6 bg-gradient-to-r from-bg-secondary to-transparent z-10 pointer-events-none" />
+        <div className="absolute left-3 top-2 bottom-2 w-6 rounded-l-md bg-gradient-to-r from-bg-tertiary to-transparent z-10 pointer-events-none" />
       )}
       {canScrollRight && (
-        <div className="absolute right-0 top-0 bottom-0 w-6 bg-gradient-to-l from-bg-secondary to-transparent z-10 pointer-events-none" />
+        <div className="absolute right-3 top-2 bottom-2 w-6 rounded-r-md bg-gradient-to-l from-bg-tertiary to-transparent z-10 pointer-events-none" />
       )}
-      <TabsList ref={scrollRef} aria-label="Categories" className="overflow-x-auto hide-scrollbar">
+      {/* A macOS segmented control: a filled track, the chosen segment raised in white.
+          The shared underline indicator (the list's trailing span) is hidden. */}
+      <TabsList
+        ref={scrollRef}
+        aria-label="Categories"
+        className="flex w-full gap-px overflow-x-auto hide-scrollbar rounded-md bg-bg-tertiary p-0.5 data-[orientation=horizontal]:px-0.5 [&>span:last-child]:hidden"
+      >
         {ALL_CATEGORIES.map((cat) => {
           const Icon = CATEGORY_ICONS[cat];
           return (
@@ -88,6 +98,7 @@ export function CategoryTabs({ activeCategory, onCategoryChange, unreadCounts }:
               icon={Icon ? <Icon /> : undefined}
               count={unreadCounts?.[cat]}
               onClick={scrollTabIntoView}
+              className={SEGMENT}
             >
               {cat}
             </TabsTab>

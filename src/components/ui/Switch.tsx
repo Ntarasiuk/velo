@@ -9,7 +9,7 @@ export interface SwitchProps {
   /** Visible text beside the switch. Without it, pass `aria-label`. */
   label?: ReactNode;
   "aria-label"?: string;
-  /** sm 32×16 for list rows, md 40×20 for settings rows. */
+  /** sm 30×18 for list rows, md 38×22 for settings rows. */
   size?: "sm" | "md";
   disabled?: boolean;
   name?: string;
@@ -18,13 +18,13 @@ export interface SwitchProps {
 }
 
 const TRACK = {
-  sm: "w-8 h-4",
-  md: "w-10 h-5",
+  sm: "w-[30px] h-[18px]",
+  md: "w-[38px] h-[22px]",
 };
 
 const THUMB = {
-  sm: "size-3 data-checked:translate-x-4",
-  md: "size-4 data-checked:translate-x-5",
+  sm: "size-[14px] data-checked:translate-x-[12px]",
+  md: "size-[18px] data-checked:translate-x-[16px]",
 };
 
 export function Switch({
@@ -49,20 +49,20 @@ export function Switch({
       name={name}
       aria-label={ariaLabel}
       className={cx(
-        "relative shrink-0 rounded-full border-0 p-0.5 bg-bg-tertiary transition-colors data-checked:bg-accent",
+        "relative shrink-0 rounded-full border-0 p-0.5 bg-text-tertiary/30 transition-colors duration-200 ease-out data-checked:bg-accent data-disabled:opacity-40 data-disabled:cursor-default",
         TRACK[size],
         !label && className,
       )}
     >
       <SwitchThumb
-        className={cx("m-0 rounded-full bg-white shadow transition-transform data-checked:m-0", THUMB[size])}
+        className={cx("m-0 rounded-full bg-white shadow-[0_1px_2px_rgb(0_0_0/0.18),0_0_0_0.5px_rgb(0_0_0/0.06)] transition-transform duration-200 [transition-timing-function:var(--ease-apple)] data-checked:m-0", THUMB[size])}
       />
     </UiSwitch>
   );
 
   if (!label) return control;
   return (
-    <label className={cx("inline-flex items-center gap-2 text-xs text-text-secondary", className)}>
+    <label className={cx("inline-flex items-center gap-2 text-[13px] text-text-primary", className)}>
       {control}
       {label}
     </label>

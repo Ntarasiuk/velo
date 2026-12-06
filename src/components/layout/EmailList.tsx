@@ -466,17 +466,17 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
   return (
     <div
       ref={listRef}
-      className={`relative @container flex flex-col bg-bg-app ${
+      className={`relative @container flex flex-col bg-bg-primary ${
         readingPanePosition === "right"
           ? "min-w-[240px] shrink-0"
           : readingPanePosition === "bottom"
-            ? "w-full border-b border-border-primary h-[40%] min-h-[200px]"
+            ? "w-full border-b border-border-secondary h-[40%] min-h-[200px]"
             : "w-full flex-1"
       }`}
       style={readingPanePosition === "right" && width ? { width } : undefined}
     >
       {/* Header: title, search, filters */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 shrink-0 border-b border-border-primary bg-bg-primary">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 shrink-0 border-b border-border-secondary bg-bg-primary">
         <Checkbox
           aria-label="Select all conversations"
           checked={multiSelectCount > 0 && multiSelectCount >= filteredThreads.length}
@@ -484,8 +484,8 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
           onCheckedChange={(checked) => (checked ? selectEverything() : clearMultiSelect())}
         />
         <div className="min-w-0 flex-1 @3xl:flex-none @3xl:w-44">
-          <h2 className="text-base font-semibold text-text-primary capitalize flex items-center gap-1.5 truncate">
-            {isSmartFolder && <FolderSearch size={14} className="text-accent shrink-0" />}
+          <h2 className="text-[15px] font-semibold leading-5 tracking-[-0.01em] text-text-primary capitalize flex items-center gap-1.5 truncate">
+            {isSmartFolder && <FolderSearch size={14} className="text-text-tertiary shrink-0" />}
             {isSmartFolder
               ? activeSmartFolder?.name ?? "Smart Folder"
               : activeLabel === "inbox" && inboxViewMode === "split" && activeCategory !== "All"
@@ -494,14 +494,14 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
                   ? VIEW_TITLES[activeLabel] ?? activeLabel
                   : userLabels.find((l) => l.id === activeLabel)?.name ?? activeLabel}
           </h2>
-          <span className="block text-xs text-text-tertiary truncate">
+          <span className="block text-[11px] leading-4 tabular-nums text-text-tertiary truncate">
             {isUnified ? "All accounts · " : ""}{filteredThreads.length} conversation{filteredThreads.length !== 1 ? "s" : ""}
           </span>
         </div>
         <div className="order-last basis-full min-w-0 @3xl:order-none @3xl:basis-0 @3xl:flex-1 @3xl:mx-auto @3xl:max-w-xl">
           <SearchBar />
         </div>
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-0.5 shrink-0">
         <RefreshButton />
         {activeLabel !== "drafts" && activeLabel !== "sent" && <MarkAllReadButton run={markAllRead} />}
         <Select
@@ -509,11 +509,13 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
           options={READ_FILTER_OPTIONS}
           value={readFilter}
           onValueChange={setReadFilter}
+          className={POPUP_BUTTON}
         />
         <Select
           aria-label="Group conversations"
           options={GROUP_BY_OPTIONS}
           value={newForYou && groupBy === "none" ? "seen" : groupBy}
+          className={POPUP_BUTTON}
           onValueChange={(choice: GroupChoice) => {
             setNewForYou(choice === "seen");
             setGroupBy(choice === "seen" ? "none" : choice);
@@ -525,7 +527,7 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
               useUIStore.getState().setFocusReply(true);
               goTo("reply-later", { threadId: filteredThreads[0]!.id });
             }}
-            className="h-7 px-2.5 text-xs border-0 bg-accent text-white hover:bg-accent-hover"
+            className="ml-1 h-7 px-3 rounded-md text-[13px] font-medium border-0 bg-accent text-white hover:bg-accent-hover"
           >
             Focus & Reply
           </UiButton>
@@ -544,20 +546,20 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
 
       {/* Multi-select action bar */}
       <CSSTransition nodeRef={multiSelectBarRef} in={multiSelectCount > 0} timeout={150} classNames="slide-down" unmountOnExit>
-        <div ref={multiSelectBarRef} className="px-3 h-10 shrink-0 border-b border-border-primary bg-bg-tertiary flex items-center justify-between gap-2">
+        <div ref={multiSelectBarRef} className="pl-4 pr-2 h-9 shrink-0 border-b border-border-secondary bg-bg-secondary flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="text-xs font-medium text-text-primary whitespace-nowrap">
+            <span className="text-[12px] font-medium tabular-nums text-text-primary whitespace-nowrap">
               {multiSelectCount} selected
             </span>
             {(hasMore || multiSelectCount < filteredThreads.length) && (
               <UiButton
                 onClick={selectEverything}
-                className="h-auto p-0 border-0 bg-transparent text-xs font-normal text-accent hover:text-accent-hover transition-colors truncate"
+                className="h-auto p-0 border-0 bg-transparent text-[12px] font-normal text-accent hover:text-accent-hover transition-colors truncate"
               >
                 {hasMore ? "Select all in this folder" : `Select all ${filteredThreads.length}`}
               </UiButton>
             )}
-            {bulkStatus && <span role="status" className="text-xs text-text-secondary truncate">{bulkStatus}</span>}
+            {bulkStatus && <span role="status" className="text-[12px] text-text-secondary truncate">{bulkStatus}</span>}
           </div>
           <div className="flex items-center gap-0.5 shrink-0">
             {activeLabel === "inbox" && (
@@ -640,12 +642,12 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
               bundledSenders={searchThreadIds === null && !pile ? bundledSenders : undefined}
             />
             {loadingMore && (
-              <div className="px-4 py-3 text-center text-xs text-text-tertiary">
+              <div className="px-4 py-3 text-center text-[11px] text-text-tertiary">
                 Loading more...
               </div>
             )}
             {!hasMore && threads.length > PAGE_SIZE && (
-              <div className="px-4 py-3 text-center text-xs text-text-tertiary">
+              <div className="px-4 py-3 text-center text-[11px] text-text-tertiary">
                 All conversations loaded
               </div>
             )}
@@ -655,7 +657,7 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
       <Tooltip content="Compose" shortcut={shortcutLabel("action.compose")} side="left" type="label">
         <UiButton
           onClick={() => openComposer()}
-          className="absolute bottom-5 right-5 size-12! rounded-full! border-0! bg-accent! text-white! shadow-lg hover:bg-accent-hover!"
+          className="absolute bottom-5 right-5 size-11! rounded-full! border-0! bg-accent! text-white! shadow-[0_4px_14px_rgba(0,0,0,0.18)] transition-colors duration-150 hover:bg-accent-hover!"
         >
           <Pencil className="size-5" aria-hidden="true" />
         </UiButton>
@@ -663,6 +665,10 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
     </div>
   );
 }
+
+/** The header's read-filter and group-by menus, drawn as quiet macOS popup buttons. */
+const POPUP_BUTTON =
+  "h-7! border-0! bg-transparent! px-2! gap-1! text-[12px]! text-text-secondary! hover:bg-bg-hover! hover:text-text-primary! data-open:bg-bg-hover! data-open:text-text-primary! focus-visible:ring-2 focus-visible:ring-accent/40";
 
 function EmptyStateForContext({
   searchQuery,
@@ -767,7 +773,7 @@ const MarkAllReadButton = memo(function MarkAllReadButton({
   }, [run]);
   return (
     <>
-      {status && <span role="status" className="text-xs text-text-tertiary whitespace-nowrap">{status}</span>}
+      {status && <span role="status" className="text-[11px] tabular-nums text-text-tertiary whitespace-nowrap">{status}</span>}
       <IconButton
         label="Mark all as read"
         icon={<MailCheck className="size-4" />}

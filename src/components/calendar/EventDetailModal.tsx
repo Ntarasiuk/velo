@@ -170,13 +170,13 @@ export function EventDetailModal({ event, calendars, accountId, onClose, onUpdat
         )}
 
         {event.description && (
-          <div className="text-sm text-text-secondary whitespace-pre-wrap border-t border-border-primary pt-3">
+          <div className="text-sm text-text-secondary whitespace-pre-wrap border-t border-border-secondary pt-3">
             {event.description}
           </div>
         )}
 
         {attendees.length > 0 && (
-          <div className="border-t border-border-primary pt-3">
+          <div className="border-t border-border-secondary pt-3">
             <div className="text-xs text-text-tertiary mb-1.5">Attendees</div>
             <div className="space-y-1">
               {attendees.map((a) => (
@@ -189,7 +189,7 @@ export function EventDetailModal({ event, calendars, accountId, onClose, onUpdat
           </div>
         )}
 
-        <div className="flex justify-between pt-2 border-t border-border-primary">
+        <div className="flex justify-between pt-2 border-t border-border-secondary">
           {confirmDelete ? (
             <div className="flex items-center gap-2">
               <span className="text-xs text-danger">Delete this event?</span>

@@ -10,8 +10,8 @@ interface CalendarListProps {
 
 export function CalendarList({ calendars, onVisibilityChange }: CalendarListProps) {
   return (
-    <div className="w-52 border-r border-border-primary p-3 overflow-y-auto shrink-0">
-      <h3 className="text-xs font-medium text-text-tertiary uppercase tracking-wider mb-2">
+    <div className="w-52 border-r border-border-secondary p-3 overflow-y-auto shrink-0">
+      <h3 className="text-[11px] font-semibold text-text-tertiary tracking-normal mb-2">
         Calendars
       </h3>
       <div className="space-y-1">

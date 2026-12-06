@@ -147,22 +147,22 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
       title="Command palette"
       renderHeader={null}
       width="w-full max-w-lg"
-      panelClassName="mt-[15vh] overflow-hidden"
+      panelClassName="mt-[15vh] overflow-hidden bg-(--color-bg-popup)! backdrop-blur-xl backdrop-saturate-150"
     >
       <Command onAction={handleAction} filter={matchLabelOrCategory} className="w-full max-w-none border-0 rounded-none bg-transparent">
-        <div className="px-4 py-3 border-b border-border-primary">
+        <div className="px-4 h-12 flex items-center border-b border-border-secondary">
           <CommandInput
             aria-label="Search commands"
             placeholder="Type a command..."
             onKeyDown={handleInputKeyDown}
-            className="h-auto p-0 border-0 bg-transparent text-sm text-text-primary outline-none placeholder:text-text-tertiary"
+            className="w-full h-auto p-0 border-0 bg-transparent text-[17px] tracking-[-0.01em] text-text-primary outline-none shadow-none focus-visible:outline-none placeholder:text-text-tertiary"
           />
         </div>
-        <CommandEmpty className="px-4 py-6 text-center text-sm text-text-tertiary">No commands found</CommandEmpty>
-        <CommandList className="max-h-80 overflow-y-auto p-0 py-1">
+        <CommandEmpty className="px-4 py-8 text-center text-[13px] text-text-tertiary">No commands found</CommandEmpty>
+        <CommandList className="max-h-80 overflow-y-auto p-1.5">
           {categories.map((cat) => (
             <CommandGroup key={cat}>
-              <CommandGroupLabel className="px-4 py-1 text-[0.625rem] font-semibold uppercase tracking-wider text-text-tertiary">
+              <CommandGroupLabel className="px-2.5 pt-2 pb-1 text-[11px] font-semibold tracking-normal text-text-tertiary">
                 {cat}
               </CommandGroupLabel>
               {commands
@@ -173,9 +173,9 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
                     value={cmd.id}
                     label={cmd.label}
                     keywords={[cmd.category]}
-                    className="rounded-none px-4 py-2 justify-between text-sm"
+                    className="group/item h-7 min-h-7 rounded-[6px] px-2.5 justify-between text-[13px] data-highlighted:bg-accent data-highlighted:text-white"
                   >
-                    <span className="text-text-primary">{cmd.label}</span>
+                    <span className="text-text-primary group-data-highlighted/item:text-white">{cmd.label}</span>
                     <ShortcutHint label={cmd.shortcutId && shortcutLabel(cmd.shortcutId)} />
                   </CommandItem>
                 ))}
@@ -195,7 +195,7 @@ function matchLabelOrCategory(item: { label: string; keywords?: string[] }, quer
 function ShortcutHint({ label }: { label: string | undefined }) {
   if (!label) return null;
   return (
-    <kbd className="text-[0.625rem] text-text-tertiary bg-bg-tertiary px-1.5 py-0.5 rounded">
+    <kbd className="font-sans text-[12px] tracking-wide text-text-tertiary group-data-highlighted/item:text-white/70">
       {label}
     </kbd>
   );

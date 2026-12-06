@@ -17,7 +17,7 @@ export function HelpCard({ card, isExpanded, onToggle }: HelpCardProps) {
     <Collapsible
       open={isExpanded}
       onOpenChange={onToggle}
-      className="rounded-lg border border-border-secondary bg-bg-primary/60 overflow-hidden transition-colors hover:border-border-primary"
+      className="rounded-xl bg-bg-primary overflow-hidden shadow-[0_0_0_0.5px_var(--color-border-primary)]"
     >
       {/* Collapsed header: icon + title + summary + chevron */}
       <CollapsibleTrigger className="group flex items-center justify-start gap-3 w-full px-4 py-3 text-left cursor-pointer border-0 bg-transparent">

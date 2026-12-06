@@ -21,24 +21,24 @@ function ShortcutsList() {
   const format = useFormatForDisplay();
 
   return (
-    <div className="p-4 max-h-[60vh] overflow-y-auto space-y-4">
+    <div className="px-5 pt-2 pb-5 max-h-[60vh] overflow-y-auto space-y-5">
       {SHORTCUT_GROUPS.map((group) => (
         <div key={group}>
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-text-tertiary mb-2">
+          <h3 className="text-[11px] font-semibold tracking-normal text-text-tertiary mb-1">
             {group}
           </h3>
-          <div className="space-y-1">
+          <div className="divide-y divide-border-secondary">
             {items
               .filter(({ appHotkey }) => appHotkey.meta?.group === group)
               .map(({ appHotkey }) => (
                 <div
                   key={appHotkey.id}
-                  className="flex items-center justify-between py-1"
+                  className="flex h-8 items-center justify-between"
                 >
-                  <span className="text-sm text-text-secondary">
+                  <span className="text-[13px] text-text-primary">
                     {appHotkey.meta?.name}
                   </span>
-                  <kbd className="text-xs text-text-tertiary bg-bg-tertiary px-2 py-0.5 rounded font-mono">
+                  <kbd className="font-sans text-[12px] tracking-wide text-text-secondary">
                     {appHotkey.hotkey ? format(appHotkey.hotkey, { sequenceSeparator: " then " }) : "Unassigned"}
                   </kbd>
                 </div>

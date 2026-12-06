@@ -74,8 +74,8 @@ export function RawMessageModal({
       title="Message Source"
       width="w-[720px] max-w-[90vw]"
       renderHeader={
-        <div className="px-4 py-3 border-b border-border-primary flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-text-primary">
+        <div className="pl-5 pr-3 h-11 border-b border-border-secondary flex items-center justify-between">
+          <h3 className="text-[15px] font-semibold tracking-[-0.01em] text-text-primary">
             Message Source
           </h3>
           <div className="flex items-center gap-2">
@@ -94,7 +94,7 @@ export function RawMessageModal({
         </div>
       }
     >
-      <div className="max-h-[70vh] overflow-y-auto p-4">
+      <div className="max-h-[70vh] overflow-y-auto px-5 py-4">
         {loading && (
           <div className="flex items-center justify-center py-12 text-text-tertiary text-sm">
             Loading message source...

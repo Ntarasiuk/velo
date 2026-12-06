@@ -12,15 +12,14 @@ interface LinkConfirmDialogProps {
 export function LinkConfirmDialog({ linkAnalysis, onCancel, onConfirm }: LinkConfirmDialogProps) {
   const isHigh = linkAnalysis.riskLevel === "high";
   const borderColor = isHigh ? "border-danger/40" : "border-warning/40";
-  const headerBg = isHigh ? "bg-danger/10" : "bg-warning/10";
   const headerText = isHigh ? "text-danger" : "text-warning";
 
   const heading = isHigh ? "High Risk Link" : "Suspicious Link";
 
   const customHeader = (
-    <div className={`px-4 py-3 ${headerBg} flex items-center gap-2.5 rounded-t-lg`}>
+    <div className="px-5 pt-5 pb-2 flex items-center gap-2.5">
       <ShieldAlert size={18} className={headerText} />
-      <h2 className={`text-sm font-semibold ${headerText}`}>
+      <h2 className={`text-[15px] font-semibold tracking-[-0.01em] ${headerText}`}>
         {heading}
       </h2>
     </div>
@@ -37,11 +36,11 @@ export function LinkConfirmDialog({ linkAnalysis, onCancel, onConfirm }: LinkCon
       renderHeader={customHeader}
     >
       {/* Content */}
-      <div className="px-4 py-3 space-y-3">
+      <div className="px-5 py-2 space-y-3">
         {/* URL display */}
         <div>
           <label className="text-xs text-text-tertiary block mb-1">Full URL</label>
-          <div className="flex items-start gap-2 p-2 bg-bg-tertiary rounded-md">
+          <div className="flex items-start gap-2 px-2.5 py-2 bg-bg-tertiary rounded-lg">
             <ExternalLink size={14} className="text-text-tertiary shrink-0 mt-0.5" />
             <span className="text-xs text-text-primary break-all font-mono leading-relaxed">
               {linkAnalysis.url}
@@ -97,7 +96,7 @@ export function LinkConfirmDialog({ linkAnalysis, onCancel, onConfirm }: LinkCon
       </div>
 
       {/* Actions */}
-      <div className="px-4 py-3 border-t border-border-primary flex items-center justify-end gap-2">
+      <div className="px-5 pt-3 pb-5 flex items-center justify-end gap-2">
         <Button variant="primary" onClick={onCancel} data-autofocus>
           Go Back
         </Button>

@@ -225,14 +225,14 @@ export function TasksPage() {
   }, [selectedIds, loadTasks]);
 
   return (
-    <div className="flex-1 flex flex-col min-w-0 overflow-hidden bg-bg-primary/50">
+    <div className="flex-1 flex flex-col min-w-0 overflow-hidden bg-bg-primary">
       {/* Header */}
-      <div className="flex items-center justify-between px-5 py-3 border-b border-border-primary shrink-0 bg-bg-primary/60 backdrop-blur-sm">
+      <div className="flex items-center justify-between px-5 h-12 border-b border-border-secondary shrink-0 bg-bg-primary">
         <div className="flex items-center gap-2">
-          <CheckSquare size={18} className="text-accent" />
-          <h1 className="text-base font-semibold text-text-primary">Tasks</h1>
+          <CheckSquare size={16} className="text-text-secondary" />
+          <h1 className="text-[15px] font-semibold tracking-[-0.01em] text-text-primary">Tasks</h1>
           {filteredTasks.length > 0 && (
-            <span className="text-xs text-text-tertiary bg-bg-tertiary px-2 py-0.5 rounded-full">
+            <span className="text-[12px] tabular-nums text-text-tertiary">
               {filteredTasks.length}
             </span>
           )}
@@ -279,7 +279,7 @@ export function TasksPage() {
       )}
 
       {/* Quick add */}
-      <div className="border-b border-border-primary px-2">
+      <div className="border-b border-border-secondary px-2">
         <TaskQuickAdd onAdd={handleAddTask} />
       </div>
 
@@ -298,7 +298,7 @@ export function TasksPage() {
             {groupedTasks.map((group) => (
               <div key={group.label || "__ungrouped"}>
                 {group.label && (
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-text-tertiary mb-2 px-3">
+                  <h3 className="text-[11px] font-semibold tracking-normal text-text-tertiary mb-2 px-3">
                     {group.label}
                   </h3>
                 )}

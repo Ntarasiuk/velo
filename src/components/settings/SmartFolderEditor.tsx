@@ -91,10 +91,10 @@ export function SmartFolderEditor() {
       {folders.map((folder) => (
         <div
           key={folder.id}
-          className="flex items-center justify-between py-2 px-3 bg-bg-secondary rounded-md"
+          className="flex items-center justify-between -mx-2 px-2 py-1.5 rounded-md transition-colors hover:bg-bg-hover"
         >
           <div className="flex-1 min-w-0">
-            <div className="text-sm font-medium text-text-primary flex items-center gap-2">
+            <div className="text-[13px] font-medium text-text-primary flex items-center gap-2">
               {folder.name}
               {folder.is_default === 1 && (
                 <span className="text-[0.625rem] bg-accent/15 text-accent px-1.5 py-0.5 rounded">
@@ -126,7 +126,7 @@ export function SmartFolderEditor() {
       ))}
 
       {showForm ? (
-        <div className="border border-border-primary rounded-md p-3 space-y-3">
+        <div className="rounded-lg p-3 space-y-3 shadow-[0_0_0_0.5px_var(--color-border-primary)]">
           <TextField
             type="text"
             value={name}

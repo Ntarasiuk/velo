@@ -50,11 +50,11 @@ export function TemplatePicker({ editor }: TemplatePickerProps) {
       />
       <MenuContent side="top" className="w-56 max-h-48">
         {templates.map((tmpl) => (
-          <MenuItem key={tmpl.id} value={tmpl.id} label={tmpl.name} className="py-2">
+          <MenuItem key={tmpl.id} value={tmpl.id} label={tmpl.name} className="py-1! leading-tight!">
             <span className="flex flex-col min-w-0">
-              <span className="text-text-primary text-xs font-medium truncate">{tmpl.name}</span>
+              <span className="text-[13px] truncate">{tmpl.name}</span>
               {tmpl.subject && (
-                <span className="text-text-tertiary text-[0.625rem] truncate">{tmpl.subject}</span>
+                <span className="text-text-tertiary text-[11px] truncate group-data-highlighted/item:text-white/70">{tmpl.subject}</span>
               )}
             </span>
           </MenuItem>

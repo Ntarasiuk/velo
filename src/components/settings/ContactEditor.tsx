@@ -72,7 +72,7 @@ export function ContactEditor() {
       </div>
 
       {filtered.length === 0 ? (
-        <p className="text-sm text-text-tertiary py-2">
+        <p className="text-[13px] text-text-tertiary py-2">
           {search ? "No matching contacts" : "No contacts yet"}
         </p>
       ) : (
@@ -137,7 +137,7 @@ const ContactRow = memo(function ContactRow({
   return (
     <div className="flex items-center justify-between py-1.5 px-2 rounded hover:bg-bg-hover group">
       <div className="min-w-0 flex-1">
-        <div className="text-sm text-text-primary truncate">
+        <div className="text-[13px] text-text-primary truncate">
           {contact.display_name ?? contact.email}
         </div>
         {contact.display_name && (

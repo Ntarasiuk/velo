@@ -197,23 +197,23 @@ export function ContactSidebar({ email, name, accountId, onClose }: ContactSideb
   const domain = email.includes("@") ? email.split("@")[1] : null;
 
   return (
-    <div className="w-72 h-full border-l border-border-primary bg-bg-secondary overflow-y-auto shrink-0">
-      <div className="p-4">
+    <div className="w-72 h-full border-l border-border-secondary bg-bg-primary overflow-y-auto shrink-0">
+      <div className="px-4 pt-3 pb-6">
         {/* Close button */}
-        <div className="flex justify-end -mt-1 -mr-1 mb-1">
-          <IconButton label="Close contact sidebar" size="xs" icon={<X />} onClick={onClose} />
+        <div className="flex justify-end -mr-1">
+          <IconButton label="Close contact sidebar" icon={<X className="size-4" />} onClick={onClose} />
         </div>
 
         {/* Avatar */}
-        <div className="flex flex-col items-center text-center mb-4">
+        <div className="flex flex-col items-center text-center mb-4 -mt-2">
           {avatarUrl ? (
             <img
               src={avatarUrl}
               alt={displayName}
-              className="w-16 h-16 rounded-full mb-2"
+              className="w-16 h-16 rounded-full mb-3 object-cover"
             />
           ) : (
-            <div className="w-16 h-16 rounded-full bg-accent/20 text-accent flex items-center justify-center text-xl font-semibold mb-2">
+            <div className="w-16 h-16 rounded-full bg-bg-tertiary text-text-secondary flex items-center justify-center text-[24px] font-medium mb-3">
               {initial}
             </div>
           )}
@@ -242,26 +242,26 @@ export function ContactSidebar({ email, name, accountId, onClose }: ContactSideb
               />
             </div>
           ) : (
-            <div className="flex items-center gap-1 text-sm font-medium text-text-primary">
+            <div className="flex items-center gap-1 text-[15px] font-semibold tracking-[-0.01em] text-text-primary">
               <span>{displayName}</span>
               <AuthBadge authResults={authResults} />
             </div>
           )}
 
-          <div className="text-xs text-text-tertiary mt-0.5">
+          <div className="text-[12px] text-text-secondary mt-0.5 max-w-full truncate">
             {email}
           </div>
         </div>
 
         {/* Quick Actions Row */}
-        <div className="flex items-center justify-center gap-3 mb-4">
+        <div className="flex items-center justify-center gap-2 mb-5">
           <IconButton
             label="Send email"
             variant="secondary"
             size="md"
             icon={<Send className="size-4" />}
             onClick={handleCompose}
-            className="rounded-lg! hover:text-accent!"
+            className="rounded-full! bg-bg-tertiary! hover:bg-bg-hover!"
           />
           <IconButton
             label={copyFeedback ? "Copied!" : "Copy email"}
@@ -269,7 +269,7 @@ export function ContactSidebar({ email, name, accountId, onClose }: ContactSideb
             size="md"
             icon={copyFeedback ? <Check className="size-4 text-success" /> : <Copy className="size-4" />}
             onClick={handleCopyEmail}
-            className="rounded-lg! hover:text-accent!"
+            className="rounded-full! bg-bg-tertiary! hover:bg-bg-hover!"
           />
           <IconButton
             label={isVip ? "Remove VIP" : "Mark as VIP"}
@@ -277,7 +277,7 @@ export function ContactSidebar({ email, name, accountId, onClose }: ContactSideb
             size="md"
             icon={<Star className="size-4" fill={isVip ? "currentColor" : "none"} />}
             onClick={handleToggleVip}
-            className={`rounded-lg! ${isVip ? "text-warning! hover:text-warning/80!" : "hover:text-warning!"}`}
+            className={`rounded-full! bg-bg-tertiary! hover:bg-bg-hover! ${isVip ? "text-warning!" : ""}`}
           />
         </div>
 
@@ -287,7 +287,7 @@ export function ContactSidebar({ email, name, accountId, onClose }: ContactSideb
         {!contact ? (
           <Button
             onClick={handleAddContact}
-            className="w-full mb-4 text-accent! border border-accent/30 hover:bg-accent/10! hover:text-accent!"
+            className="w-full mb-5 text-accent! bg-bg-tertiary! hover:bg-bg-hover!"
           >
             {addedFeedback ? (
               <>
@@ -307,7 +307,7 @@ export function ContactSidebar({ email, name, accountId, onClose }: ContactSideb
             size="xs"
             icon={<PenLine className="size-[11px]" />}
             onClick={handleStartEditName}
-            className="w-full mb-4 font-normal! hover:bg-transparent! hover:text-text-secondary!"
+            className="w-full mb-5 font-normal! hover:bg-transparent! hover:text-text-secondary!"
           >
             Edit name
           </Button>
@@ -315,30 +315,30 @@ export function ContactSidebar({ email, name, accountId, onClose }: ContactSideb
 
         {/* Stats */}
         {stats && (
-          <div className="space-y-2 mb-4">
-            <div className="flex items-center gap-2 text-xs text-text-secondary">
-              <Mail size={12} className="text-text-tertiary shrink-0" />
-              <span>{stats.emailCount} emails</span>
+          <dl className="mb-5 divide-y divide-border-secondary border-y border-border-secondary text-[12px]">
+            <div className="flex items-baseline justify-between gap-3 px-2 py-1.5">
+              <dt className="flex items-center gap-1.5 text-text-tertiary"><Mail size={12} className="shrink-0" />Emails</dt>
+              <dd className="text-text-primary tabular-nums">{stats.emailCount}</dd>
             </div>
             {stats.firstEmail && (
-              <div className="flex items-center gap-2 text-xs text-text-secondary">
-                <Clock size={12} className="text-text-tertiary shrink-0" />
-                <span>First email: {formatRelativeDate(stats.firstEmail)}</span>
+              <div className="flex items-baseline justify-between gap-3 px-2 py-1.5">
+                <dt className="flex items-center gap-1.5 text-text-tertiary"><Clock size={12} className="shrink-0" />First email</dt>
+                <dd className="text-text-primary tabular-nums">{formatRelativeDate(stats.firstEmail)}</dd>
               </div>
             )}
             {stats.lastEmail && (
-              <div className="flex items-center gap-2 text-xs text-text-secondary">
-                <Clock size={12} className="text-text-tertiary shrink-0" />
-                <span>Last email: {formatRelativeDate(stats.lastEmail)}</span>
+              <div className="flex items-baseline justify-between gap-3 px-2 py-1.5">
+                <dt className="flex items-center gap-1.5 text-text-tertiary"><Clock size={12} className="shrink-0" />Last email</dt>
+                <dd className="text-text-primary tabular-nums">{formatRelativeDate(stats.lastEmail)}</dd>
               </div>
             )}
-          </div>
+          </dl>
         )}
 
         {/* Contact Notes */}
         {contact && (
-          <Collapsible open={notesExpanded} onOpenChange={setNotesExpanded} className="mb-4">
-            <CollapsibleTrigger className="min-h-0 gap-1 text-xs font-semibold uppercase tracking-wider text-text-tertiary mb-2 hover:text-text-secondary transition-colors">
+          <Collapsible open={notesExpanded} onOpenChange={setNotesExpanded} className="mb-5">
+            <CollapsibleTrigger className="min-h-0 gap-1 px-2 text-[11px] font-semibold text-text-tertiary mb-1.5 hover:text-text-secondary transition-colors">
               {notesExpanded ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
               Notes
             </CollapsibleTrigger>
@@ -350,7 +350,7 @@ export function ContactSidebar({ email, name, accountId, onClose }: ContactSideb
                 onBlur={handleNotesBlur}
                 placeholder="Add a note..."
                 rows={3}
-                textareaClassName="min-h-0! px-2! py-1.5! text-xs! bg-bg-primary! text-text-secondary!"
+                textareaClassName="min-h-0! px-2! py-1.5! text-[12px]! bg-bg-tertiary! border-0! text-text-primary!"
               />
             </CollapsiblePanel>
           </Collapsible>
@@ -358,8 +358,8 @@ export function ContactSidebar({ email, name, accountId, onClose }: ContactSideb
 
         {/* Shared Files */}
         {attachments.length > 0 && (
-          <div className="mb-4">
-            <h4 className="flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-text-tertiary mb-2">
+          <div className="mb-5">
+            <h4 className="flex items-center gap-1 text-[11px] font-semibold text-text-tertiary mb-1.5 px-2">
               <Paperclip size={11} />
               Shared Files
             </h4>
@@ -367,12 +367,12 @@ export function ContactSidebar({ email, name, accountId, onClose }: ContactSideb
               {attachments.map((att, i) => (
                 <div
                   key={`${att.filename}-${att.date}-${i}`}
-                  className="flex items-center gap-2 px-2 py-1.5 text-xs rounded hover:bg-bg-hover transition-colors"
+                  className="flex items-center gap-2 px-2 py-1.5 text-[12px] rounded-md hover:bg-bg-hover transition-colors"
                 >
                   <span className="shrink-0">{getFileIcon(att.mime_type)}</span>
                   <div className="min-w-0 flex-1">
                     <div className="text-text-secondary truncate">{att.filename}</div>
-                    <div className="text-text-tertiary text-[0.625rem]">
+                    <div className="text-text-tertiary text-[11px]">
                       {att.size != null && formatFileSize(att.size)}
                       {att.size != null && " \u00B7 "}
                       {formatRelativeDate(att.date)}
@@ -386,8 +386,8 @@ export function ContactSidebar({ email, name, accountId, onClose }: ContactSideb
 
         {/* Same-Domain Contacts */}
         {sameDomainContacts.length > 0 && domain && (
-          <div className="mb-4">
-            <h4 className="flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-text-tertiary mb-2">
+          <div className="mb-5">
+            <h4 className="flex items-center gap-1 text-[11px] font-semibold text-text-tertiary mb-1.5 px-2">
               <Building2 size={11} />
               Others at @{domain}
             </h4>
@@ -395,12 +395,12 @@ export function ContactSidebar({ email, name, accountId, onClose }: ContactSideb
               {sameDomainContacts.map((c) => (
                 <div
                   key={c.email}
-                  className="flex items-center gap-2 px-2 py-1.5 text-xs rounded hover:bg-bg-hover transition-colors"
+                  className="flex items-center gap-2 px-2 py-1.5 text-[12px] rounded-md hover:bg-bg-hover transition-colors"
                 >
                   {c.avatar_url ? (
                     <img src={c.avatar_url} alt="" className="w-5 h-5 rounded-full shrink-0" />
                   ) : (
-                    <div className="w-5 h-5 rounded-full bg-accent/20 text-accent flex items-center justify-center text-[0.5rem] font-semibold shrink-0">
+                    <div className="w-5 h-5 rounded-full bg-bg-tertiary text-text-secondary flex items-center justify-center text-[9px] font-semibold shrink-0">
                       {(c.display_name?.[0] ?? c.email[0] ?? "?").toUpperCase()}
                     </div>
                   )}
@@ -408,7 +408,7 @@ export function ContactSidebar({ email, name, accountId, onClose }: ContactSideb
                     <div className="text-text-secondary truncate">
                       {c.display_name ?? c.email.split("@")[0]}
                     </div>
-                    <div className="text-text-tertiary text-[0.625rem] truncate">{c.email}</div>
+                    <div className="text-text-tertiary text-[11px] truncate">{c.email}</div>
                   </div>
                 </div>
               ))}
@@ -419,7 +419,7 @@ export function ContactSidebar({ email, name, accountId, onClose }: ContactSideb
         {/* Recent threads */}
         {recentThreads.length > 0 && (
           <div>
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-text-tertiary mb-2">
+            <h4 className="text-[11px] font-semibold text-text-tertiary mb-1.5 px-2">
               Recent Conversations
             </h4>
             <div className="space-y-1">
@@ -427,13 +427,13 @@ export function ContactSidebar({ email, name, accountId, onClose }: ContactSideb
                 <button
                   key={thread.thread_id}
                   onClick={() => handleThreadClick(thread.thread_id)}
-                  className="w-full text-left px-2 py-1.5 text-xs rounded hover:bg-bg-hover transition-colors group"
+                  className="w-full text-left px-2 py-1.5 text-[12px] rounded-md hover:bg-bg-hover transition-colors group"
                 >
                   <div className="text-text-secondary group-hover:text-text-primary truncate">
                     {thread.subject ?? "(No subject)"}
                   </div>
                   {thread.last_message_at && (
-                    <div className="text-text-tertiary text-[0.625rem] mt-0.5">
+                    <div className="text-text-tertiary text-[11px] mt-0.5">
                       {formatRelativeDate(thread.last_message_at)}
                     </div>
                   )}

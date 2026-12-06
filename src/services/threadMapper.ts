@@ -1,3 +1,4 @@
+import { decodeEntities } from "@/utils/emailUtils";
 import type { Thread } from "@/stores/threadStore";
 import { getDb } from "./db/connection";
 import { getThreadLabelIds, getThreadsByIds, splitLabelIds, type DbThread } from "./db/threads";
@@ -8,7 +9,7 @@ function toThread(t: DbThread, labelIds: string[], x: DbThreadExtras | undefined
     id: t.id,
     accountId: t.account_id,
     subject: t.subject,
-    snippet: t.snippet,
+    snippet: decodeEntities(t.snippet),
     lastMessageAt: t.last_message_at ?? 0,
     messageCount: t.message_count,
     isRead: t.is_read === 1,

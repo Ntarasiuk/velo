@@ -31,10 +31,11 @@ interface EditorToolbarProps {
   aiAssistOpen?: boolean;
 }
 
+// Quiet controls: tertiary until hovered or on, so the message stays the focus.
 const ITEM =
-  "size-7 min-w-0 shrink-0 p-0 justify-center rounded-md border-0 bg-transparent text-text-secondary hover:bg-bg-hover hover:text-text-primary transition-colors";
-const TOGGLE = `${ITEM} data-pressed:bg-bg-tertiary data-pressed:text-text-primary`;
-const SEPARATOR = "w-px h-4 shrink-0 self-center bg-border-primary mx-1 my-0";
+  "size-7 min-w-0 shrink-0 p-0 justify-center rounded-md border-0 bg-transparent text-text-tertiary hover:bg-bg-hover hover:text-text-primary transition-colors duration-150 [&>svg]:size-[15px]";
+const TOGGLE = `${ITEM} data-pressed:bg-bg-hover data-pressed:text-text-primary`;
+const SEPARATOR = "w-px h-3.5 shrink-0 self-center bg-border-secondary mx-1.5 my-0";
 const LINK_FIELDS = [{ key: "url", label: "URL", placeholder: "https://..." }];
 
 function selectFormatting({ editor }: { editor: Editor | null }) {
@@ -123,7 +124,7 @@ export function EditorToolbar({ editor, onToggleAiAssist, aiAssistOpen }: Editor
     <>
       <Toolbar
         aria-label="Formatting"
-        className="flex w-full max-w-none items-center gap-0.5 px-3 py-1 rounded-none border-0 bg-transparent overflow-x-auto hide-scrollbar"
+        className="flex w-full max-w-none items-center gap-0 px-3 py-1 rounded-none border-0 bg-transparent overflow-x-auto hide-scrollbar"
       >
         {format("Bold", Bold, active.bold, () => chain().toggleBold().run(), "Ctrl+B")}
         {format("Italic", Italic, active.italic, () => chain().toggleItalic().run(), "Ctrl+I")}

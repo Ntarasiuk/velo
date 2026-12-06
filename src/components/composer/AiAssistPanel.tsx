@@ -86,10 +86,10 @@ export function AiAssistPanel({ editor, isReplyMode, threadMessages }: AiAssistP
   };
 
   return (
-    <div className="px-3 py-2 border-b border-border-secondary bg-accent/5">
+    <div className="mx-3 my-2 px-3 py-2.5 rounded-xl bg-bg-tertiary">
       <div className="flex items-center gap-2 mb-2">
         <Sparkles size={12} className="text-accent" aria-hidden="true" />
-        <span className="text-xs font-medium text-accent">AI Assist</span>
+        <span className="text-[12px] font-semibold text-text-primary">AI Assist</span>
       </div>
 
       {/* Prompt input */}

@@ -1,4 +1,4 @@
-import { normalizeEmail } from "./emailUtils";
+import { decodeEntities, normalizeEmail } from "./emailUtils";
 
 describe("normalizeEmail", () => {
   it("lowercases an email address", () => {
@@ -23,5 +23,12 @@ describe("normalizeEmail", () => {
 
   it("handles mixed-case local and domain parts", () => {
     expect(normalizeEmail("John.Doe@Gmail.Com")).toBe("john.doe@gmail.com");
+  });
+});
+
+describe("decodeEntities", () => {
+  it("decodes numeric and named entities, leaves the rest", () => {
+    expect(decodeEntities("Men&#39;s &amp; &#x2014; &lt;b&gt; &foo; &#0;")).toBe("Men's & — <b> &foo; &#0;");
+    expect(decodeEntities(null)).toBeNull();
   });
 });

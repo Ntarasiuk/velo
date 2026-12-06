@@ -85,22 +85,22 @@ export function SmartReplySuggestions({ threadId, accountId, messages, noReply }
   if (!available || messages.length === 0 || noReply) return null;
 
   return (
-    <div className="mx-4 my-2 p-3 rounded-lg bg-accent/5 border border-accent/20">
+    <div className="mx-auto w-full max-w-[880px] px-8 pt-4 pb-1">
       <div className="flex items-center gap-2 mb-2">
         <Sparkles size={14} className="text-accent shrink-0" />
-        <span className="text-xs font-medium text-accent flex-1">Quick Replies</span>
+        <span className="text-[12px] font-medium text-text-secondary flex-1">Quick Replies</span>
         <IconButton
           label="Refresh suggestions"
           size="xs"
           icon={<RefreshCw className={`size-3 ${loading ? "animate-spin" : ""}`} />}
           onClick={handleRefresh}
-          className="-my-1 hover:text-accent!"
+          className="-my-1"
         />
       </div>
       {loading && !replies && (
         <div className="flex items-center gap-2 text-text-tertiary">
-          <div className="w-3 h-3 border-2 border-accent/30 border-t-accent rounded-full animate-spin" />
-          <span className="text-xs">Generating suggestions...</span>
+          <div className="w-3 h-3 border-2 border-text-tertiary/30 border-t-text-tertiary rounded-full animate-spin" />
+          <span className="text-[12px]">Generating suggestions...</span>
         </div>
       )}
       {replies && (
@@ -109,7 +109,7 @@ export function SmartReplySuggestions({ threadId, accountId, messages, noReply }
             <Tooltip key={reply} content={reply} type="description">
               <Button
                 onClick={() => handleReplyClick(reply)}
-                className="max-w-[280px] rounded-full! border border-border-primary bg-bg-primary! text-text-primary! font-normal! hover:bg-bg-hover! hover:border-accent/40"
+                className="max-w-[280px] rounded-full! bg-bg-tertiary! text-text-primary! text-[12px]! font-normal! hover:bg-bg-hover!"
               >
                 <span className="truncate">{reply}</span>
               </Button>

@@ -10,7 +10,7 @@ export function ReadingPane() {
 
   if (!selectedThread) {
     return (
-      <div className="flex-1 flex flex-col bg-bg-primary/50 glass-panel">
+      <div className="flex-1 flex flex-col bg-bg-primary glass-panel">
         <EmptyState illustration={ReadingPaneIllustration} title="Velo" subtitle="Select an email to read" />
       </div>
     );

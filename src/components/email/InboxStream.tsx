@@ -20,11 +20,12 @@ import {
 import { useVirtualRows } from "./useVirtualRows";
 import { runBulkThreadAction } from "@/services/bulkThreadActions";
 
+// Grayscale, like the rest of the list: the icon and name tell bundles apart.
 const BUNDLE_STYLE: Record<BundleCategory, { icon: LucideIcon; label: string; text: string; chip: string }> = {
-  Promotions: { icon: Tag, label: "Promos", text: "text-teal-400", chip: "bg-teal-400/15 text-teal-300" },
-  Social: { icon: Users, label: "Social", text: "text-rose-400", chip: "bg-rose-400/15 text-rose-300" },
-  Updates: { icon: Flag, label: "Updates", text: "text-orange-400", chip: "bg-orange-400/15 text-orange-300" },
-  Newsletters: { icon: Newspaper, label: "Newsletters", text: "text-violet-400", chip: "bg-violet-400/15 text-violet-300" },
+  Promotions: { icon: Tag, label: "Promos", text: "text-text-primary", chip: "text-accent" },
+  Social: { icon: Users, label: "Social", text: "text-text-primary", chip: "text-accent" },
+  Updates: { icon: Flag, label: "Updates", text: "text-text-primary", chip: "text-accent" },
+  Newsletters: { icon: Newspaper, label: "Newsletters", text: "text-text-primary", chip: "text-accent" },
 };
 
 interface InboxStreamProps {
@@ -50,17 +51,17 @@ interface InboxStreamProps {
   bundledSenders?: Set<string>;
 }
 
-const SENDER_BUNDLE_STYLE = { icon: Group, text: "text-text-primary", chip: "bg-accent/15 text-accent" };
+const SENDER_BUNDLE_STYLE = { icon: Group, text: "text-text-primary", chip: "text-accent" };
 
 /** Space under the last row, clear of the floating compose button. */
 const STREAM_PADDING_END = 96;
 
 const ROW_ESTIMATE: Record<StreamRow["kind"], number> = {
-  ruleBundle: 61,
-  ruleBundleThread: 56,
-  section: 48,
-  thread: 56,
-  bundle: 49,
+  ruleBundle: 57,
+  ruleBundleThread: 76,
+  section: 40,
+  thread: 76,
+  bundle: 57,
 };
 /** An open inline thread is far taller than a row; measuring corrects it. */
 const EXPANDED_ESTIMATE = 600;
@@ -156,8 +157,8 @@ export function InboxStream({
 
 const NO_RULE_BUNDLES: RuleBundle[] = [];
 
-/** The stream's centered column; rule bundles above it span the full width. */
-const COLUMN = "mx-auto w-full max-w-5xl px-3 @2xl:px-6";
+/** The stream's column: full-bleed beside the reading pane, centered when the list has the window. */
+const COLUMN = "mx-auto w-full max-w-5xl @2xl:px-6";
 
 const StreamRowView = memo(function StreamRowView({
   index,
@@ -213,20 +214,14 @@ const StreamRowView = memo(function StreamRowView({
       break;
     case "section":
       content = (
-        <div className={`${COLUMN} pt-4`}>
+        <div className={`${COLUMN} pt-3`}>
           <SectionHeader section={row.section} canSweep={canSweep && row.section.key !== "pinned"} onSweep={onSweep} />
         </div>
       );
       break;
     default: {
-      // A slice of the section's card: side borders on every row, a divider
-      // above each (the card's top edge on the first), rounded ends. Threads
-      // after the first in an open bundle get an indented divider instead.
-      // The open thread can't be clipped.
-      const inset = row.kind === "thread" && row.nested === "rest";
-      const card = `flow-root border-x border-border-primary bg-bg-secondary ${inset ? "" : "border-t"} ${
-        row.first ? "rounded-t-lg" : ""
-      } ${row.last ? "rounded-b-lg border-b" : ""} ${(row.first || row.last) && !isOpen ? "overflow-hidden" : ""}`;
+      // Full-bleed rows; each row draws its own inset hairline. Threads in an
+      // open bundle sit indented under it.
       const thread = row.kind === "thread" && (
         <ListThread
           thread={row.thread}
@@ -240,18 +235,14 @@ const StreamRowView = memo(function StreamRowView({
         />
       );
       content = (
-        <div className={COLUMN}>
-          <div className={card}>
-            {row.kind === "bundle" ? (
-              <BundleRow item={row.item} isExpanded={row.expanded} canSweep={canSweep} onToggle={onToggle} onSweep={onSweep} />
-            ) : row.nested ? (
-              <div className="flow-root bg-bg-app/60 pl-3 @2xl:pl-6">
-                {inset ? <div className="flow-root border-t border-border-primary">{thread}</div> : thread}
-              </div>
-            ) : (
-              thread
-            )}
-          </div>
+        <div className={`${COLUMN} ${isOpen ? "" : "flow-root"}`}>
+          {row.kind === "bundle" ? (
+            <BundleRow item={row.item} isExpanded={row.expanded} canSweep={canSweep} onToggle={onToggle} onSweep={onSweep} />
+          ) : row.nested ? (
+            <div className="flow-root pl-6">{thread}</div>
+          ) : (
+            thread
+          )}
         </div>
       );
     }
@@ -273,25 +264,28 @@ const RuleBundleRow = memo(function RuleBundleRow({
   return (
     <button
       onClick={() => onToggle?.(bundle.category)}
-      className="w-full text-left px-4 py-3 border-b border-border-secondary hover:bg-bg-hover transition-colors flex items-center gap-3"
+      className="flex w-full items-center pl-6 text-left transition-colors duration-150 hover:bg-bg-hover"
     >
-      <div className="w-9 h-9 rounded-full bg-accent/15 flex items-center justify-center shrink-0">
-        <Package size={16} className="text-accent" />
-      </div>
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2">
-          <span className="text-sm font-semibold text-text-primary">{bundle.category}</span>
-          <span className="text-xs bg-accent/15 text-accent px-1.5 rounded-full">{bundle.count}</span>
-        </div>
-        <span className="text-xs text-text-tertiary truncate block mt-0.5">
-          {bundle.latestSender && `${bundle.latestSender}: `}
-          {bundle.latestSubject ?? ""}
+      <span className="mr-3 flex size-8 shrink-0 items-center justify-center rounded-full bg-bg-tertiary">
+        <Package size={15} className="text-text-secondary" />
+      </span>
+      <span className="flex min-w-0 flex-1 items-center gap-3 border-b border-border-secondary py-2.5 pr-4">
+        <span className="min-w-0 flex-1">
+          <span className="flex items-baseline gap-1.5">
+            <span className="text-[13px] font-semibold text-text-primary">{bundle.category}</span>
+            <span className="text-[12px] tabular-nums text-text-tertiary">{bundle.count}</span>
+          </span>
+          <span className="mt-0.5 block truncate text-[12px] text-text-secondary">
+            {bundle.latestSender && `${bundle.latestSender}: `}
+            {bundle.latestSubject ?? ""}
+          </span>
         </span>
-      </div>
-      <ChevronRight
-        size={14}
-        className={`text-text-tertiary transition-transform shrink-0 ${bundle.expanded ? "rotate-90" : ""}`}
-      />
+        <ChevronRight
+          size={13}
+          strokeWidth={2.5}
+          className={`shrink-0 text-text-tertiary/70 transition-transform duration-200 ease-out ${bundle.expanded ? "rotate-90" : ""}`}
+        />
+      </span>
     </button>
   );
 });
@@ -306,8 +300,8 @@ const SectionHeader = memo(function SectionHeader({
   onSweep: (threads: Thread[]) => void;
 }) {
   return (
-    <div className="flex items-center justify-between h-8 px-1">
-      <h3 className="text-xs font-medium text-text-tertiary">{section.title}</h3>
+    <div className="flex items-center justify-between h-7 pl-6 pr-3 @2xl:pl-1 @2xl:pr-0">
+      <h3 className="text-[11px] font-semibold text-text-tertiary">{section.title}</h3>
       {canSweep && (
         <IconButton
           label={`Archive all ${section.threads.length} in ${section.title}`}
@@ -343,33 +337,41 @@ const BundleRow = memo(function BundleRow({
       ? bundleSenders(item.threads)
       : item.threads.slice(0, 4).map((t) => threadTitle(t)).join(" · ");
   return (
-    <div className="group/bundle flex items-center hover:bg-bg-hover">
+    <div className="group/bundle relative transition-colors duration-150 hover:bg-bg-hover">
       <button
         type="button"
         aria-expanded={isExpanded}
         onClick={() => onToggle(item.key)}
-        className="flex flex-1 min-w-0 items-center gap-3 px-4 py-2 text-left"
+        className="flex w-full items-center pl-6 text-left"
       >
-        <span className={`flex w-8 h-8 items-center justify-center shrink-0 ${style.text}`}>
-          <Icon size={18} aria-hidden="true" />
+        <span className={`mr-3 flex size-8 shrink-0 items-center justify-center rounded-full bg-bg-tertiary text-text-secondary`}>
+          <Icon size={15} aria-hidden="true" />
         </span>
-        <span className="min-w-0 flex-1 @2xl:flex @2xl:items-center @2xl:gap-4">
-          <span className={`block text-sm font-semibold @2xl:w-52 @2xl:shrink-0 ${style.text}`}>
-            {style.label}
-            <span className="ml-1.5 text-xs font-normal text-text-tertiary">({item.threads.length})</span>
+        <span className="flex min-w-0 flex-1 items-center gap-3 border-b border-border-secondary py-2.5 pr-4">
+          <span className="min-w-0 flex-1 @2xl:flex @2xl:items-center @2xl:gap-4">
+            <span className={`flex items-baseline gap-1.5 text-[13px] font-semibold @2xl:w-52 @2xl:shrink-0 ${style.text}`}>
+              <span className="truncate">{style.label}</span>
+              <span className="shrink-0 text-[12px] font-normal tabular-nums text-text-tertiary">{item.threads.length}</span>
+            </span>
+            <span className="mt-0.5 flex min-w-0 flex-1 items-center gap-2 text-[12px] @2xl:mt-0 @2xl:text-[13px]">
+              {item.unreadCount > 0 && (
+                <span className={`shrink-0 font-medium tabular-nums ${style.chip}`}>
+                  {item.unreadCount} new
+                </span>
+              )}
+              <span className="truncate text-text-secondary">{summary}</span>
+            </span>
           </span>
-          <span className="flex min-w-0 flex-1 items-center gap-2 text-sm">
-            {item.unreadCount > 0 && (
-              <span className={`shrink-0 rounded px-1.5 text-xs font-medium ${style.chip}`}>
-                {item.unreadCount} new
-              </span>
-            )}
-            <span className="truncate text-text-secondary">{summary}</span>
-          </span>
+          <ChevronRight
+            size={13}
+            strokeWidth={2.5}
+            aria-hidden="true"
+            className={`shrink-0 text-text-tertiary/70 transition-transform duration-200 ease-out ${isExpanded ? "rotate-90" : ""}`}
+          />
         </span>
       </button>
       {canSweep && (
-        <span className="pr-3 opacity-0 group-hover/bundle:opacity-100 group-focus-within/bundle:opacity-100">
+        <span className="absolute inset-y-0 right-8 flex items-center bg-linear-to-r from-transparent to-bg-hover to-[16px] pl-5 opacity-0 pointer-events-none transition-opacity duration-150 group-hover/bundle:pointer-events-auto group-hover/bundle:opacity-100 group-focus-within/bundle:pointer-events-auto group-focus-within/bundle:opacity-100">
           <IconButton
             label={`Archive all ${item.threads.length} in ${style.label}`}
             icon={<CheckCheck className="size-4" />}

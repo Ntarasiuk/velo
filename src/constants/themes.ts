@@ -1,4 +1,6 @@
 export type ColorThemeId =
+  | "blue"
+  | "graphite"
   | "indigo"
   | "rose"
   | "emerald"
@@ -25,6 +27,44 @@ export interface ColorTheme {
 }
 
 export const COLOR_THEMES: ColorTheme[] = [
+  {
+    id: "blue",
+    name: "Blue",
+    swatch: "#007aff",
+    light: {
+      accent: "#007aff",
+      accentHover: "#0068d9",
+      accentLight: "#e5f1ff",
+      bgSelected: "rgba(0, 122, 255, 0.11)",
+      sidebarActive: "#007aff",
+    },
+    dark: {
+      accent: "#0a84ff",
+      accentHover: "#3d9bff",
+      accentLight: "#0c2d52",
+      bgSelected: "rgba(10, 132, 255, 0.24)",
+      sidebarActive: "#0a84ff",
+    },
+  },
+  {
+    id: "graphite",
+    name: "Graphite",
+    swatch: "#8e8e93",
+    light: {
+      accent: "#6e6e73",
+      accentHover: "#58585d",
+      accentLight: "#ececf0",
+      bgSelected: "rgba(0, 0, 0, 0.08)",
+      sidebarActive: "#6e6e73",
+    },
+    dark: {
+      accent: "#a1a1a6",
+      accentHover: "#c7c7cc",
+      accentLight: "#3a3a3c",
+      bgSelected: "rgba(255, 255, 255, 0.12)",
+      sidebarActive: "#a1a1a6",
+    },
+  },
   {
     id: "indigo",
     name: "Indigo",
@@ -179,7 +219,7 @@ export const COLOR_THEMES: ColorTheme[] = [
   },
 ];
 
-export const DEFAULT_COLOR_THEME: ColorThemeId = "indigo";
+export const DEFAULT_COLOR_THEME: ColorThemeId = "blue";
 
 export function getThemeById(id: string): ColorTheme {
   return (

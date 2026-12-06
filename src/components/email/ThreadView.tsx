@@ -418,12 +418,12 @@ export function ThreadView({ thread }: ThreadViewProps) {
         />
 
         {/* Thread subject */}
-        <div className="px-6 py-3 border-b border-border-primary">
-          <h1 className="text-lg font-semibold text-text-primary flex items-center gap-2">
+        <div className="group/title mx-auto w-full max-w-[880px] px-8 pt-6 pb-2">
+          <h1 className="text-[20px] leading-[1.25] font-semibold tracking-[-0.015em] text-text-primary flex items-center gap-2">
             <span className="min-w-0 truncate" title={thread.subjectOverride ? `Original: ${thread.subject ?? "(No subject)"}` : undefined}>
               {threadTitle(thread)}
             </span>
-            <span className="ml-auto flex items-center gap-0.5 shrink-0 font-normal">
+            <span className="ml-auto flex items-center gap-0.5 shrink-0 font-normal tracking-normal opacity-0 transition-opacity duration-150 ease-out group-hover/title:opacity-100 focus-within:opacity-100">
               <IconButton
                 label="Rename subject (only you see it)"
                 icon={<PencilLine className="size-4" />}
@@ -477,24 +477,26 @@ export function ThreadView({ thread }: ThreadViewProps) {
                   onClick={() => void unmergeThread(thread)}
                 />
               )}
-              {stageOptions.length > 1 && (
+            </span>
+            {stageOptions.length > 1 && (
+              <span className="shrink-0 font-normal tracking-normal">
                 <Select
                   aria-label="Workflow stage"
                   options={stageOptions}
                   value={thread.stageId ?? "none"}
                   onValueChange={(value: string) => void setStage(thread, value === "none" ? null : value)}
                 />
-              )}
-            </span>
+              </span>
+            )}
             {thread.isMuted && (
               <Tooltip content="Muted" type="label">
-                <span role="img" aria-label="Muted" className="text-warning shrink-0">
+                <span role="img" aria-label="Muted" className="text-text-tertiary shrink-0">
                   <VolumeX size={16} aria-hidden="true" />
                 </span>
               </Tooltip>
             )}
           </h1>
-          <div className="text-xs text-text-tertiary mt-1">
+          <div className="text-[12px] text-text-tertiary tabular-nums mt-1">
             {messages.length} message{messages.length !== 1 ? "s" : ""} in this thread
           </div>
         </div>
@@ -507,15 +509,18 @@ export function ThreadView({ thread }: ThreadViewProps) {
 
         {/* AI Summary */}
         {activeAccountId && (
-          <ThreadSummary
-            threadId={thread.id}
-            accountId={activeAccountId}
-            messages={messages}
-          />
+          <div className="mx-auto w-full max-w-[880px]">
+            <ThreadSummary
+              threadId={thread.id}
+              accountId={activeAccountId}
+              messages={messages}
+            />
+          </div>
         )}
 
         {/* Messages */}
         <div className="flex-1 overflow-y-auto">
+          <div className="mx-auto w-full max-w-[880px] px-4 pt-2">
           <ErrorBoundary name="MessageList">
             {messages.map((msg, i) => (
               <MessageItem
@@ -531,6 +536,7 @@ export function ThreadView({ thread }: ThreadViewProps) {
               />
             ))}
           </ErrorBoundary>
+          </div>
 
           {/* Smart Reply Suggestions */}
           {smartReplies && activeAccountId && messages.length > 0 && (
@@ -568,7 +574,7 @@ export function ThreadView({ thread }: ThreadViewProps) {
             className="absolute inset-0 z-10 bg-black/20 @[640px]:hidden"
             onClick={toggleContactSidebar}
           />
-          <div className="absolute right-0 top-0 bottom-0 z-20 shadow-xl @[640px]:relative @[640px]:z-auto @[640px]:shadow-none">
+          <div className="absolute right-0 top-0 bottom-0 z-20 shadow-[var(--glass-shadow-elevated)] @[640px]:relative @[640px]:z-auto @[640px]:shadow-none">
             <ContactSidebar
               email={primarySender}
               name={primarySenderName}

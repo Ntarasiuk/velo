@@ -184,7 +184,7 @@ export default function ComposerWindow() {
   if (loading) {
     return (
       <div className="flex h-screen items-center justify-center bg-bg-primary text-text-secondary">
-        <span className="text-sm">Loading composer...</span>
+        <span className="text-[13px]">Loading composer...</span>
       </div>
     );
   }
@@ -192,7 +192,7 @@ export default function ComposerWindow() {
   if (error) {
     return (
       <div className="flex h-screen items-center justify-center bg-bg-primary text-text-secondary">
-        <span className="text-sm">{error}</span>
+        <span className="text-[13px]">{error}</span>
       </div>
     );
   }

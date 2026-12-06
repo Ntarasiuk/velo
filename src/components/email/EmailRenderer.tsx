@@ -14,7 +14,7 @@ import { useUIStore } from "@/stores/uiStore";
 import type { DbAttachment } from "@/services/db/attachments";
 
 // Text-link actions inside the banner; ui-sdk's default button height, padding, border and fill are reset.
-const INLINE_ACTION = "h-auto p-0 border-0 bg-transparent text-xs font-medium text-accent hover:text-accent-hover";
+const INLINE_ACTION = "h-auto p-0 border-0 bg-transparent text-[12px] font-medium text-accent hover:text-accent-hover";
 
 interface EmailRendererProps {
   html: string | null;
@@ -272,7 +272,7 @@ export function EmailRenderer({
           <UiButton
             onClick={saveClip}
             aria-label="Save selected text as a clip"
-            className={`h-7 gap-1.5 rounded-md border-0 bg-accent px-2.5 text-xs font-medium text-white shadow-md hover:bg-accent-hover transition-opacity focus-visible:opacity-100 group-hover/renderer:opacity-100 ${
+            className={`h-7 gap-1.5 rounded-md border-0 bg-accent px-2.5 text-[12px] font-medium text-white shadow-sm hover:bg-accent-hover transition-opacity duration-150 ease-out focus-visible:opacity-100 group-hover/renderer:opacity-100 ${
               clipStatus ? "opacity-100" : "opacity-0"
             }`}
           >
@@ -282,7 +282,7 @@ export function EmailRenderer({
         </div>
       )}
       {trackers.length > 0 && (
-        <div className="flex items-center gap-2 px-3 py-1.5 mb-2 text-xs bg-bg-tertiary rounded-md border border-border-secondary">
+        <div className="flex items-center gap-2 px-3 py-2 mb-2 text-[12px] bg-bg-tertiary/70 rounded-lg">
           <EyeOff size={14} className="text-text-tertiary shrink-0" aria-hidden="true" />
           <span className="text-text-secondary">
             Blocked {trackers.length === 1 ? "a tracker" : `${trackers.length} trackers`} from {trackers.join(", ")}.
@@ -290,7 +290,7 @@ export function EmailRenderer({
         </div>
       )}
       {blocked && (
-        <div className="flex items-center gap-2 px-3 py-2 mb-2 text-xs bg-bg-tertiary rounded-md border border-border-secondary">
+        <div className="flex items-center gap-2 px-3 py-2 mb-2 text-[12px] bg-bg-tertiary/70 rounded-lg">
           <ImageOff size={14} className="text-text-tertiary shrink-0" />
           <span className="text-text-secondary">
             Images hidden to protect your privacy.
@@ -317,7 +317,7 @@ export function EmailRenderer({
           onClick={() => setShowQuoted((v) => !v)}
           aria-label={showQuoted ? "Hide quoted text" : "Show quoted text"}
           aria-expanded={showQuoted}
-          className="ml-4 mb-2 h-5 w-8 min-w-0 rounded-full border-0 bg-bg-tertiary p-0 text-text-tertiary hover:bg-bg-hover hover:text-text-primary"
+          className="ml-4 mb-2 h-5 w-8 min-w-0 rounded-full border-0 bg-bg-tertiary p-0 text-text-tertiary transition-colors duration-150 ease-out hover:bg-bg-hover hover:text-text-primary"
         >
           <Ellipsis size={14} aria-hidden="true" />
         </UiButton>

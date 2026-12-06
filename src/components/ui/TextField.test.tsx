@@ -52,13 +52,13 @@ describe("TextField", () => {
     render(<TextField error="Invalid" placeholder="err" />);
     const input = screen.getByPlaceholderText("err");
     expect(input.className).toContain("border-danger");
-    expect(input.className).not.toContain("border-border-primary");
+    expect(input.className).not.toContain("border-transparent");
   });
 
-  it("applies border-border-primary class when no error", () => {
+  it("applies a transparent border when no error", () => {
     render(<TextField placeholder="ok" />);
     const input = screen.getByPlaceholderText("ok");
-    expect(input.className).toContain("border-border-primary");
+    expect(input.className).toContain("border-transparent");
     expect(input.className).not.toContain("border-danger");
   });
 

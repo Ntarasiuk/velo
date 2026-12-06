@@ -32,10 +32,14 @@ export function Tooltip({
   return (
     <UiTooltip type={type} delay={delay} disabled={disabled}>
       <TooltipTrigger render={children} />
-      <TooltipContent side={side} sideOffset={6}>
+      <TooltipContent
+        side={side}
+        sideOffset={6}
+        className="rounded-md bg-[rgb(36_36_38/0.94)] px-2 py-1 text-[11px] font-medium leading-[1.35] text-white shadow-[0_2px_8px_rgb(0_0_0/0.18),0_0_0_0.5px_rgb(0_0_0/0.2)] backdrop-blur-xl dark:bg-[rgb(64_64_68/0.94)] dark:shadow-[0_2px_8px_rgb(0_0_0/0.4),0_0_0_0.5px_rgb(255_255_255/0.1)]"
+      >
         {content}
         {shortcut && (
-          <kbd className="ml-1.5 font-sans opacity-60" aria-hidden="true">
+          <kbd className="ml-1.5 font-sans tracking-wide text-white/60" aria-hidden="true">
             {shortcut}
           </kbd>
         )}

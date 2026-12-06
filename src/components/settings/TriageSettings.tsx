@@ -54,7 +54,7 @@ export function TriageSettings() {
       )}
       <div className="flex items-center justify-between">
         <div>
-          <span className="text-sm text-text-secondary">Sort incoming mail</span>
+          <span className="text-[13px] text-text-primary">Sort incoming mail</span>
           <p className="text-xs text-text-tertiary mt-0.5">
             A model on this Mac decides what needs you, what can wait and what is noise. Mail stays on this Mac unless "Ask Claude when unsure" is on.
           </p>
@@ -74,7 +74,7 @@ export function TriageSettings() {
       </div>
       <div className="flex items-center justify-between">
         <div>
-          <span className="text-sm text-text-secondary">Ask Claude when unsure</span>
+          <span className="text-[13px] text-text-primary">Ask Claude when unsure</span>
           <p className="text-xs text-text-tertiary mt-0.5">Up to six borderline emails per sync are sent to your AI provider for a second opinion</p>
         </div>
         <Switch
@@ -93,7 +93,7 @@ export function TriageSettings() {
         ACTIONS.map((a) => (
           <div key={a.id} className="flex items-center justify-between">
             <div>
-              <span className="text-sm text-text-secondary">{a.label}</span>
+              <span className="text-[13px] text-text-primary">{a.label}</span>
               <p className="text-xs text-text-tertiary mt-0.5">{a.describe}</p>
             </div>
             <Select<ActionMode>

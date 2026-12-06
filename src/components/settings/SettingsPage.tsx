@@ -177,14 +177,14 @@ const NOTIFY_CATEGORIES = ["Primary", "Updates", "Promotions", "Social", "Newsle
 
 // Velo's outlined and text-link button looks. `!` is needed because Tailwind orders same-property
 // utilities alphabetically, so a plain override can lose to the variant's own color.
-const OUTLINE_BUTTON = "bg-bg-tertiary! text-text-primary! border border-border-primary hover:bg-bg-hover!";
+const OUTLINE_BUTTON = "bg-bg-tertiary! text-text-primary!";
 const LINK_BUTTON = "h-auto px-0! py-0! hover:bg-transparent!";
 const ACCENT_LINK = cx(LINK_BUTTON, "text-accent! hover:text-accent-hover!");
 const DANGER_LINK = cx(LINK_BUTTON, "text-danger! hover:text-danger/80!");
 const LINK_CARD =
-  "w-full h-auto justify-start gap-3 px-4 py-2.5 rounded-lg! bg-bg-secondary! hover:bg-bg-hover! text-left font-normal";
+  "w-[calc(100%+1rem)] h-auto justify-start gap-3 -mx-2 px-2! py-1.5! rounded-md! bg-transparent! hover:bg-bg-hover! text-left font-normal";
 const CHIP_TOGGLE =
-  "h-auto px-2.5 py-1 text-xs rounded-full border transition-colors bg-bg-tertiary text-text-tertiary border-border-primary hover:text-text-primary data-pressed:bg-accent/15 data-pressed:text-accent data-pressed:border-accent/30";
+  "h-6 px-2.5 py-0 text-[12px] font-medium rounded-full border-0 transition-colors bg-bg-tertiary text-text-secondary hover:text-text-primary data-pressed:bg-accent data-pressed:text-white";
 
 export function SettingsPage() {
   const theme = useUIStore((s) => s.theme);
@@ -482,17 +482,16 @@ export function SettingsPage() {
   const activeTabDef = tabs.find((t) => t.id === activeTab);
 
   return (
-    <div className="flex-1 flex flex-col min-w-0 overflow-hidden bg-bg-primary/50">
+    <div className="flex-1 flex flex-col min-w-0 overflow-hidden bg-(--color-bg-app)">
       {/* Header */}
-      <div className="flex items-center gap-3 px-5 py-3 border-b border-border-primary shrink-0 bg-bg-primary/60 backdrop-blur-sm">
+      <div className="flex items-center gap-2 h-12 px-3 border-b border-border-secondary shrink-0 bg-bg-primary">
         <IconButton
           label="Back to Inbox"
           icon={<ArrowLeft className="size-[18px]" />}
-          variant="secondary"
+          variant="ghost"
           onClick={() => navigateToLabel("inbox")}
-          className="-ml-1"
         />
-        <h1 className="text-base font-semibold text-text-primary">Settings</h1>
+        <h1 className="text-[15px] font-semibold tracking-[-0.01em] text-text-primary">Settings</h1>
       </div>
 
       {/* Body: sidebar nav + content */}
@@ -505,7 +504,7 @@ export function SettingsPage() {
         {/* Vertical tab sidebar */}
         <TabsList
           aria-label="Settings sections"
-          className="w-48 flex-col items-stretch gap-0 border-r border-border-primary! py-2! overflow-y-auto shrink-0 bg-bg-primary/30"
+          className="w-52 flex-col items-stretch gap-px border-r border-border-secondary! px-2! py-2! overflow-y-auto shrink-0 bg-sidebar-bg [&>[data-slot=tabs-indicator]]:hidden"
         >
           {tabs.map((tab) => {
             const Icon = tab.icon;
@@ -513,8 +512,8 @@ export function SettingsPage() {
               <TabsTab
                 key={tab.id}
                 value={tab.id}
-                icon={<Icon className="size-[15px] shrink-0" />}
-                className="w-full h-auto justify-start gap-2.5 rounded-none px-4 py-2 text-[0.8125rem]! font-normal text-text-secondary! hover:bg-bg-hover hover:text-text-primary! data-selected:bg-bg-selected data-selected:font-medium data-selected:text-accent!"
+                icon={<Icon className="size-4 shrink-0 text-text-secondary in-data-selected:text-white" />}
+                className="w-full h-7! justify-start gap-2! rounded-md px-2! text-[13px]! font-normal text-text-primary! hover:bg-sidebar-hover data-selected:bg-accent! data-selected:text-white!"
               >
                 {tab.label}
               </TabsTab>
@@ -524,17 +523,17 @@ export function SettingsPage() {
 
         {/* Scrollable content */}
         <div className="flex-1 overflow-y-auto">
-          <div className="max-w-2xl px-8 py-6">
+          <div className="max-w-[640px] mx-auto px-8 pt-6 pb-12">
             {/* Tab title */}
             {activeTabDef && (
-              <div className="mb-6">
-                <h2 className="text-lg font-semibold text-text-primary">
+              <div className="mb-5 px-1">
+                <h2 className="text-[20px] font-semibold tracking-[-0.015em] text-text-primary">
                   {activeTabDef.label}
                 </h2>
               </div>
             )}
 
-            <TabsPanel value="general" className="space-y-8">
+            <TabsPanel value="general" className="space-y-6">
               <Section title="Appearance">
                 <SettingRow label="Theme">
                   <Select
@@ -677,7 +676,7 @@ export function SettingsPage() {
               <Section title="Storage">
                 <div className="flex items-center justify-between">
                   <div>
-                    <span className="text-sm text-text-secondary">Attachment cache</span>
+                    <span className="text-[13px] text-text-primary">Attachment cache</span>
                     <p className="text-xs text-text-tertiary mt-0.5">
                       {cacheSizeMb !== null ? `${cacheSizeMb} MB used` : "Calculating..."}
                     </p>
@@ -717,7 +716,7 @@ export function SettingsPage() {
               </Section>
             </TabsPanel>
 
-            <TabsPanel value="notifications" className="space-y-8">
+            <TabsPanel value="notifications" className="space-y-6">
               <Section title="Notifications">
                 <ToggleRow
                   label="Enable notifications"
@@ -740,7 +739,7 @@ export function SettingsPage() {
                 <>
                   <Section title="Category Filters">
                     <div>
-                      <span className="text-sm text-text-secondary">Notify for categories</span>
+                      <span className="text-[13px] text-text-primary">Notify for categories</span>
                       <ToggleGroup
                         multiple
                         aria-label="Notify for categories"
@@ -767,7 +766,7 @@ export function SettingsPage() {
                     </p>
                     <div className="space-y-1.5">
                       {vipSenders.map((vip) => (
-                        <div key={vip.email_address} className="flex items-center justify-between py-1.5 px-3 bg-bg-secondary rounded-md">
+                        <div key={vip.email_address} className="flex items-center justify-between py-1">
                           <span className="text-xs text-text-primary truncate">
                             {vip.display_name ? `${vip.display_name} (${vip.email_address})` : vip.email_address}
                           </span>
@@ -828,7 +827,7 @@ export function SettingsPage() {
               )}
             </TabsPanel>
 
-            <TabsPanel value="composing" className="space-y-8">
+            <TabsPanel value="composing" className="space-y-6">
               <Section title="Sending">
                 <SettingRow label="Undo send delay">
                   <Select
@@ -877,7 +876,7 @@ export function SettingsPage() {
               </Section>
             </TabsPanel>
 
-            <TabsPanel value="mail-rules" className="space-y-8">
+            <TabsPanel value="mail-rules" className="space-y-6">
               <Section title="Labels">
                 <p className="text-xs text-text-tertiary mb-3">
                   Create, rename, recolor, delete, or reorder your Gmail labels.
@@ -915,7 +914,7 @@ export function SettingsPage() {
               </Section>
             </TabsPanel>
 
-            <TabsPanel value="people" className="space-y-8">
+            <TabsPanel value="people" className="space-y-6">
               <Section title="Contacts">
                 <p className="text-xs text-text-tertiary mb-3">
                   Contacts are automatically added when you send or receive emails. Edit display names or remove contacts below.
@@ -931,10 +930,10 @@ export function SettingsPage() {
               </Section>
             </TabsPanel>
 
-            <TabsPanel value="accounts" className="space-y-8">
+            <TabsPanel value="accounts" className="space-y-6">
               <Section title="Mail Accounts">
                 {accounts.filter((a) => a.provider !== "caldav").length === 0 ? (
-                  <p className="text-sm text-text-tertiary">
+                  <p className="text-[13px] text-text-tertiary">
                     No mail accounts connected
                   </p>
                 ) : (
@@ -944,10 +943,10 @@ export function SettingsPage() {
                       return (
                         <div
                           key={account.id}
-                          className="flex items-center justify-between py-2.5 px-4 bg-bg-secondary rounded-lg"
+                          className="flex items-center justify-between py-1.5"
                         >
                           <div>
-                            <div className="text-sm font-medium text-text-primary flex items-center gap-2">
+                            <div className="text-[13px] font-medium text-text-primary flex items-center gap-2">
                               {account.displayName ?? account.email}
                               <span className="text-[0.6rem] font-medium px-1.5 py-0.5 rounded-full bg-bg-tertiary text-text-tertiary">
                                 {providerLabel}
@@ -1004,10 +1003,10 @@ export function SettingsPage() {
                     {accounts.filter((a) => a.provider === "caldav").map((account) => (
                       <div
                         key={account.id}
-                        className="flex items-center justify-between py-2.5 px-4 bg-bg-secondary rounded-lg"
+                        className="flex items-center justify-between py-1.5"
                       >
                         <div>
-                          <div className="text-sm font-medium text-text-primary flex items-center gap-2">
+                          <div className="text-[13px] font-medium text-text-primary flex items-center gap-2">
                             {account.displayName ?? account.email}
                             <span className="text-[0.6rem] font-medium px-1.5 py-0.5 rounded-full bg-accent/10 text-accent">
                               CalDAV
@@ -1070,7 +1069,7 @@ export function SettingsPage() {
 
               <Section title="Sync">
                 <div className="flex items-center justify-between">
-                  <span className="text-sm text-text-secondary">
+                  <span className="text-[13px] text-text-primary">
                     Check for new mail
                   </span>
                   <Button
@@ -1101,7 +1100,7 @@ export function SettingsPage() {
                 </p>
                 <div className="flex items-center justify-between">
                   <div>
-                    <span className="text-sm text-text-secondary">
+                    <span className="text-[13px] text-text-primary">
                       Full resync
                     </span>
                     <p className="text-xs text-text-tertiary mt-0.5">
@@ -1142,7 +1141,7 @@ export function SettingsPage() {
               <SyncOfflineSection />
             </TabsPanel>
 
-            <TabsPanel value="ai" className="space-y-8">
+            <TabsPanel value="ai" className="space-y-6">
               <Section title="Provider">
                 <p className="text-xs text-text-tertiary mb-3">
                   Choose which AI provider to use for summarization, compose assistance, and smart categorization.
@@ -1483,7 +1482,7 @@ export function SettingsPage() {
                 {aiWritingStyleEnabled && (
                   <div className="flex items-center justify-between">
                     <div>
-                      <span className="text-sm text-text-secondary">Writing style profile</span>
+                      <span className="text-[13px] text-text-primary">Writing style profile</span>
                       <p className="text-xs text-text-tertiary mt-0.5">
                         Reanalyze your writing style from recent sent emails
                       </p>
@@ -1549,12 +1548,12 @@ export function SettingsPage() {
               </Section>
             </TabsPanel>
 
-            <TabsPanel value="about" className="space-y-8">
+            <TabsPanel value="about" className="space-y-6">
               <DeveloperTab />
               <AboutTab />
             </TabsPanel>
 
-            <TabsPanel value="shortcuts" className="space-y-8">
+            <TabsPanel value="shortcuts" className="space-y-6">
               <ShortcutsTab />
             </TabsPanel>
           </div>
@@ -1598,7 +1597,7 @@ function SendAsAliasesSection() {
         These aliases are synced from your Gmail settings. You can select which alias to use as the default sender.
       </p>
       {aliases.length === 0 ? (
-        <p className="text-sm text-text-tertiary">
+        <p className="text-[13px] text-text-tertiary">
           No aliases found. Aliases are fetched from Gmail on startup.
         </p>
       ) : (
@@ -1606,12 +1605,12 @@ function SendAsAliasesSection() {
           {aliases.map((alias) => (
             <div
               key={alias.id}
-              className="flex items-center justify-between py-2.5 px-4 bg-bg-secondary rounded-lg"
+              className="flex items-center justify-between py-1.5"
             >
               <div className="flex items-center gap-3 min-w-0">
                 <Mail size={15} className="text-text-tertiary shrink-0" />
                 <div className="min-w-0">
-                  <div className="text-sm font-medium text-text-primary truncate">
+                  <div className="text-[13px] font-medium text-text-primary truncate">
                     {alias.displayName ? `${alias.displayName} <${alias.email}>` : alias.email}
                   </div>
                   <div className="flex items-center gap-2 mt-0.5">
@@ -1693,23 +1692,23 @@ function SyncOfflineSection() {
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <div>
-            <span className="text-sm text-text-secondary">Pending operations</span>
+            <span className="text-[13px] text-text-primary">Pending operations</span>
             <p className="text-xs text-text-tertiary mt-0.5">
               Changes waiting to sync to the server
             </p>
           </div>
-          <span className="text-sm font-mono text-text-primary">{pendingCount}</span>
+          <span className="text-[13px] font-mono text-text-primary">{pendingCount}</span>
         </div>
 
         <div className="flex items-center justify-between">
           <div>
-            <span className="text-sm text-text-secondary">Failed operations</span>
+            <span className="text-[13px] text-text-primary">Failed operations</span>
             <p className="text-xs text-text-tertiary mt-0.5">
               Changes that could not be synced after multiple retries
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <span className="text-sm font-mono text-text-primary">{failedCount}</span>
+            <span className="text-[13px] font-mono text-text-primary">{failedCount}</span>
             {failedCount > 0 && (
               <>
                 <Button variant="ghost" size="xs" onClick={handleRetryFailed} disabled={loading} className={ACCENT_LINK}>
@@ -1816,7 +1815,7 @@ function DeveloperTab() {
       <Section title="Updates">
         <div className="flex items-center justify-between">
           <div>
-            <span className="text-sm text-text-secondary">Software updates</span>
+            <span className="text-[13px] text-text-primary">Software updates</span>
             {updateVersion && (
               <p className="text-xs text-accent mt-0.5">
                 v{updateVersion} available
@@ -1856,7 +1855,7 @@ function DeveloperTab() {
       <Section title="Developer Tools">
         <div className="flex items-center justify-between">
           <div>
-            <span className="text-sm text-text-secondary">Open DevTools</span>
+            <span className="text-[13px] text-text-primary">Open DevTools</span>
             <p className="text-xs text-text-tertiary mt-0.5">
               Open the WebView developer tools inspector
             </p>
@@ -1899,12 +1898,12 @@ function AboutTab() {
           <img src={appIcon} alt="Velo" className="w-12 h-12 rounded-xl" />
           <div>
             <h3 className="text-base font-semibold text-text-primary">Velo</h3>
-            <p className="text-sm text-text-tertiary">
+            <p className="text-[13px] text-text-tertiary">
               {appVersion ? `Version ${appVersion}` : "Loading..."}
             </p>
           </div>
         </div>
-        <p className="text-sm text-text-secondary leading-relaxed">
+        <p className="text-[13px] text-text-primary leading-relaxed">
           A fast, open-source desktop email client built with privacy in mind. Your emails stay on your machine — no cloud, no tracking.
         </p>
       </Section>
@@ -1918,7 +1917,7 @@ function AboutTab() {
           >
             <Globe className="size-4 text-text-tertiary shrink-0" />
             <div className="min-w-0 flex-1">
-              <span className="text-sm text-text-primary">Website</span>
+              <span className="text-[13px] text-text-primary">Website</span>
               <p className="text-xs text-text-tertiary">velomail.app</p>
             </div>
             <ExternalLink size={14} className="text-text-tertiary shrink-0" />
@@ -1931,7 +1930,7 @@ function AboutTab() {
           >
             <Github className="size-4 text-text-tertiary shrink-0" />
             <div className="min-w-0 flex-1">
-              <span className="text-sm text-text-primary">GitHub Repository</span>
+              <span className="text-[13px] text-text-primary">GitHub Repository</span>
               <p className="text-xs text-text-tertiary">avihaymenahem/velo</p>
             </div>
             <ExternalLink size={14} className="text-text-tertiary shrink-0" />
@@ -1944,7 +1943,7 @@ function AboutTab() {
           >
             <Mail className="size-4 text-text-tertiary shrink-0" />
             <div className="min-w-0 flex-1">
-              <span className="text-sm text-text-primary">Contact</span>
+              <span className="text-[13px] text-text-primary">Contact</span>
               <p className="text-xs text-text-tertiary">info@velomail.app</p>
             </div>
             <ExternalLink size={14} className="text-text-tertiary shrink-0" />
@@ -1953,10 +1952,10 @@ function AboutTab() {
       </Section>
 
       <Section title="License">
-        <div className="px-4 py-3 bg-bg-secondary rounded-lg">
+        <div>
           <div className="flex items-center gap-2 mb-2">
             <Scale size={15} className="text-text-tertiary" />
-            <span className="text-sm font-medium text-text-primary">Apache License 2.0</span>
+            <span className="text-[13px] font-medium text-text-primary">Apache License 2.0</span>
           </div>
           <p className="text-xs text-text-secondary leading-relaxed mb-3">
             Licensed under the Apache License, Version 2.0. You may obtain a copy of the License at{" "}
@@ -1982,8 +1981,8 @@ function AboutTab() {
 function InfoRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-center justify-between">
-      <span className="text-sm text-text-secondary">{label}</span>
-      <span className="text-sm text-text-primary font-mono">{value}</span>
+      <span className="text-[13px] text-text-primary">{label}</span>
+      <span className="text-[13px] text-text-secondary tabular-nums select-text">{value}</span>
     </div>
   );
 }
@@ -2024,13 +2023,13 @@ function ShortcutsTab() {
       <Section title="Global Shortcut">
         <div className="flex items-center justify-between">
           <div>
-            <span className="text-sm text-text-secondary">Quick compose</span>
+            <span className="text-[13px] text-text-primary">Quick compose</span>
             <p className="text-xs text-text-tertiary mt-0.5">
               Open compose window from any app
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <kbd className="text-xs bg-bg-tertiary px-2 py-1 rounded border border-border-primary font-mono">
+            <kbd className="text-[12px] bg-bg-tertiary px-2 py-0.5 rounded-md font-sans tabular-nums text-text-secondary">
               {composeShortcut}
             </kbd>
             <Button
@@ -2039,7 +2038,7 @@ function ShortcutsTab() {
               onClick={() => setRecordingGlobal(true)}
               onKeyDown={handleGlobalRecord}
               onBlur={() => setRecordingGlobal(false)}
-              className={cx("px-2.5 font-normal", !recordingGlobal && "bg-bg-tertiary! border border-border-primary")}
+              className={cx("px-2.5 font-normal", !recordingGlobal && "bg-bg-tertiary!")}
             >
               {recordingGlobal ? "Press keys..." : "Change"}
             </Button>
@@ -2110,7 +2109,7 @@ function AppShortcutsSettings() {
   return (
     <>
       <div className="flex items-center justify-between mb-4">
-        <p className="text-sm text-text-tertiary">
+        <p className="text-[13px] text-text-tertiary">
           Click a shortcut to rebind it, then press the new keys. Escape cancels; Backspace unassigns.
         </p>
         {hasCustom && (
@@ -2177,14 +2176,14 @@ const ShortcutRow = memo(function ShortcutRow({
   return (
     <div className="py-2 px-1">
       <div className="flex items-center justify-between">
-        <span className="text-sm text-text-secondary">{name}</span>
+        <span className="text-[13px] text-text-primary">{name}</span>
         <div className="flex items-center gap-2 ml-4 shrink-0">
           <Button
             variant={isRecording ? "primary" : "ghost"}
             size="xs"
             onClick={() => onToggle(id)}
             onBlur={isRecording ? onBlur : undefined}
-            className={cx("px-2.5 font-mono font-normal", !isRecording && "bg-bg-tertiary! border border-border-primary")}
+            className={cx("px-2.5 font-mono font-normal", !isRecording && "bg-bg-tertiary!")}
           >
             {isRecording ? (recordingLabel ?? "Press key...") : label}
           </Button>
@@ -2302,7 +2301,7 @@ function SidebarNavEditor() {
           return (
             <div
               key={item.id}
-              className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors ${
+              className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-[13px] transition-colors ${
                 item.visible ? "text-text-primary" : "text-text-tertiary"
               }`}
             >
@@ -2359,12 +2358,15 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <div>
-      <h3 className="text-xs font-semibold uppercase tracking-wider text-text-tertiary mb-3">
+    <section>
+      <h3 className="px-4 mb-1.5 text-[11px] font-semibold tracking-normal text-text-tertiary">
         {title}
       </h3>
-      <div className="space-y-3">{children}</div>
-    </div>
+      {/* Grouped inset list: rows split by hairlines inset to the text. */}
+      <div className="rounded-xl bg-bg-primary px-4 shadow-[0_0_0_0.5px_var(--color-border-primary)] [&>*]:py-2.5 [&>*+*]:border-t [&>*+*]:border-border-secondary">
+        {children}
+      </div>
+    </section>
   );
 }
 
@@ -2376,8 +2378,8 @@ function SettingRow({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex items-center justify-between">
-      <span className="text-sm text-text-secondary">{label}</span>
+    <div className="flex min-h-7 items-center justify-between gap-4">
+      <span className="text-[13px] text-text-primary">{label}</span>
       {children}
     </div>
   );
@@ -2385,7 +2387,7 @@ function SettingRow({
 
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const DAY_TOGGLE =
-  "w-8 h-7 p-0 text-[0.625rem] rounded border transition-colors bg-bg-tertiary text-text-tertiary border-border-primary data-pressed:bg-accent data-pressed:text-white data-pressed:border-accent";
+  "w-8 h-6 p-0 text-[11px] font-medium rounded-md border-0 transition-colors bg-bg-tertiary text-text-secondary data-pressed:bg-accent data-pressed:text-white";
 
 function BundleSettings() {
   const accounts = useAccountStore((s) => s.accounts);
@@ -2434,9 +2436,9 @@ function BundleSettings() {
       {(["Newsletters", "Promotions", "Social", "Updates"] as const).map((cat) => {
         const rule = rules[cat];
         return (
-          <div key={cat} className="py-3 px-4 bg-bg-secondary rounded-lg space-y-2">
+          <div key={cat} className="py-2 space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-sm font-medium text-text-primary">{cat}</span>
+              <span className="text-[13px] font-medium text-text-primary">{cat}</span>
               <div className="flex items-center gap-3">
                 <Checkbox
                   label="Bundle"
@@ -2476,7 +2478,7 @@ function BundleSettings() {
                       saveRule(cat, { hour: h ?? 9, minute: m ?? 0 });
                     }}
                     onKeyDown={isolatePopupKeys}
-                    className="bg-bg-tertiary text-text-primary text-xs px-2 py-1 rounded border border-border-primary"
+                    className="bg-bg-tertiary text-text-primary text-[12px] h-6 px-2 rounded-md border-0"
                   />
                 </div>
               </div>
@@ -2500,14 +2502,14 @@ function ToggleRow({
   onToggle: () => void;
 }) {
   return (
-    <div className="flex items-center justify-between">
-      <div>
-        <span className="text-sm text-text-secondary">{label}</span>
+    <div className="flex min-h-7 items-center justify-between gap-4">
+      <div className="min-w-0">
+        <span className="text-[13px] text-text-primary">{label}</span>
         {description && (
-          <p className="text-xs text-text-tertiary mt-0.5">{description}</p>
+          <p className="text-[11px] leading-[1.4] text-text-tertiary mt-0.5">{description}</p>
         )}
       </div>
-      <Switch size="md" aria-label={label} checked={checked} onCheckedChange={onToggle} className="ml-4" />
+      <Switch size="sm" aria-label={label} checked={checked} onCheckedChange={onToggle} className="ml-4" />
     </div>
   );
 }

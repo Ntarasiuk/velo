@@ -45,8 +45,8 @@ export function AttachmentList({ accountId, messageId, attachments, referencedCi
 
   return (
     <>
-      <div className="mt-3 pt-3 border-t border-border-secondary">
-        <div className="text-xs text-text-tertiary mb-2">
+      <div className="mt-5">
+        <div className="text-[11px] font-medium text-text-tertiary mb-2 tabular-nums">
           {fileAttachments.length} attachment{fileAttachments.length !== 1 ? "s" : ""}
         </div>
         <div className="flex flex-wrap gap-2">
@@ -57,17 +57,19 @@ export function AttachmentList({ accountId, messageId, attachments, referencedCi
                 recordMessageSignal("attachment_open", accountId, messageId, { name: att.filename ?? null });
                 setPreview(att);
               }}
-              className="h-auto flex items-center gap-2 px-3 py-1.5 text-xs font-normal rounded-md border border-border-primary bg-transparent hover:bg-bg-hover transition-colors"
+              className="h-auto flex items-center gap-2.5 py-2 pl-2.5 pr-3.5 font-normal rounded-lg border-0 bg-bg-tertiary text-left hover:bg-bg-hover transition-colors duration-150 ease-out"
             >
-              <span className="text-text-tertiary">{getFileIcon(att.mime_type)}</span>
-              <span className="text-text-secondary truncate max-w-[200px]">
-                {att.filename ?? "Unnamed"}
-              </span>
-              {att.size != null && (
-                <span className="text-text-tertiary whitespace-nowrap">
-                  {formatFileSize(att.size)}
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-bg-primary text-[14px] leading-none">{getFileIcon(att.mime_type)}</span>
+              <span className="flex min-w-0 flex-col">
+                <span className="text-[12px] text-text-primary truncate max-w-[200px]">
+                  {att.filename ?? "Unnamed"}
                 </span>
-              )}
+                {att.size != null && (
+                  <span className="text-[11px] text-text-tertiary whitespace-nowrap tabular-nums">
+                    {formatFileSize(att.size)}
+                  </span>
+                )}
+              </span>
             </UiButton>
           ))}
         </div>
@@ -178,14 +180,14 @@ export function AttachmentPreview({
   };
 
   const header = (
-    <div className="px-4 py-3 border-b border-border-primary flex items-center justify-between shrink-0">
+    <div className="px-4 py-3 border-b border-border-secondary flex items-center justify-between shrink-0">
       <div className="flex items-center gap-2 min-w-0">
         <span>{getFileIcon(attachment.mime_type)}</span>
-        <span className="text-sm font-medium text-text-primary truncate">
+        <span className="text-[13px] font-semibold text-text-primary truncate">
           {attachment.filename ?? "Unnamed"}
         </span>
         {attachment.size != null && (
-          <span className="text-xs text-text-tertiary whitespace-nowrap">
+          <span className="text-[11px] text-text-tertiary whitespace-nowrap tabular-nums">
             ({formatFileSize(attachment.size)})
           </span>
         )}
@@ -199,7 +201,7 @@ export function AttachmentPreview({
         >
           {saving ? "Saving..." : "Download"}
         </Button>
-        <IconButton label="Close" icon={<X className="size-3.5" />} size="xs" onClick={handleClose} />
+        <IconButton label="Close" icon={<X className="size-4" />} onClick={handleClose} />
       </div>
     </div>
   );
@@ -258,7 +260,7 @@ function TextPreview({ url }: { url: string }) {
   }, [url]);
 
   return (
-    <pre className="text-xs text-text-secondary whitespace-pre-wrap font-mono w-full max-h-[70vh] overflow-auto bg-bg-tertiary rounded p-4">
+    <pre className="text-[12px] text-text-secondary whitespace-pre-wrap font-mono w-full max-h-[70vh] overflow-auto bg-bg-tertiary rounded-lg p-4">
       {text ?? "Loading..."}
     </pre>
   );

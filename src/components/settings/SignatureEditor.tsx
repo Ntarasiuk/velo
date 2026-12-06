@@ -115,10 +115,10 @@ export function SignatureEditor() {
       {signatures.map((sig) => (
         <div
           key={sig.id}
-          className="flex items-center justify-between py-2 px-3 bg-bg-secondary rounded-md"
+          className="flex items-center justify-between -mx-2 px-2 py-1.5 rounded-md transition-colors hover:bg-bg-hover"
         >
           <div className="flex-1 min-w-0">
-            <div className="text-sm font-medium text-text-primary flex items-center gap-2">
+            <div className="text-[13px] font-medium text-text-primary flex items-center gap-2">
               {sig.name}
               {sig.is_default === 1 && (
                 <span className="text-[0.625rem] bg-accent/10 text-accent px-1.5 py-0.5 rounded">
@@ -145,7 +145,7 @@ export function SignatureEditor() {
       ))}
 
       {showForm ? (
-        <div className="border border-border-primary rounded-md p-3 space-y-2">
+        <div className="rounded-lg p-3 space-y-2 shadow-[0_0_0_0.5px_var(--color-border-primary)]">
           <TextField
             type="text"
             value={name}
@@ -153,7 +153,7 @@ export function SignatureEditor() {
             placeholder="Signature name"
             aria-label="Signature name"
           />
-          <div className="border border-border-primary rounded overflow-hidden bg-bg-tertiary">
+          <div className="rounded-md overflow-hidden bg-bg-tertiary">
             <div className="flex items-center justify-between">
               {isHtmlMode ? (
                 <span className="px-2 py-1 text-xs text-text-secondary">HTML source</span>

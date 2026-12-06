@@ -16,7 +16,7 @@ const GROUP_PAGE = 50;
 const GROUP_NOUN: Record<Exclude<GroupBy, "none">, string> = { sender: "sender", domain: "domain", subject: "subject", time: "period" };
 const GROUP_JOIN: Record<Exclude<GroupBy, "none">, string> = { sender: "from", domain: "from", subject: "in", time: "over" };
 
-const ROW_ESTIMATE: Record<GroupRow["kind"], number> = { summary: 36, group: 48, thread: 56, more: 36 };
+const ROW_ESTIMATE: Record<GroupRow["kind"], number> = { summary: 36, group: 48, thread: 76, more: 36 };
 /** An open inline thread is far taller than a row; measuring corrects it. */
 const EXPANDED_ESTIMATE = 600;
 

@@ -27,8 +27,8 @@ describe("Button", () => {
   it("applies secondary variant classes by default", () => {
     render(<Button>Default</Button>);
     const btn = screen.getByRole("button");
-    expect(btn.className).toContain("text-text-secondary");
-    expect(btn.className).toContain("hover:bg-bg-hover");
+    expect(btn.className).toContain("bg-bg-tertiary");
+    expect(btn.className).toContain("text-text-primary");
   });
 
   it("applies ghost variant classes", () => {

@@ -63,10 +63,10 @@ export function Modal({
       container={dialogContainer()}
       dismissible={dismissible}
     >
-      <DialogBackdrop className={cx("fixed inset-0 bg-black/20 glass-backdrop", zIndex)} />
+      <DialogBackdrop className={cx("fixed inset-0 bg-black/10 dark:bg-black/30 backdrop-blur-none glass-backdrop", zIndex)} />
       <DialogContent
         className={cx(
-          "max-w-[calc(100vw-2rem)] bg-bg-primary border border-border-primary rounded-lg glass-modal text-text-primary",
+          "max-w-[calc(100vw-2rem)] bg-bg-primary border-0 rounded-2xl shadow-[var(--glass-shadow-elevated)] glass-modal text-[13px] text-text-primary",
           zIndex,
           width,
           panelClassName,
@@ -79,11 +79,11 @@ export function Modal({
         {renderHeader !== undefined ? (
           renderHeader
         ) : (
-          <div className="px-4 py-3 border-b border-border-primary flex items-center justify-between gap-2 shrink-0">
-            <DialogTitle className="m-0 text-sm font-semibold text-text-primary">{title}</DialogTitle>
+          <div className="pl-5 pr-3 pt-4 pb-1 flex items-center justify-between gap-2 shrink-0">
+            <DialogTitle className="m-0 text-[15px] font-semibold tracking-[-0.01em] text-text-primary">{title}</DialogTitle>
             <DialogClose
               aria-label="Close"
-              className="size-6 h-6 p-0 border-0 bg-transparent rounded text-text-tertiary hover:text-text-primary hover:bg-bg-hover"
+              className="size-6 h-6 p-0 border-0 bg-transparent rounded-md text-text-tertiary transition-colors hover:text-text-primary hover:bg-bg-hover"
             >
               <X className="size-3.5" aria-hidden="true" />
             </DialogClose>

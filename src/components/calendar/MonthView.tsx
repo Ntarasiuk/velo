@@ -41,7 +41,7 @@ export function MonthView({ currentDate, events, onEventClick }: MonthViewProps)
   return (
     <div className="flex flex-col flex-1 overflow-hidden">
       {/* Day headers */}
-      <div className="grid grid-cols-7 border-b border-border-primary">
+      <div className="grid grid-cols-7 border-b border-border-secondary">
         {DAY_NAMES.map((name) => (
           <div key={name} className="px-2 py-2 text-xs font-medium text-text-tertiary text-center">
             {name}

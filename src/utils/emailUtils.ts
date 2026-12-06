@@ -16,3 +16,19 @@ export function registrableDomain(email: string): string | null {
   const lastTwo = labels.slice(-2).join(".");
   return TWO_PART_TLDS.has(lastTwo) && labels.length >= 3 ? labels.slice(-3).join(".") : lastTwo;
 }
+
+const NAMED_ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+
+/** Gmail snippets arrive HTML-escaped ("Men&#39;s"); turn them back into plain text. */
+export function decodeEntities(text: string): string;
+export function decodeEntities(text: string | null): string | null;
+export function decodeEntities(text: string | null): string | null {
+  if (!text || !text.includes("&")) return text;
+  return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (match, code: string) => {
+    if (code[0] === "#") {
+      const n = code[1] === "x" || code[1] === "X" ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10);
+      return Number.isFinite(n) && n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : match;
+    }
+    return NAMED_ENTITIES[code.toLowerCase()] ?? match;
+  });
+}

@@ -24,7 +24,7 @@ export function AuthBadge({ authResults }: AuthBadgeProps) {
     `DMARC: ${dmarc.result}${dmarc.detail ? ` (${dmarc.detail})` : ""}`,
   ].join("\n");
 
-  const iconProps = { size: 14, className: "shrink-0" };
+  const iconProps = { size: 13, className: "shrink-0" };
 
   let icon: React.ReactNode;
   let colorClass: string;

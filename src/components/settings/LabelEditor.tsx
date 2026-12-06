@@ -89,12 +89,12 @@ export function LabelEditor() {
       )}
 
       {labels.length === 0 && !showForm && (
-        <p className="text-sm text-text-tertiary">No user labels</p>
+        <p className="text-[13px] text-text-tertiary">No user labels</p>
       )}
 
       {labels.map((label, index) => (
         <div key={label.id}>
-          <div className="flex items-center justify-between py-2 px-3 bg-bg-secondary rounded-md">
+          <div className="flex items-center justify-between -mx-2 px-2 py-1.5 rounded-md transition-colors hover:bg-bg-hover">
             <div className="flex items-center gap-2 flex-1 min-w-0">
               {label.colorBg ? (
                 <span
@@ -104,7 +104,7 @@ export function LabelEditor() {
               ) : (
                 <span className="w-3 h-3 rounded-full shrink-0 bg-text-tertiary/30" />
               )}
-              <span className="text-sm font-medium text-text-primary truncate">
+              <span className="text-[13px] font-medium text-text-primary truncate">
                 {label.name}
               </span>
             </div>

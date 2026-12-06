@@ -174,10 +174,10 @@ export function SmartLabelEditor() {
       {rules.map((rule) => (
         <div
           key={rule.id}
-          className="flex items-center justify-between py-2 px-3 bg-bg-secondary rounded-md"
+          className="flex items-center justify-between -mx-2 px-2 py-1.5 rounded-md transition-colors hover:bg-bg-hover"
         >
           <div className="flex-1 min-w-0">
-            <div className="text-sm font-medium text-text-primary flex items-center gap-2">
+            <div className="text-[13px] font-medium text-text-primary flex items-center gap-2">
               {getLabelName(rule.label_id)}
               {rule.is_enabled !== 1 && (
                 <span className="text-[0.625rem] bg-bg-tertiary text-text-tertiary px-1.5 py-0.5 rounded">
@@ -212,7 +212,7 @@ export function SmartLabelEditor() {
       ))}
 
       {showForm ? (
-        <div className="border border-border-primary rounded-md p-3 space-y-3">
+        <div className="rounded-lg p-3 space-y-3 shadow-[0_0_0_0.5px_var(--color-border-primary)]">
           {labels.length > 0 ? (
             <div>
               <div className="text-xs font-medium text-text-secondary mb-1.5">Label</div>

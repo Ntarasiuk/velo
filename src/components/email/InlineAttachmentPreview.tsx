@@ -46,7 +46,7 @@ export function InlineAttachmentPreview({
   const pdfs = previewableAttachments.filter((a) => isPdf(a.mime_type, a.filename));
 
   return (
-    <div className="mt-3">
+    <div className="mt-5">
       {/* Image thumbnails */}
       {images.length > 0 && (
         <div className="flex flex-wrap gap-2 mb-2">
@@ -64,20 +64,20 @@ export function InlineAttachmentPreview({
 
       {/* PDF cards */}
       {pdfs.length > 0 && (
-        <div className="space-y-1">
+        <div className="flex flex-wrap gap-2">
           {pdfs.map((att) => (
             <UiButton
               key={att.id}
               onClick={() => onAttachmentClick(att)}
-              className="h-auto flex items-center justify-start gap-2 px-3 py-2 rounded-md border-0 font-normal bg-bg-tertiary/50 hover:bg-bg-hover transition-colors w-full text-left"
+              className="h-auto flex items-center justify-start gap-2.5 px-3 py-2 rounded-lg border-0 font-normal bg-bg-tertiary hover:bg-bg-hover transition-colors duration-150 ease-out max-w-[280px] text-left"
             >
               <FileText className="size-4 text-danger shrink-0" />
               <div className="min-w-0">
-                <div className="text-xs text-text-primary truncate">
+                <div className="text-[12px] text-text-primary truncate">
                   {att.filename ?? "Document.pdf"}
                 </div>
                 {att.size != null && (
-                  <div className="text-[0.625rem] text-text-tertiary">
+                  <div className="text-[11px] text-text-tertiary tabular-nums">
                     {formatFileSize(att.size)}
                   </div>
                 )}
@@ -165,11 +165,11 @@ function ImageThumbnail({
       <Tooltip content={attachment.filename ?? "Image"} type="label">
         <UiButton
           onClick={onClick}
-          className="block h-auto p-0 rounded-md overflow-hidden border border-border-secondary bg-transparent hover:border-accent transition-colors"
+          className="block h-auto p-0 rounded-lg overflow-hidden border-0 bg-bg-tertiary transition-opacity duration-150 ease-out hover:opacity-90"
         >
           {loading && (
             <div className="w-[200px] h-[120px] bg-bg-tertiary animate-pulse flex items-center justify-center">
-              <span className="text-xs text-text-tertiary">Loading...</span>
+              <span className="text-[11px] text-text-tertiary">Loading...</span>
             </div>
           )}
           {thumbnailUrl && (
@@ -181,7 +181,7 @@ function ImageThumbnail({
           )}
           {!loading && !thumbnailUrl && (
             <div className="w-[200px] h-[120px] bg-bg-tertiary flex items-center justify-center">
-              <span className="text-xs text-text-tertiary">Image</span>
+              <span className="text-[11px] text-text-tertiary">Image</span>
             </div>
           )}
         </UiButton>

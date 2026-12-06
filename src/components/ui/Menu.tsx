@@ -11,7 +11,7 @@ import {
   MenuItemIndicator,
   MenuRadioGroup,
   MenuRadioItem as UiMenuRadioItem,
-  MenuSeparator,
+  MenuSeparator as UiMenuSeparator,
   MenuSub,
   MenuSubContent as UiMenuSubContent,
   MenuSubTrigger as UiMenuSubTrigger,
@@ -28,14 +28,24 @@ export {
   MenuGroup,
   MenuGroupLabel,
   MenuRadioGroup,
-  MenuSeparator,
   MenuSub,
   createMenuController,
 };
 export type { MenuController, MenuProps } from "@ui-sdk/react/menu";
 
 const TRIGGER =
-  "inline-flex h-7 items-center gap-1.5 rounded-md border-0 px-2.5 text-xs font-medium transition-colors data-open:bg-bg-hover data-open:text-text-primary";
+  "inline-flex h-7 items-center gap-1.5 rounded-md border-0 px-2.5 text-[13px] font-medium transition-colors data-open:brightness-[0.95]";
+
+/**
+ * macOS menu surface: translucent vibrancy, 4px inset, hairline ring from the elevated shadow.
+ * Shared with Select, Popover-hosted lists and the context menu.
+ */
+export const POPUP_SURFACE =
+  "border-0 bg-(--color-bg-popup) backdrop-blur-xl backdrop-saturate-150 shadow-[var(--glass-shadow-elevated)] text-[13px] text-text-primary";
+
+/** 24px row, 5px radius, accent highlight with white text. */
+export const POPUP_ITEM =
+  "group/item min-h-6 py-0 px-2 gap-2 rounded-[5px] text-[13px] leading-6 not-data-disabled:data-highlighted:bg-accent not-data-disabled:data-highlighted:text-white data-open:bg-accent data-open:text-white";
 
 /** Without `render` it looks like a secondary Button. Pass `render={<IconButton …/>}` or `render={<Button …/>}` to use one. */
 export function MenuTrigger({ className, ...props }: WithClassName<ComponentProps<typeof UiMenuTrigger>>) {
@@ -57,7 +67,7 @@ export function MenuContent({
     <UiMenuContent
       sideOffset={sideOffset}
       align={align}
-      className={cx("min-w-44 py-1", className)}
+      className={cx(POPUP_SURFACE, "rounded-lg min-w-48 p-1", className)}
       onKeyDown={isolatePopupKeys}
       {...props}
     />
@@ -65,18 +75,30 @@ export function MenuContent({
 }
 
 export function MenuSubContent({ className, ...props }: WithClassName<ComponentProps<typeof UiMenuSubContent>>) {
-  return <UiMenuSubContent className={cx("min-w-40 py-1", className)} onKeyDown={isolatePopupKeys} {...props} />;
+  return <UiMenuSubContent className={cx(POPUP_SURFACE, "rounded-lg min-w-44 p-1", className)} onKeyDown={isolatePopupKeys} {...props} />;
 }
 
-const ITEM = "gap-2 text-xs";
+const ITEM = POPUP_ITEM;
+
+/** Hairline with 4px above and below, inset to the item text. */
+export function MenuSeparator({ className, ...props }: WithClassName<ComponentProps<typeof UiMenuSeparator>>) {
+  return <UiMenuSeparator className={cx("mx-2 my-1 h-px bg-border-primary", className)} {...props} />;
+}
 
 function ItemIcon({ icon }: { icon: ReactNode }) {
-  return <MenuItemIcon className="w-3.5 shrink-0 [&>svg]:size-3.5">{icon}</MenuItemIcon>;
+  return (
+    <MenuItemIcon className="w-4 shrink-0 [&>svg]:size-3.5">
+      {icon}
+    </MenuItemIcon>
+  );
 }
 
 function Shortcut({ children }: { children: ReactNode }) {
   return (
-    <span className="ml-auto pl-4 shrink-0 text-text-tertiary" aria-hidden="true">
+    <span
+      className="ml-auto pl-6 shrink-0 text-[12px] tabular-nums tracking-wide text-text-tertiary group-data-highlighted/item:text-white/70"
+      aria-hidden="true"
+    >
       {children}
     </span>
   );
@@ -103,7 +125,7 @@ export function MenuItem({ icon, shortcut, children, className, label, ...props 
   );
 }
 
-const INDICATOR = "inline-flex w-3.5 justify-center [&>svg]:size-3 text-accent";
+const INDICATOR = "inline-flex w-4 justify-center [&>svg]:size-3 text-text-primary group-data-highlighted/item:text-white";
 
 export function MenuCheckboxItem({ children, className, ...props }: WithClassName<ComponentProps<typeof UiMenuCheckboxItem>>) {
   return (
@@ -134,7 +156,10 @@ export function MenuSubTrigger({ icon, children, className, ...props }: MenuSubT
     <UiMenuSubTrigger className={cx(ITEM, "text-text-primary", className)} {...props}>
       {icon !== undefined && <ItemIcon icon={icon} />}
       <span className="flex-1 truncate">{children as ReactNode}</span>
-      <ChevronRight className="size-3 shrink-0 text-text-tertiary" aria-hidden="true" />
+      <ChevronRight
+        className="size-3 shrink-0 text-text-tertiary group-data-highlighted/item:text-white group-data-open/item:text-white"
+        aria-hidden="true"
+      />
     </UiMenuSubTrigger>
   );
 }

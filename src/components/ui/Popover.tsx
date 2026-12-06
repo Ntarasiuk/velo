@@ -9,12 +9,13 @@ import {
   createPopoverController,
 } from "@ui-sdk/react/popover";
 import { buttonVariants } from "./Button";
+import { POPUP_SURFACE } from "./Menu";
 import { cx, isolatePopupKeys, type WithClassName } from "./utils";
 
 export { Popover, PopoverClose, createPopoverController };
 
 const TRIGGER =
-  "inline-flex h-7 items-center gap-1.5 rounded-md border-0 px-2.5 text-xs font-medium transition-colors data-open:bg-bg-hover data-open:text-text-primary";
+  "inline-flex h-7 items-center gap-1.5 rounded-md border-0 px-2.5 text-[13px] font-medium transition-colors data-open:brightness-[0.95]";
 
 /** Without `render` it looks like a secondary Button. Pass `render={<IconButton …/>}` or `render={<Button …/>}` to use one. */
 export function PopoverTrigger({ className, ...props }: WithClassName<ComponentProps<typeof UiPopoverTrigger>>) {
@@ -26,7 +27,7 @@ export function PopoverTrigger({ className, ...props }: WithClassName<ComponentP
   );
 }
 
-/** Glass panel, 12px text, 12px padding. Name it with a PopoverTitle or an aria-label. */
+/** Glass panel, 13px text, 12px padding. Name it with a PopoverTitle or an aria-label. */
 export function PopoverContent({
   className,
   sideOffset = 6,
@@ -35,7 +36,7 @@ export function PopoverContent({
   return (
     <UiPopoverContent
       sideOffset={sideOffset}
-      className={cx("p-3 gap-2 max-w-80", className)}
+      className={cx(POPUP_SURFACE, "rounded-xl p-3 gap-2 max-w-80", className)}
       onKeyDown={isolatePopupKeys}
       {...props}
     />
@@ -43,9 +44,9 @@ export function PopoverContent({
 }
 
 export function PopoverTitle({ className, ...props }: WithClassName<ComponentProps<typeof UiPopoverTitle>>) {
-  return <UiPopoverTitle className={cx("text-sm font-semibold text-text-primary", className)} {...props} />;
+  return <UiPopoverTitle className={cx("text-[13px] font-semibold text-text-primary", className)} {...props} />;
 }
 
 export function PopoverDescription({ className, ...props }: WithClassName<ComponentProps<typeof UiPopoverDescription>>) {
-  return <UiPopoverDescription className={cx("text-xs text-text-secondary", className)} {...props} />;
+  return <UiPopoverDescription className={cx("text-[12px] text-text-secondary", className)} {...props} />;
 }

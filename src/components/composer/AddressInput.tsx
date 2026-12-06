@@ -13,6 +13,8 @@ import {
   ComboboxValue,
 } from "@ui-sdk/react/combobox";
 import { X } from "lucide-react";
+import { POPUP_SURFACE } from "@/components/ui/Menu";
+import { cx } from "@/components/ui/utils";
 import { searchContacts, type DbContact } from "@/services/db/contacts";
 
 interface AddressInputProps {
@@ -116,22 +118,22 @@ export function AddressInput({
       itemToLabel={identity}
     >
       <div className="flex items-start gap-2">
-        <ComboboxLabel className="text-xs font-normal text-text-tertiary pt-3 w-14 shrink-0">
+        <ComboboxLabel className="inline-flex h-9 w-14 shrink-0 items-center justify-end pr-0.5 text-[12px] font-normal text-text-tertiary">
           {label}
         </ComboboxLabel>
-        <ComboboxChips className="flex-1 flex flex-wrap items-center gap-1 min-h-10 py-1.5 min-w-0 px-0 border-0 bg-transparent shadow-none">
+        <ComboboxChips className="flex-1 flex flex-wrap items-center gap-1 min-h-9 py-1.5 min-w-0 px-0 border-0 bg-transparent shadow-none focus-within:ring-0">
           <ComboboxValue>
             {(state) =>
               (state.value as string[]).map((addr) => (
                 <ComboboxChip
                   key={addr}
                   value={addr}
-                  className="inline-flex items-center gap-1 h-auto bg-bg-tertiary text-text-primary text-xs px-2 py-0.5 rounded-full border-0"
+                  className="inline-flex items-center gap-1 h-[22px] bg-accent/10 text-accent text-[13px] pl-2 pr-1.5 rounded-md border-0"
                 >
                   {addr}
                   <ComboboxChipRemove
                     aria-label={`Remove ${addr}`}
-                    className="size-auto p-0 border-0 bg-transparent text-current hover:text-danger"
+                    className="size-4 p-0 inline-flex items-center justify-center rounded-sm border-0 bg-transparent text-current opacity-60 transition-opacity hover:opacity-100"
                   >
                     <X className="size-2.5" aria-hidden="true" />
                   </ComboboxChipRemove>
@@ -145,24 +147,24 @@ export function AddressInput({
               if (inputValue.trim()) addAddress(inputValue);
             }}
             placeholder={addresses.length === 0 ? placeholder : ""}
-            className="flex-1 min-w-[120px] h-auto p-0 border-0 bg-transparent text-sm text-text-primary outline-none shadow-none placeholder:text-text-tertiary"
+            className="flex-1 min-w-[120px] h-6 p-0 border-0 bg-transparent text-[13px] text-text-primary outline-none shadow-none placeholder:text-text-tertiary"
           />
         </ComboboxChips>
       </div>
-      <ComboboxContent sideOffset={4} align="start" className="py-1 min-w-64">
+      <ComboboxContent sideOffset={4} align="start" className={cx(POPUP_SURFACE, "rounded-lg p-1 min-w-64")}>
         <ComboboxList>
           {visibleSuggestions.map((contact) => (
               <ComboboxItem
                 key={contact.id}
                 value={contact.email}
                 label={contact.display_name ?? contact.email}
-                className="flex-col items-start gap-0 px-3 py-1.5 text-sm"
+                className="group/item flex-col items-start justify-center gap-0 rounded-[5px] px-2 py-1 text-[13px] leading-tight data-highlighted:bg-accent data-highlighted:text-white"
               >
-                <span className="text-text-primary">
+                <span className="text-text-primary group-data-highlighted/item:text-white">
                   {contact.display_name ?? contact.email}
                 </span>
                 {contact.display_name && (
-                  <span className="text-xs text-text-tertiary">{contact.email}</span>
+                  <span className="text-[12px] text-text-tertiary group-data-highlighted/item:text-white/70">{contact.email}</span>
                 )}
               </ComboboxItem>
             ))}

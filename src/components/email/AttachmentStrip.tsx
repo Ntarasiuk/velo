@@ -19,8 +19,8 @@ function iconFor(mimeType: string): LucideIcon {
 function FileChip({ att }: { att: PreviewAttachment }) {
   const Icon = iconFor(att.mimeType);
   return (
-    <span className="inline-flex h-7 max-w-44 shrink-0 items-center gap-1.5 rounded-full border border-border-primary px-2.5 text-xs text-text-secondary">
-      <Icon size={12} className="shrink-0 text-text-tertiary" aria-hidden="true" />
+    <span className="inline-flex h-5 max-w-40 shrink-0 items-center gap-1 rounded-[5px] bg-bg-tertiary px-1.5 text-[11px] text-text-secondary">
+      <Icon size={11} className="shrink-0 text-text-tertiary" aria-hidden="true" />
       <span className="truncate">{att.filename}</span>
     </span>
   );
@@ -63,7 +63,7 @@ function ImageThumb({ att }: { att: PreviewAttachment }) {
     <span
       ref={ref}
       title={att.filename}
-      className="block h-16 w-24 shrink-0 overflow-hidden rounded-md border border-border-primary bg-bg-tertiary"
+      className="block h-10 w-14 shrink-0 overflow-hidden rounded-[5px] bg-bg-tertiary"
     >
       {url && <img src={url} alt={att.filename} draggable={false} className="h-full w-full object-cover" />}
     </span>
@@ -73,9 +73,9 @@ function ImageThumb({ att }: { att: PreviewAttachment }) {
 /** Attachment previews under a thread row: thumbnails for images, named chips for files. */
 export const AttachmentStrip = memo(function AttachmentStrip({ previews }: { previews: ThreadPreviews }) {
   return (
-    <span className="mt-1.5 flex items-end gap-2 overflow-hidden">
+    <span className="mt-1.5 flex items-end gap-1.5 overflow-hidden">
       {previews.items.map((att) => (isImage(att) ? <ImageThumb key={att.id} att={att} /> : <FileChip key={att.id} att={att} />))}
-      {previews.more > 0 && <span className="shrink-0 pb-1.5 text-xs text-text-tertiary">+{previews.more}</span>}
+      {previews.more > 0 && <span className="shrink-0 pb-0.5 text-[11px] tabular-nums text-text-tertiary">+{previews.more}</span>}
     </span>
   );
 });

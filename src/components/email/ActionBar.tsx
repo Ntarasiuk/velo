@@ -31,6 +31,9 @@ interface ActionBarProps {
   onToggleTaskSidebar?: () => void;
 }
 
+// Groups are separated by space, not lines.
+const GROUP_GAP = "mx-1.5 my-0 h-4 w-0 self-center border-0 bg-transparent";
+
 export function ActionBar({ thread, messages, noReply, defaultReplyMode = "reply", contactSidebarVisible, taskSidebarVisible, onReply, onReplyAll, onForward, onPrint, onExport, onPopOut, onToggleContactSidebar, onToggleTaskSidebar }: ActionBarProps) {
   const selectedAccountId = useAccountStore((s) => s.activeAccountId);
   // Every action here is on this thread, so it belongs to the thread's own account (unified inbox).
@@ -154,7 +157,7 @@ export function ActionBar({ thread, messages, noReply, defaultReplyMode = "reply
     <>
       <Toolbar
         aria-label="Thread actions"
-        className="flex w-full max-w-none flex-nowrap items-center gap-1 rounded-none border-x-0 border-t-0 border-b border-border-secondary bg-bg-secondary px-3 py-3"
+        className="flex h-12 w-full max-w-none flex-nowrap items-center gap-0.5 rounded-none border-x-0 border-t-0 border-b border-border-secondary bg-transparent px-3 py-0"
       >
         {hasLastMessage && (
           <>
@@ -165,7 +168,7 @@ export function ActionBar({ thread, messages, noReply, defaultReplyMode = "reply
                   variant="secondary"
                   label={noReply ? noReplyLabel : replyPrimary ? "Reply All" : "Reply"}
                   shortcut={noReply ? undefined : shortcutLabel("action.reply")}
-                  icon={replyPrimary ? <ReplyAll size={15} /> : <Reply size={15} />}
+                  icon={replyPrimary ? <ReplyAll size={16} /> : <Reply size={16} />}
                   onClick={replyPrimary ? onReplyAll : onReply}
                 />
               }
@@ -177,24 +180,25 @@ export function ActionBar({ thread, messages, noReply, defaultReplyMode = "reply
                   variant="secondary"
                   label={noReply ? noReplyLabel : replyPrimary ? "Reply" : "Reply All"}
                   shortcut={noReply ? undefined : shortcutLabel("action.replyAll")}
-                  icon={replyPrimary ? <Reply size={15} /> : <ReplyAll size={15} />}
+                  icon={replyPrimary ? <Reply size={16} /> : <ReplyAll size={16} />}
                   onClick={replyPrimary ? onReply : onReplyAll}
                 />
               }
             />
-            <ToolbarButton render={<IconButton variant="secondary" label="Forward" shortcut={shortcutLabel("action.forward")} icon={<Forward size={15} />} onClick={onForward} />} />
-            <ToolbarSeparator className="mx-1 my-0 h-5 self-center bg-border-secondary" />
+            <ToolbarButton render={<IconButton variant="secondary" label="Forward" shortcut={shortcutLabel("action.forward")} icon={<Forward size={16} />} onClick={onForward} />} />
+            <ToolbarSeparator className={GROUP_GAP} />
           </>
         )}
 
-        <ToolbarButton render={<IconButton variant="secondary" label="Archive" shortcut={shortcutLabel("action.archive")} icon={<Archive size={15} />} onClick={handleArchive} />} />
-        <ToolbarButton render={<IconButton variant="secondary" label="Delete" shortcut={shortcutLabel("action.delete")} icon={<Trash2 size={15} />} onClick={handleDelete} />} />
+        <ToolbarButton render={<IconButton variant="secondary" label="Archive" shortcut={shortcutLabel("action.archive")} icon={<Archive size={16} />} onClick={handleArchive} />} />
+        <ToolbarButton render={<IconButton variant="secondary" label="Delete" shortcut={shortcutLabel("action.delete")} icon={<Trash2 size={16} />} onClick={handleDelete} className="hover:text-danger!" />} />
+        <ToolbarSeparator className={GROUP_GAP} />
         <ToolbarButton
           render={
             <IconButton
               variant="secondary"
               label={thread.isRead ? "Mark unread" : "Mark read"}
-              icon={thread.isRead ? <Mail size={15} /> : <MailOpen size={15} />}
+              icon={thread.isRead ? <Mail size={16} /> : <MailOpen size={16} />}
               onClick={handleToggleRead}
             />
           }
@@ -205,21 +209,22 @@ export function ActionBar({ thread, messages, noReply, defaultReplyMode = "reply
               variant="secondary"
               label={thread.isStarred ? "Unstar" : "Star"}
               shortcut={shortcutLabel("action.star")}
-              icon={<Star size={15} className={thread.isStarred ? "fill-current" : ""} />}
+              icon={<Star size={16} className={thread.isStarred ? "fill-current" : ""} />}
               onClick={handleToggleStar}
               className={thread.isStarred ? "text-warning!" : ""}
             />
           }
         />
-        <ToolbarButton render={<IconButton variant="secondary" label="Snooze" shortcut="h" icon={<Clock size={15} />} onClick={() => setShowSnooze(true)} />} />
+        <ToolbarButton render={<IconButton variant="secondary" label="Snooze" shortcut="h" icon={<Clock size={16} />} onClick={() => setShowSnooze(true)} />} />
         <ToolbarButton
           render={
             <IconButton
               variant="secondary"
               label={isSpamView ? "Not Spam" : "Report Spam"}
               shortcut={shortcutLabel("action.spam")}
-              icon={<Ban size={15} />}
+              icon={<Ban size={16} />}
               onClick={handleSpam}
+              className="hover:text-danger!"
             />
           }
         />
@@ -229,7 +234,7 @@ export function ActionBar({ thread, messages, noReply, defaultReplyMode = "reply
               variant="secondary"
               label="Move to folder"
               shortcut={shortcutLabel("action.moveToFolder")}
-              icon={<FolderInput size={15} />}
+              icon={<FolderInput size={16} />}
               onClick={() => {
                 if (!activeAccountId) return;
                 window.dispatchEvent(new CustomEvent("velo-move-to-folder", { detail: { threadIds: [thread.id] } }));
@@ -243,7 +248,7 @@ export function ActionBar({ thread, messages, noReply, defaultReplyMode = "reply
               variant="secondary"
               label={thread.isPinned ? "Unpin" : "Pin"}
               shortcut={shortcutLabel("action.pin")}
-              icon={<Pin size={15} className={thread.isPinned ? "fill-current" : ""} />}
+              icon={<Pin size={16} className={thread.isPinned ? "fill-current" : ""} />}
               onClick={handleTogglePin}
               className={thread.isPinned ? "text-accent!" : ""}
             />
@@ -255,7 +260,7 @@ export function ActionBar({ thread, messages, noReply, defaultReplyMode = "reply
               variant="secondary"
               label={thread.isMuted ? "Unmute" : "Mute"}
               shortcut={shortcutLabel("action.mute")}
-              icon={<VolumeX size={15} className={thread.isMuted ? "fill-current" : ""} />}
+              icon={<VolumeX size={16} className={thread.isMuted ? "fill-current" : ""} />}
               onClick={handleToggleMute}
               className={thread.isMuted ? "text-warning!" : ""}
             />
@@ -267,7 +272,7 @@ export function ActionBar({ thread, messages, noReply, defaultReplyMode = "reply
               <IconButton
                 variant="secondary"
                 label="Cancel follow-up reminder"
-                icon={<BellRing size={15} className="fill-current" />}
+                icon={<BellRing size={16} className="fill-current" />}
                 onClick={handleCancelFollowUp}
                 className="text-accent!"
               />
@@ -279,7 +284,7 @@ export function ActionBar({ thread, messages, noReply, defaultReplyMode = "reply
               <IconButton
                 variant="secondary"
                 label="Remind me if no reply"
-                icon={<BellRing size={15} />}
+                icon={<BellRing size={16} />}
                 onClick={() => setShowFollowUp(true)}
               />
             }
@@ -292,7 +297,7 @@ export function ActionBar({ thread, messages, noReply, defaultReplyMode = "reply
                 variant="secondary"
                 label={unsubscribeStatus === "loading" ? "Unsubscribing..." : unsubscribeStatus === "done" ? "Unsubscribed" : "Unsubscribe"}
                 shortcut={unsubscribeStatus === "idle" ? shortcutLabel("action.unsubscribe") : undefined}
-                icon={<MailMinus size={15} />}
+                icon={<MailMinus size={16} />}
                 onClick={handleUnsubscribe}
                 className={unsubscribeStatus === "done" ? "text-success!" : ""}
               />
@@ -302,15 +307,15 @@ export function ActionBar({ thread, messages, noReply, defaultReplyMode = "reply
 
         <div className="ml-auto" />
 
-        <ToolbarButton render={<IconButton variant="secondary" label="Print" icon={<Printer size={15} />} onClick={onPrint} />} />
-        <ToolbarButton render={<IconButton variant="secondary" label="Export as .eml" icon={<Download size={15} />} onClick={onExport} />} />
-        <ToolbarButton render={<IconButton variant="secondary" label="Open in new window" icon={<ExternalLink size={15} />} onClick={onPopOut} />} />
+        <ToolbarButton render={<IconButton variant="secondary" label="Print" icon={<Printer size={16} />} onClick={onPrint} />} />
+        <ToolbarButton render={<IconButton variant="secondary" label="Export as .eml" icon={<Download size={16} />} onClick={onExport} />} />
+        <ToolbarButton render={<IconButton variant="secondary" label="Open in new window" icon={<ExternalLink size={16} />} onClick={onPopOut} />} />
         <ToolbarButton
           render={
             <IconButton
               variant="secondary"
               label={taskSidebarVisible ? "Hide task panel" : "Show task panel"}
-              icon={<ListTodo size={15} className={taskSidebarVisible ? "text-accent" : ""} />}
+              icon={<ListTodo size={16} className={taskSidebarVisible ? "text-accent" : ""} />}
               onClick={onToggleTaskSidebar}
             />
           }
@@ -320,7 +325,7 @@ export function ActionBar({ thread, messages, noReply, defaultReplyMode = "reply
             <IconButton
               variant="secondary"
               label={contactSidebarVisible ? "Hide contact sidebar" : "Show contact sidebar"}
-              icon={contactSidebarVisible ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}
+              icon={contactSidebarVisible ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />}
               onClick={onToggleContactSidebar}
             />
           }

@@ -22,8 +22,8 @@ function WindowButton({
     <Tooltip content={label} type="label">
       <UiButton
         onClick={onClick}
-        className={`h-full px-3.5 flex items-center justify-center rounded-none border-0 bg-transparent text-sidebar-text/70 transition-colors ${
-          danger ? "hover:bg-danger hover:text-white" : "hover:bg-sidebar-hover"
+        className={`h-full px-3.5 flex items-center justify-center rounded-none border-0 bg-transparent text-text-secondary transition-colors ${
+          danger ? "hover:bg-danger hover:text-white" : "hover:bg-bg-hover hover:text-text-primary"
         }`}
       >
         {children}
@@ -55,11 +55,11 @@ export function TitleBar() {
   return (
     <div
       data-tauri-drag-region
-      className="flex items-center justify-between h-9 bg-sidebar-bg border-b border-border-primary select-none shrink-0"
+      className="flex items-center justify-between h-9 bg-[var(--color-bg-app)] border-b border-border-secondary select-none shrink-0"
     >
-      {/* App title — left side (extra padding on macOS for traffic light buttons) */}
+      {/* App title — left side (macOS keeps ~80px clear for the overlay traffic lights) */}
       <div data-tauri-drag-region className={`flex items-center gap-2 ${isMac ? "pl-20" : "pl-4"}`}>
-        <span data-tauri-drag-region className="text-xs font-semibold text-sidebar-text tracking-wide">
+        <span data-tauri-drag-region className="text-[13px] font-semibold text-text-tertiary">
           Velo
         </span>
       </div>

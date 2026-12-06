@@ -61,10 +61,10 @@ export function InputDialog({
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title={title} width="w-96">
-      <div className="p-4 space-y-3" onKeyDown={handleKeyDown}>
+      <div className="px-5 pt-3 pb-5 space-y-3" onKeyDown={handleKeyDown}>
         {fields.map((field) => (
           <Field key={field.key} className="gap-1">
-            <FieldLabel className="text-xs font-medium text-text-secondary">{field.label}</FieldLabel>
+            <FieldLabel className="text-[12px] font-normal text-text-secondary">{field.label}</FieldLabel>
             <Input
               type="text"
               value={values[field.key] ?? ""}
@@ -73,11 +73,11 @@ export function InputDialog({
                 setValues((prev) => ({ ...prev, [field.key]: value }));
               }}
               placeholder={field.placeholder}
-              className={`${inputClasses} border-border-primary h-8 px-3 text-sm`}
+              className={`${inputClasses} border-transparent h-7 px-2.5 text-[13px]`}
             />
           </Field>
         ))}
-        <div className="flex justify-end gap-2 pt-1">
+        <div className="flex justify-end gap-2 pt-2">
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>

@@ -143,21 +143,21 @@ export function MoveToFolderDialog({
         className="w-full max-w-none border-0 rounded-none bg-transparent text-text-primary"
       >
         {/* Search input */}
-        <div className="flex items-center gap-2 px-3 py-2.5 border-b border-border-secondary">
+        <div className="flex items-center gap-2 px-4 h-11 border-b border-border-secondary">
           <Search className="size-4 text-text-tertiary shrink-0" aria-hidden="true" />
           <CommandInput
             aria-label="Move to folder or label"
             placeholder="Move to..."
-            className="flex-1 h-auto bg-transparent text-sm text-text-primary placeholder:text-text-tertiary outline-none"
+            className="flex-1 h-auto border-0 shadow-none p-0 bg-transparent text-[15px] text-text-primary placeholder:text-text-tertiary outline-none focus-visible:outline-none"
           />
         </div>
 
-        <CommandEmpty className="px-3 py-4 text-center text-xs text-text-tertiary">
+        <CommandEmpty className="px-3 py-6 text-center text-[13px] text-text-tertiary">
           No matching folders or labels
         </CommandEmpty>
 
         {/* Destination list */}
-        <CommandList className="max-h-64 overflow-y-auto px-0 py-1">
+        <CommandList className="max-h-64 overflow-y-auto p-1.5">
           {destinations.map((dest) => {
             const Icon = dest.type === "system" ? dest.icon : Folder;
             return (
@@ -165,7 +165,7 @@ export function MoveToFolderDialog({
                 key={dest.id}
                 value={dest.id}
                 label={dest.label}
-                className="flex items-center gap-2.5 w-full px-3 py-1.5 text-sm text-left cursor-pointer rounded-none text-text-secondary transition-colors data-highlighted:bg-bg-selected data-highlighted:text-text-primary"
+                className="group/item flex items-center gap-2.5 w-full h-7 min-h-7 px-2.5 text-[13px] text-left cursor-default rounded-[6px] text-text-primary data-highlighted:bg-accent data-highlighted:text-white"
               >
                 <Icon
                   className={
@@ -177,7 +177,7 @@ export function MoveToFolderDialog({
                 />
                 <span className="truncate">{dest.label}</span>
                 {dest.type === "system" && (
-                  <span className="ml-auto text-[10px] text-text-tertiary uppercase tracking-wider">
+                  <span className="ml-auto text-[11px] text-text-tertiary group-data-highlighted/item:text-white/70">
                     System
                   </span>
                 )}
@@ -188,21 +188,21 @@ export function MoveToFolderDialog({
       </Command>
 
       {/* Footer hint */}
-      <div className="flex items-center gap-3 px-3 py-1.5 border-t border-border-secondary text-[10px] text-text-tertiary">
+      <div className="flex items-center gap-3 px-4 h-8 border-t border-border-secondary text-[11px] text-text-tertiary">
         <span>
-          <kbd className="px-1 py-0.5 rounded bg-bg-tertiary text-text-tertiary">
+          <kbd className="font-sans text-text-secondary">
             ↑↓
           </kbd>{" "}
           navigate
         </span>
         <span>
-          <kbd className="px-1 py-0.5 rounded bg-bg-tertiary text-text-tertiary">
+          <kbd className="font-sans text-text-secondary">
             ↵
           </kbd>{" "}
           select
         </span>
         <span>
-          <kbd className="px-1 py-0.5 rounded bg-bg-tertiary text-text-tertiary">
+          <kbd className="font-sans text-text-secondary">
             esc
           </kbd>{" "}
           close

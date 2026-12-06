@@ -30,7 +30,7 @@ const OFFER: Record<ActionRef["action"], string> = {
   archive: "Archive",
 };
 
-const CHIP = "inline-flex h-6 items-center gap-1 rounded-md px-2 text-xs transition-colors";
+const CHIP = "inline-flex h-6 items-center gap-1 rounded-md px-2 text-[12px] transition-colors duration-150";
 
 /** What the decision model made of this thread: its tier, why, what it did and what it suggests. */
 export const TriageBar = memo(function TriageBar({ accountId, threadId }: { accountId: string; threadId: string }) {
@@ -54,7 +54,7 @@ export const TriageBar = memo(function TriageBar({ accountId, threadId }: { acco
     ref.action === "label" && labelName ? `${words.label} “${labelName}”` : words[ref.action];
 
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border-primary px-6 py-2 text-xs">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border-secondary px-6 py-2 text-[12px]">
       <div role="radiogroup" aria-label="How this thread was sorted" className="flex items-center gap-0.5 rounded-md bg-bg-tertiary p-0.5">
         {TIERS.map((t) => (
           <button
@@ -63,8 +63,10 @@ export const TriageBar = memo(function TriageBar({ accountId, threadId }: { acco
             role="radio"
             aria-checked={tier === t.id}
             onClick={() => tier !== t.id && void correctTier(accountId, threadId, t.id)}
-            className={`h-5 rounded px-2 transition-colors ${
-              tier === t.id ? "bg-bg-primary text-text-primary shadow-sm" : "text-text-tertiary hover:text-text-primary"
+            className={`h-5 rounded-[5px] px-2 text-[11px] font-medium transition-[background-color,color,box-shadow] duration-150 ease-out ${
+              tier === t.id
+                ? "bg-bg-primary text-text-primary shadow-[0_0_0_0.5px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.12)] dark:bg-white/15"
+                : "text-text-secondary hover:text-text-primary"
             }`}
           >
             {t.label}
@@ -95,15 +97,15 @@ export const TriageBar = memo(function TriageBar({ accountId, threadId }: { acco
           </span>
         ))}
         {decision.suggestions.map((ref) => (
-          <span key={`s-${ref.action}-${ref.labelId ?? ""}`} className={`${CHIP} border border-border-primary text-text-secondary`}>
-            <button type="button" onClick={() => void acceptSuggestion(accountId, threadId, ref)} className="hover:text-text-primary">
+          <span key={`s-${ref.action}-${ref.labelId ?? ""}`} className={`${CHIP} bg-accent/10 text-accent`}>
+            <button type="button" onClick={() => void acceptSuggestion(accountId, threadId, ref)} className="font-medium hover:text-accent-hover">
               {name(ref, OFFER)}
             </button>
             <button
               type="button"
               aria-label={`Dismiss suggestion: ${name(ref, OFFER)}`}
               onClick={() => void dismissSuggestion(accountId, threadId, ref)}
-              className="text-text-tertiary hover:text-text-primary"
+              className="text-accent/60 hover:text-accent"
             >
               <X className="size-3" />
             </button>

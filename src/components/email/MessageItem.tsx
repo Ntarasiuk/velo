@@ -1,3 +1,4 @@
+import { decodeEntities } from "@/utils/emailUtils";
 import { useAvatar } from "@/hooks/useAvatar";
 import { memo, useState, useRef, useEffect, useMemo, forwardRef } from "react";
 import { formatFullDate } from "@/utils/date";
@@ -79,49 +80,45 @@ export const MessageItem = memo(forwardRef<HTMLDivElement, MessageItemProps>(fun
   const avatarUrl = useAvatar(message.from_address);
 
   return (
-    <div ref={ref} className={`border-b border-border-secondary last:border-b-0 ${isSpam ? "bg-red-500/8 dark:bg-red-500/10" : ""} ${focused ? "ring-2 ring-inset ring-accent/50" : ""}`} onContextMenu={onContextMenu}>
+    <div ref={ref} className={`border-b border-border-secondary last:border-b-0 transition-colors duration-150 ease-out ${isSpam ? "bg-red-500/8 dark:bg-red-500/10" : ""} ${focused ? "ring-2 ring-inset ring-accent/50 rounded-lg" : ""}`} onContextMenu={onContextMenu}>
       {/* Header — always visible, click to expand/collapse */}
       <button
         onClick={handleToggle}
-        className="w-full text-left px-4 py-3 hover:bg-bg-hover transition-colors"
+        className={`w-full text-left px-4 rounded-lg transition-colors duration-150 ease-out ${expanded ? "pt-4 pb-3" : "py-2 hover:bg-bg-hover"}`}
       >
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="w-7 h-7 rounded-full bg-accent/20 text-accent flex items-center justify-center shrink-0 text-xs font-medium">
-              {avatarUrl ? (
-                <img src={avatarUrl} alt="" className="w-full h-full rounded-full object-cover bg-white" />
-              ) : (
-                fromDisplay[0]?.toUpperCase()
-              )}
-            </div>
-            <div className="min-w-0">
-              <span className="text-sm font-medium text-text-primary truncate flex items-center gap-1">
-                {fromDisplay}
-                <AuthBadge authResults={message.auth_results} />
-              </span>
-              {!expanded && (
-                <span className="text-xs text-text-tertiary truncate block">
-                  {message.snippet}
-                </span>
-              )}
-            </div>
+        <div className={`flex gap-3 ${expanded ? "items-start" : "items-center"}`}>
+          <div className="size-9 rounded-full bg-bg-tertiary text-text-secondary flex items-center justify-center shrink-0 text-[14px] font-medium">
+            {avatarUrl ? (
+              <img src={avatarUrl} alt="" className="w-full h-full rounded-full object-cover bg-white" />
+            ) : (
+              fromDisplay[0]?.toUpperCase()
+            )}
           </div>
-          <span className="text-xs text-text-tertiary whitespace-nowrap shrink-0 ml-2">
+          <div className={`min-w-0 flex-1 ${expanded ? "" : "flex items-baseline gap-2"}`}>
+            <span className="text-[13px] font-semibold text-text-primary flex items-center gap-1 min-w-0 shrink-0 max-w-full">
+              <span className="truncate">{fromDisplay}</span>
+              <AuthBadge authResults={message.auth_results} />
+            </span>
+            {!expanded && (
+              <span className="text-[12px] text-text-tertiary truncate min-w-0">
+                {decodeEntities(message.snippet)}
+              </span>
+            )}
+            {expanded && message.to_addresses && (
+              <div className="mt-0.5 text-[12px] text-text-tertiary truncate">
+                <span>To: {message.to_addresses}</span>
+              </div>
+            )}
+          </div>
+          <span className={`text-[12px] text-text-tertiary tabular-nums whitespace-nowrap shrink-0 ${expanded ? "pt-px" : ""}`}>
             {formatFullDate(message.date)}
           </span>
         </div>
-        {expanded && (
-          <div className="mt-1 text-xs text-text-tertiary">
-            {message.to_addresses && (
-              <span>To: {message.to_addresses}</span>
-            )}
-          </div>
-        )}
       </button>
 
       {/* Body — shown when expanded and image setting resolved */}
       {expanded && (
-        <div className="px-4 pb-4">
+        <div className="px-4 pb-8">
           {!authBannerDismissed && (
             <AuthWarningBanner
               authResults={message.auth_results}
@@ -154,7 +151,7 @@ export const MessageItem = memo(forwardRef<HTMLDivElement, MessageItemProps>(fun
               inlineAttachments={attachments.filter((a) => a.content_id)}
             />
           ) : (
-            <div className="py-8 text-center text-text-tertiary text-sm">Loading...</div>
+            <div className="py-8 text-center text-text-tertiary text-[13px]">Loading...</div>
           )}
 
           <InlineAttachmentPreview
@@ -232,7 +229,7 @@ function UnsubscribeLink({
       onClick={handleClick}
       disabled={status === "loading" || status === "done"}
       icon={<MailMinus className="size-3" />}
-      className={`-ml-2 mb-2 gap-1! font-normal! hover:bg-transparent! ${
+      className={`-ml-2 mb-2 gap-1! text-[12px]! font-normal! hover:bg-transparent! ${
         status === "done"
           ? "text-success!"
           : status === "failed"

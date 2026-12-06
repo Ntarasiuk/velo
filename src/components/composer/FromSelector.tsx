@@ -34,7 +34,7 @@ export function FromSelector({ aliases, selectedEmail, onChange }: FromSelectorP
 
   return (
     <div className="flex items-center gap-2">
-      <span className="text-xs text-text-tertiary w-14 shrink-0">
+      <span className="inline-flex h-9 w-14 shrink-0 items-center justify-end pr-0.5 text-[12px] font-normal text-text-tertiary">
         From
       </span>
       <Select
@@ -42,7 +42,7 @@ export function FromSelector({ aliases, selectedEmail, onChange }: FromSelectorP
         options={options}
         value={selectedEmail}
         onValueChange={handleValueChange}
-        className="flex-1"
+        className="flex-1 -ml-2.5 bg-transparent! hover:bg-bg-hover!"
       />
     </div>
   );

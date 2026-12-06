@@ -42,9 +42,10 @@ function ResizableEmailLayout() {
   return (
     <div ref={containerRef} className="flex flex-1 min-w-0 flex-row">
       <EmailList width={emailListWidth} listRef={listRef} />
+      {/* Hairline divider with a wider invisible grab area. */}
       <div
         onMouseDown={handleMouseDown}
-        className="w-1 cursor-col-resize bg-border-primary hover:bg-accent/50 active:bg-accent transition-colors shrink-0"
+        className="relative w-px -mx-[3px] px-[3px] box-content bg-clip-content cursor-col-resize bg-border-secondary z-10 shrink-0"
       />
       <ReadingPane />
     </div>

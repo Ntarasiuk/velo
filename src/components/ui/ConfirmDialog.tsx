@@ -24,7 +24,8 @@ interface ConfirmDialogProps {
   agentConfirm?: string;
 }
 
-const ANSWER = "inline-flex h-7 items-center justify-center rounded-md border-0 px-3 text-xs font-medium transition-colors data-disabled:opacity-50";
+const ANSWER =
+  "inline-flex h-7 min-w-18 items-center justify-center rounded-md border-0 px-3 text-[13px] font-medium transition-[background-color,filter] duration-150 ease-out data-disabled:opacity-40";
 
 export function ConfirmDialog({
   isOpen,
@@ -57,14 +58,14 @@ export function ConfirmDialog({
 
   return (
     <AlertDialog open={isOpen} onOpenChange={handleOpenChange} container={dialogContainer()}>
-      <AlertDialogBackdrop className="fixed inset-0 bg-black/20 glass-backdrop" />
+      <AlertDialogBackdrop className="fixed inset-0 bg-black/10 dark:bg-black/30 backdrop-blur-none glass-backdrop" />
       <AlertDialogContent
-        className="w-80 max-w-[calc(100vw-2rem)] p-4 gap-0 bg-bg-primary border border-border-primary rounded-lg glass-modal"
+        className="w-80 max-w-[calc(100vw-2rem)] p-5 gap-0 bg-bg-primary border-0 rounded-2xl shadow-[var(--glass-shadow-elevated)] glass-modal"
         initialFocus="[data-confirm]"
         onKeyDown={handleKeyDown}
       >
-        <AlertDialogTitle className="m-0 mb-2 text-sm font-semibold text-text-primary">{title}</AlertDialogTitle>
-        <AlertDialogDescription render={<div />} className="m-0 mb-4 text-sm text-text-secondary">
+        <AlertDialogTitle className="m-0 mb-1.5 text-[15px] font-semibold tracking-[-0.01em] text-text-primary">{title}</AlertDialogTitle>
+        <AlertDialogDescription render={<div />} className="m-0 mb-5 text-[13px] leading-[1.45] text-text-secondary">
           {message}
         </AlertDialogDescription>
         <div className="flex justify-end gap-2">

@@ -179,7 +179,7 @@ export default function ThreadWindow() {
   if (loading) {
     return (
       <div className="flex h-screen items-center justify-center bg-bg-primary text-text-secondary">
-        <span className="text-sm">Loading thread...</span>
+        <span className="text-[13px] text-text-tertiary">Loading thread...</span>
       </div>
     );
   }
@@ -187,7 +187,7 @@ export default function ThreadWindow() {
   if (error || !thread) {
     return (
       <div className="flex h-screen items-center justify-center bg-bg-primary text-text-secondary">
-        <span className="text-sm">{error ?? "Thread not found"}</span>
+        <span className="text-[13px] text-text-tertiary">{error ?? "Thread not found"}</span>
       </div>
     );
   }

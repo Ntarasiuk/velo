@@ -62,7 +62,7 @@ export function WeekView({ currentDate, events, onEventClick }: WeekViewProps) {
   return (
     <div className="flex flex-col flex-1 overflow-hidden">
       {/* Day headers */}
-      <div className="grid grid-cols-[60px_repeat(7,1fr)] border-b border-border-primary shrink-0">
+      <div className="grid grid-cols-[60px_repeat(7,1fr)] border-b border-border-secondary shrink-0">
         <div className="border-r border-border-secondary" />
         {days.map((day, i) => {
           const isToday = day.toDateString() === todayStr;
@@ -80,7 +80,7 @@ export function WeekView({ currentDate, events, onEventClick }: WeekViewProps) {
       </div>
 
       {/* All-day events row */}
-      <div className="grid grid-cols-[60px_repeat(7,1fr)] border-b border-border-primary shrink-0">
+      <div className="grid grid-cols-[60px_repeat(7,1fr)] border-b border-border-secondary shrink-0">
         <div className="border-r border-border-secondary px-1 py-1 text-[0.625rem] text-text-tertiary">all-day</div>
         {days.map((day, i) => {
           const allDay = allDayByDay.get(day.getDate()) ?? [];

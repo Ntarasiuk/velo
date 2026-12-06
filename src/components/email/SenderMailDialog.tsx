@@ -92,16 +92,16 @@ export function SenderMailDialog() {
     <>
       <Modal isOpen onClose={close} title={`Mail from ${target.name ?? target.email}`} width="w-[min(44rem,calc(100%-2rem))]">
         <div className="flex flex-col max-h-[70vh]">
-          <div className="px-4 py-3 border-b border-border-primary">
+          <div className="px-5 pt-1 pb-3 border-b border-border-secondary">
             <div className="text-xs text-text-tertiary">
               {target.email}
               {threads && ` · ${total} conversation${total === 1 ? "" : "s"} on this device, ${unread} unread, ${inInbox} in inbox`}
             </div>
             <div className="mt-2.5 flex flex-wrap items-center gap-2">
-              <Button variant="secondary" className="border border-border-primary" icon={<MailOpen className="size-3.5" />} disabled={!!busy} onClick={() => run("markRead")}>
+              <Button variant="secondary" icon={<MailOpen className="size-3.5" />} disabled={!!busy} onClick={() => run("markRead")}>
                 Mark all as read
               </Button>
-              <Button variant="secondary" className="border border-border-primary" icon={<Archive className="size-3.5" />} disabled={!!busy} onClick={() => run("archive")}>
+              <Button variant="secondary" icon={<Archive className="size-3.5" />} disabled={!!busy} onClick={() => run("archive")}>
                 Archive all
               </Button>
               <Button variant="danger" icon={<Trash2 className="size-3.5" />} disabled={!!busy} onClick={() => setConfirmDelete(true)}>
@@ -116,11 +116,11 @@ export function SenderMailDialog() {
             </p>
           </div>
 
-          <div className="min-h-0 overflow-y-auto divide-y divide-border-primary">
+          <div className="min-h-0 overflow-y-auto py-1">
             {threads === null ? (
-              <div className="px-4 py-6 text-sm text-text-tertiary">Loading…</div>
+              <div className="px-5 py-6 text-[13px] text-text-tertiary">Loading…</div>
             ) : total === 0 ? (
-              <div className="px-4 py-6 text-sm text-text-tertiary">No mail from this sender is synced to this device.</div>
+              <div className="px-5 py-6 text-[13px] text-text-tertiary">No mail from this sender is synced to this device.</div>
             ) : (
               threads.slice(0, SHOWN).map((t) => (
                 <button
@@ -131,23 +131,23 @@ export function SenderMailDialog() {
                     navigateToThread(t.id);
                     setTarget(null);
                   }}
-                  className="flex w-full items-center gap-3 px-4 py-2 text-left hover:bg-bg-hover"
+                  className="flex w-full items-center gap-3 px-5 h-9 text-left transition-colors hover:bg-bg-hover"
                 >
-                  <span className={`min-w-0 flex-1 truncate text-sm ${t.isRead ? "text-text-secondary" : "font-semibold text-text-primary"}`}>
+                  <span className={`min-w-0 flex-1 truncate text-[13px] ${t.isRead ? "text-text-secondary" : "font-semibold text-text-primary"}`}>
                     {t.subject ?? "(No subject)"}
                     {t.snippet && <span className="font-normal text-text-tertiary"> — {t.snippet}</span>}
                   </span>
                   {multiAccount && (
-                    <span className="hidden sm:block max-w-36 truncate shrink-0 rounded-full bg-bg-tertiary px-1.5 text-[0.625rem] leading-4 text-text-tertiary">
+                    <span className="hidden sm:block max-w-36 truncate shrink-0 text-[11px] text-text-tertiary">
                       {accountEmails.get(t.accountId)}
                     </span>
                   )}
-                  <span className="w-16 shrink-0 text-right text-xs text-text-tertiary">{formatRelativeDate(t.lastMessageAt)}</span>
+                  <span className="w-16 shrink-0 text-right text-[12px] tabular-nums text-text-tertiary">{formatRelativeDate(t.lastMessageAt)}</span>
                 </button>
               ))
             )}
             {total > SHOWN && (
-              <div className="px-4 py-2 text-xs text-text-tertiary">Showing the newest {SHOWN} of {total}. Actions apply to all of them.</div>
+              <div className="px-5 py-2 text-[12px] text-text-tertiary">Showing the newest {SHOWN} of {total}. Actions apply to all of them.</div>
             )}
           </div>
         </div>

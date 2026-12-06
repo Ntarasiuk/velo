@@ -50,7 +50,7 @@ export function GoogleConnectionsSection() {
         domain-wide delegation, with no browser sign-in.
       </p>
       {connections.length === 0 ? (
-        <p className="text-sm text-text-tertiary">No extra connections saved.</p>
+        <p className="text-[13px] text-text-tertiary">No extra connections saved.</p>
       ) : (
         <ul className="space-y-1">
           {connections.map((c) => (
@@ -59,7 +59,7 @@ export function GoogleConnectionsSection() {
               className="flex items-center justify-between gap-3 px-3 py-2 rounded-md bg-bg-tertiary"
             >
               <div className="min-w-0">
-                <div className="text-sm text-text-primary truncate">{c.name}</div>
+                <div className="text-[13px] text-text-primary truncate">{c.name}</div>
                 <div className="text-xs text-text-tertiary truncate">
                   {c.kind === "service_account"
                     ? `Service account · ${c.clientEmail}`

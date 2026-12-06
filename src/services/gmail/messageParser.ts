@@ -1,3 +1,4 @@
+import { decodeEntities } from "@/utils/emailUtils";
 import type { GmailMessage, GmailMessagePart, GmailHeader } from "./client";
 import { parseAuthenticationResults } from "./authParser";
 
@@ -59,7 +60,7 @@ export function parseGmailMessage(msg: GmailMessage): ParsedMessage {
     bccAddresses: getHeader(headers, "Bcc"),
     replyTo: getHeader(headers, "Reply-To"),
     subject: getHeader(headers, "Subject"),
-    snippet: msg.snippet,
+    snippet: decodeEntities(msg.snippet ?? ""),
     date: parseInt(msg.internalDate, 10),
     isRead: !msg.labelIds.includes("UNREAD"),
     isStarred: msg.labelIds.includes("STARRED"),

@@ -24,7 +24,7 @@ interface DateTimePickerDialogProps {
   zIndex?: string;
 }
 
-const DATE_INPUT = `${inputClasses} border-border-primary h-7 px-2 text-xs`;
+const DATE_INPUT = `${inputClasses} border-transparent h-7 px-2 text-[13px]`;
 
 export function DateTimePickerDialog({
   isOpen,
@@ -46,15 +46,15 @@ export function DateTimePickerDialog({
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title={title} zIndex={zIndex} initialFocus="content">
-      <div className="py-1">
+      <div className="px-2 pt-1 pb-2">
         {presets.map((preset) => (
           <UiButton
             key={preset.label}
             onClick={() => onSelect(preset.timestamp)}
-            className="flex w-full h-auto items-center justify-between rounded-none border-0 bg-transparent px-4 py-2 text-left text-sm font-normal text-text-primary transition-colors hover:bg-bg-hover"
+            className="flex w-full h-8 items-center justify-between rounded-md border-0 bg-transparent px-3 text-left text-[13px] font-normal text-text-primary transition-colors duration-150 hover:bg-bg-hover"
           >
             <span>{preset.label}</span>
-            <span className="text-xs text-text-tertiary">
+            <span className="text-[12px] tabular-nums text-text-tertiary">
               {preset.detail ??
                 new Date(preset.timestamp * 1000).toLocaleDateString(undefined, {
                   weekday: "short",
@@ -66,8 +66,9 @@ export function DateTimePickerDialog({
         ))}
       </div>
 
-      <div className="border-t border-border-secondary px-4 py-3 space-y-2">
-        <div className="text-xs text-text-tertiary font-medium">Custom date & time</div>
+      <div className="mx-5 border-t border-border-secondary" />
+      <div className="px-5 pt-3 pb-5 space-y-2">
+        <div className="text-[11px] font-semibold text-text-tertiary">Custom date & time</div>
         <div className="flex gap-2">
           <Input
             type="date"

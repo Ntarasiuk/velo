@@ -131,7 +131,8 @@ export function WorkflowsPage() {
       ) : (
         <div className="flex h-full flex-col">
           {workflows.length > 1 && (
-            <div className="flex gap-1 px-4 pt-3" role="tablist" aria-label="Workflows">
+            <div className="flex px-4 pt-3">
+              <div className="flex gap-px rounded-md bg-bg-tertiary p-0.5" role="tablist" aria-label="Workflows">
               {workflows.map((w) => (
                 <button
                   key={w.id}
@@ -139,13 +140,16 @@ export function WorkflowsPage() {
                   role="tab"
                   aria-selected={w.id === active.id}
                   onClick={() => setActiveId(w.id)}
-                  className={`rounded-md px-3 py-1 text-xs ${
-                    w.id === active.id ? "bg-accent/15 text-accent font-medium" : "text-text-secondary hover:bg-bg-hover"
+                  className={`h-6 rounded-[5px] px-3 text-[12px] font-medium transition-[background-color,color,box-shadow] duration-150 ease-out ${
+                    w.id === active.id
+                      ? "bg-bg-primary text-text-primary shadow-[0_0_0_0.5px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.12)] dark:bg-white/15"
+                      : "text-text-secondary hover:text-text-primary"
                   }`}
                 >
                   {w.name}
                 </button>
               ))}
+              </div>
             </div>
           )}
           <div className="flex flex-1 min-h-0 gap-3 overflow-x-auto p-4">
@@ -167,18 +171,19 @@ export function WorkflowsPage() {
                     setDropStage(null);
                     move(e.dataTransfer.getData(DRAG_TYPE), stage.id);
                   }}
-                  className={`flex w-72 shrink-0 flex-col rounded-lg border bg-bg-secondary ${
-                    dropStage === stage.id ? "border-accent" : "border-border-primary"
+                  className={`flex w-72 shrink-0 flex-col rounded-xl bg-bg-secondary transition-shadow duration-150 ${
+                    dropStage === stage.id ? "shadow-[inset_0_0_0_2px_var(--color-accent)]" : ""
                   }`}
                 >
-                  <header className="flex items-center justify-between px-3 py-2 border-b border-border-primary">
-                    <h2 className="text-xs font-semibold text-text-primary">
-                      {stage.name} <span className="font-normal text-text-tertiary">{inStage.length}</span>
+                  <header className="group/stage flex items-center justify-between pl-3 pr-1.5 h-9">
+                    <h2 className="text-[12px] font-semibold text-text-primary">
+                      {stage.name} <span className="font-normal tabular-nums text-text-tertiary">{inStage.length}</span>
                     </h2>
                     <IconButton
                       label={`Delete stage ${stage.name}`}
                       icon={<X className="size-3.5" />}
                       size="xs"
+                      className="opacity-0 transition-opacity duration-150 group-hover/stage:opacity-100 focus-visible:opacity-100"
                       onClick={async () => {
                         await deleteStage(stage.id);
                         await Promise.all([
@@ -188,7 +193,7 @@ export function WorkflowsPage() {
                       }}
                     />
                   </header>
-                  <ul className="flex-1 overflow-y-auto p-2 space-y-2">
+                  <ul className="flex-1 overflow-y-auto px-2 pb-2 space-y-1.5">
                     {inStage.map((t) => {
                       const key = extrasKey(t.accountId, t.id);
                       return (
@@ -199,13 +204,13 @@ export function WorkflowsPage() {
                             e.dataTransfer.setData(DRAG_TYPE, key);
                             e.dataTransfer.effectAllowed = "move";
                           }}
-                          className="group/card rounded-md border border-border-primary bg-bg-primary p-2.5 cursor-grab"
+                          className="group/card rounded-lg bg-bg-primary p-2.5 cursor-grab shadow-[0_0_0_0.5px_rgba(0,0,0,0.08),0_1px_2px_rgba(0,0,0,0.06)]"
                         >
                           <button type="button" onClick={() => peekThread(t.accountId, t.id)} className="block w-full text-left">
-                            <span className={`block truncate text-sm ${t.isRead ? "text-text-secondary" : "font-semibold text-text-primary"}`}>
+                            <span className={`block truncate text-[13px] text-text-primary ${t.isRead ? "" : "font-semibold"}`}>
                               {threadTitle(t)}
                             </span>
-                            <span className="block truncate text-xs text-text-tertiary">{t.fromName ?? t.fromAddress ?? "Unknown"}</span>
+                            <span className="mt-0.5 block truncate text-[12px] text-text-secondary">{t.fromName ?? t.fromAddress ?? "Unknown"}</span>
                           </button>
                           <div className="mt-1.5 flex items-center gap-1">
                             {/* Keyboard and no-drag path between stages. */}
@@ -213,7 +218,7 @@ export function WorkflowsPage() {
                               aria-label="Move to stage"
                               value={stage.id}
                               onChange={(e) => move(key, e.target.value)}
-                              className="flex-1 min-w-0 rounded border border-border-primary bg-bg-tertiary px-1 py-0.5 text-xs text-text-secondary"
+                              className="flex-1 min-w-0 h-6 rounded-[5px] border-0 bg-bg-tertiary px-1.5 text-[11px] text-text-secondary outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
                             >
                               {active.stages.map((s) => (
                                 <option key={s.id} value={s.id}>{s.name}</option>

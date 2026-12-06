@@ -23,13 +23,13 @@ export function AuthWarningBanner({ authResults, senderAddress, onDismiss }: Aut
   const sender = senderAddress ?? "this sender";
 
   return (
-    <div className="bg-danger/10 border border-danger/20 rounded-lg p-3 mb-3 flex items-start gap-2">
-      <ShieldX size={16} className="text-danger shrink-0 mt-0.5" />
+    <div className="mb-4 flex items-start gap-2.5 rounded-lg bg-danger/[0.06] px-3 py-2.5">
+      <ShieldX size={14} className="text-danger shrink-0 mt-px" />
       <div className="flex-1 min-w-0">
-        <p className="text-sm text-danger font-medium">
+        <p className="text-[12px] font-medium text-text-primary">
           Authentication failed
         </p>
-        <p className="text-xs text-text-secondary mt-0.5">
+        <p className="text-[12px] leading-[1.45] text-text-secondary mt-0.5">
           This message from {sender} failed email authentication checks (SPF/DKIM/DMARC).
           Be cautious with any links or attachments.
         </p>
@@ -39,7 +39,7 @@ export function AuthWarningBanner({ authResults, senderAddress, onDismiss }: Aut
         size="xs"
         icon={<X />}
         onClick={onDismiss}
-        className="-m-1 hover:bg-danger/10!"
+        className="-m-1"
       />
     </div>
   );

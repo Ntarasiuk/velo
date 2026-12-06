@@ -53,14 +53,14 @@ export function HelpPage() {
   return (
     <div className="flex-1 flex flex-col min-w-0 overflow-hidden bg-bg-primary/50">
       {/* Header */}
-      <div className="flex items-center gap-3 px-5 py-3 border-b border-border-primary shrink-0 bg-bg-primary/60 backdrop-blur-sm">
+      <div className="flex items-center gap-3 px-5 h-12 border-b border-border-secondary shrink-0 bg-bg-primary">
         <IconButton
           label="Back to Inbox"
           icon={<ArrowLeft />}
           onClick={() => navigateToLabel("inbox")}
           className="-ml-1"
         />
-        <h1 className="text-base font-semibold text-text-primary">Help</h1>
+        <h1 className="text-[15px] font-semibold tracking-[-0.01em] text-text-primary">Help</h1>
       </div>
 
       {/* Body: sidebar nav + content */}
@@ -80,7 +80,7 @@ export function HelpPage() {
                     const cat = getCategoryById(categoryId);
                     return (
                       <div key={categoryId}>
-                        <h2 className="text-xs font-medium text-text-tertiary uppercase tracking-wider mb-3">
+                        <h2 className="text-[11px] font-semibold text-text-tertiary tracking-normal mb-3">
                           {cat?.label ?? categoryId}
                         </h2>
                         <HelpCardGrid

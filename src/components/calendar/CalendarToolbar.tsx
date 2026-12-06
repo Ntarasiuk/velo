@@ -37,7 +37,7 @@ export function CalendarToolbar({
   const title = formatTitle(currentDate, view);
 
   return (
-    <div className="flex items-center justify-between px-6 py-3 border-b border-border-primary">
+    <div className="flex items-center justify-between px-6 py-3 border-b border-border-secondary">
       <div className="flex items-center gap-3">
         <h2 className="text-lg font-semibold text-text-primary">{title}</h2>
         <div className="flex items-center gap-1">

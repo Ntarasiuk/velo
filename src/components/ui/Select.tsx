@@ -9,6 +9,7 @@ import {
   SelectValue,
 } from "@ui-sdk/react/select";
 import { Check, ChevronDown } from "lucide-react";
+import { POPUP_ITEM, POPUP_SURFACE } from "./Menu";
 import { cx, isolatePopupKeys } from "./utils";
 
 export interface SelectOption<T extends string = string> {
@@ -34,8 +35,8 @@ export interface SelectProps<T extends string = string> {
 }
 
 const TRIGGER_SIZES = {
-  sm: "h-7 px-2.5 text-xs",
-  md: "h-8 px-3 text-sm",
+  sm: "h-7 pl-2.5 pr-2 text-[13px]",
+  md: "h-8 pl-3 pr-2.5 text-[13px]",
 };
 
 export function Select<T extends string = string>({
@@ -68,29 +69,29 @@ export function Select<T extends string = string>({
       disabled={disabled}
       name={name}
     >
-      {label && <SelectLabel className="text-sm font-normal text-text-secondary">{label}</SelectLabel>}
+      {label && <SelectLabel className="text-[12px] font-normal text-text-secondary">{label}</SelectLabel>}
       <SelectTrigger
         aria-label={ariaLabel}
         onKeyDown={isolatePopupKeys}
         className={cx(
-          "min-w-0 gap-2 rounded-md border border-border-primary bg-bg-tertiary text-text-primary transition-colors hover:border-text-tertiary data-open:border-accent focus-visible:border-accent",
+          "min-w-0 gap-2 rounded-md border-0 bg-bg-tertiary text-text-primary transition-[filter,box-shadow] duration-150 ease-out hover:brightness-[0.97] dark:hover:brightness-110 data-open:ring-2 data-open:ring-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40",
           TRIGGER_SIZES[size],
           className,
         )}
       >
         <SelectValue className="truncate" />
-        <ChevronDown className="size-3.5 shrink-0 text-text-tertiary" aria-hidden="true" />
+        <ChevronDown className="size-3 shrink-0 text-text-secondary" strokeWidth={2.5} aria-hidden="true" />
       </SelectTrigger>
-      <SelectContent className="py-1 max-h-72" sideOffset={4} onKeyDown={isolatePopupKeys}>
+      <SelectContent className={cx(POPUP_SURFACE, "rounded-lg p-1 max-h-72")} sideOffset={4} onKeyDown={isolatePopupKeys}>
         {options.map((option) => (
           <SelectItem
             key={option.value}
             value={option.value}
             disabled={option.disabled}
-            className={cx("gap-2", size === "md" ? "text-sm" : "text-xs")}
+            className={POPUP_ITEM}
           >
             <span className="flex-1 truncate">{option.label}</span>
-            <SelectItemIndicator className="text-accent">
+            <SelectItemIndicator className="text-text-primary group-data-highlighted/item:text-white">
               <Check className="size-3.5" aria-hidden="true" />
             </SelectItemIndicator>
           </SelectItem>

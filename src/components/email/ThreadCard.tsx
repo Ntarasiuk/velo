@@ -13,12 +13,8 @@ import { formatRelativeDate } from "@/utils/date";
 import { Paperclip, Star, Check, Pin, BellRing, VolumeX, Square, CornerUpLeft, SquareStack, BellPlus, GitMerge } from "lucide-react";
 import type { DragData } from "@/components/dnd/DndProvider";
 
-const CATEGORY_COLORS: Record<string, string> = {
-  Updates: "bg-yellow-500/15 text-yellow-600 dark:text-yellow-400",
-  Promotions: "bg-green-500/15 text-green-600 dark:text-green-400",
-  Social: "bg-purple-500/15 text-purple-600 dark:text-purple-400",
-  Newsletters: "bg-orange-500/15 text-orange-600 dark:text-orange-400",
-};
+/** Categories that get a quiet label on the row; Primary goes unlabelled. */
+const LABELLED_CATEGORIES = new Set(["Updates", "Promotions", "Social", "Newsletters"]);
 
 interface ThreadCardProps {
   thread: Thread;
@@ -90,6 +86,14 @@ export const ThreadCard = memo(function ThreadCard({ thread, isSelected, onClick
   const sender = thread.fromName ?? thread.fromAddress ?? "Unknown";
   const date = formatRelativeDate(thread.lastMessageAt);
 
+  // Mail.app selection: the row fills with the accent and every line turns white.
+  const on = isSelected || isMultiSelected;
+  const primary = on ? "text-white" : "text-text-primary";
+  const secondary = on ? "text-white/80" : "text-text-secondary";
+  const tertiary = on ? "text-white/70" : "text-text-tertiary";
+  const pad = emailDensity === "compact" ? "py-1.5" : emailDensity === "spacious" ? "py-3.5" : "py-2.5";
+  const padTop = emailDensity === "compact" ? "pt-1.5" : emailDensity === "spacious" ? "pt-3.5" : "pt-2.5";
+
   return (
     <div
       className="relative"
@@ -108,146 +112,152 @@ export const ThreadCard = memo(function ThreadCard({ thread, isSelected, onClick
       onContextMenu={handleContextMenu}
       aria-label={`${thread.isRead ? "" : "Unread "}email from ${sender}: ${threadTitle(thread)}`}
       aria-selected={isSelected}
-      className={`w-full text-left group ${
-        emailDensity === "compact" ? "px-3 py-1.5" : emailDensity === "spacious" ? "px-4 py-3" : "px-4 py-2"
-      } ${
+      className={`group flex w-full items-start pl-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/40 ${
         isDragging
           ? "opacity-50"
-          : isMultiSelected
-            ? "bg-accent/15"
-            : isSelected
-              ? "bg-bg-selected"
-              : actionsShown
-                ? "bg-bg-hover"
-                : "hover:bg-bg-hover"
-      } ${isSpam ? "bg-red-500/8 dark:bg-red-500/10" : ""}`}
+          : on
+            ? "bg-accent"
+            : actionsShown
+              ? "bg-bg-hover"
+              : "hover:bg-bg-hover"
+      } ${isSpam && !on ? "bg-red-500/8 dark:bg-red-500/10" : ""}`}
     >
-      {/* One line when the list is wide, two when it shares the window with the reading pane. */}
-      <div className="flex items-center gap-3">
-        <div
-          data-row-select
-          title="Select"
-          className={`rounded-full flex items-center justify-center shrink-0 font-medium text-white overflow-hidden ${
-            emailDensity === "compact" ? "w-6 h-6 text-[0.625rem]" : "w-8 h-8 text-xs"
-          } ${isMultiSelected ? "bg-accent" : "bg-bg-tertiary text-text-secondary"}`}
-        >
-          {isMultiSelected ? (
-            <Check size={14} />
-          ) : (
-            <>
-              <span className="contents group-hover:hidden">
-                {avatarUrl ? (
-                  <img src={avatarUrl} alt="" className="w-full h-full object-cover bg-white" />
-                ) : (
-                  initial
-                )}
-              </span>
-              <Square size={14} className="hidden group-hover:block text-text-secondary" aria-hidden="true" />
-            </>
+      {/* Unread gutter */}
+      <span className={`flex w-5 shrink-0 justify-center ${padTop}`} aria-hidden="true">
+        <span
+          className={`mt-[5px] size-2 rounded-full ${thread.isRead ? "" : on ? "bg-white" : "bg-accent"}`}
+        />
+      </span>
+
+      <div
+        data-row-select
+        title="Select"
+        className={`${emailDensity === "compact" ? "mt-1.5 size-6 text-[0.625rem]" : emailDensity === "spacious" ? "mt-3.5 size-8 text-xs" : "mt-2.5 size-8 text-xs"} mr-3 flex shrink-0 items-center justify-center overflow-hidden rounded-full font-medium ${
+          isMultiSelected ? "bg-white text-accent" : on ? "bg-white/20 text-white" : "bg-bg-tertiary text-text-secondary"
+        }`}
+      >
+        {isMultiSelected ? (
+          <Check size={14} strokeWidth={2.5} />
+        ) : (
+          <>
+            <span className="contents group-hover:hidden">
+              {avatarUrl ? (
+                <img src={avatarUrl} alt="" className="w-full h-full object-cover bg-white" />
+              ) : (
+                initial
+              )}
+            </span>
+            <Square size={14} className={`hidden group-hover:block ${secondary}`} aria-hidden="true" />
+          </>
+        )}
+      </div>
+
+      {/* Text column. Its bottom edge is the hairline, so the separator starts where the text does.
+          Three lines beside the reading pane; one when the list has the window to itself. */}
+      <div
+        className={`grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] gap-x-2 border-b pr-4 ${pad} @2xl:grid-cols-[13rem_minmax(0,1fr)_auto] @2xl:gap-x-4 ${
+          on ? "border-transparent" : "border-border-secondary"
+        }`}
+      >
+        <div className="col-start-1 row-start-1 flex min-w-0 items-baseline gap-1.5">
+          <span className={`truncate text-[13px] ${thread.isRead ? "font-medium" : "font-semibold"} ${primary}`}>
+            {sender}
+          </span>
+          {thread.messageCount > 1 && (
+            <span className={`shrink-0 text-[12px] tabular-nums ${tertiary}`}>{thread.messageCount}</span>
           )}
         </div>
 
-        <div className="min-w-0 flex-1 @2xl:flex @2xl:items-center @2xl:gap-4">
-          <div className="flex items-center gap-2 min-w-0 @2xl:w-52 @2xl:shrink-0">
-            <span
-              className={`text-sm truncate ${
-                thread.isRead ? "text-text-secondary" : "font-semibold text-text-primary"
-              }`}
-            >
-              {sender}
-            </span>
-            {thread.messageCount > 1 && (
-              <span className="text-xs text-text-tertiary shrink-0">({thread.messageCount})</span>
-            )}
-            <span className="ml-auto text-xs text-text-tertiary whitespace-nowrap shrink-0 @2xl:hidden">
-              {date}
-            </span>
-          </div>
-
-          <div className="min-w-0 flex-1 truncate text-sm">
-            <span className={thread.isRead ? "text-text-secondary" : "font-medium text-text-primary"}>
-              {threadTitle(thread)}
-            </span>
-            {thread.stickyNote && (
-              <span className="ml-2 rounded bg-warning/20 px-1.5 py-0.5 text-xs text-text-primary" title={thread.stickyNote}>
-                {thread.stickyNote}
-              </span>
-            )}
-            {emailDensity !== "compact" && thread.snippet && (
-              <span className="text-text-tertiary"> — {thread.snippet}</span>
-            )}
-          </div>
-        </div>
-
-        <div className="flex items-center gap-1.5 shrink-0">
-          {showCategoryBadge && category && category !== "Primary" && CATEGORY_COLORS[category] && (
-            <span className={`text-[0.625rem] px-1.5 rounded-full leading-normal ${CATEGORY_COLORS[category]}`}>
-              {category}
-            </span>
+        <div className="col-start-2 row-start-1 flex shrink-0 items-center gap-1.5 self-center @2xl:col-start-3">
+          {showCategoryBadge && category && LABELLED_CATEGORIES.has(category) && (
+            <span className={`text-[11px] ${tertiary}`}>{category}</span>
           )}
           {accountLabel && (
-            <span
-              title={accountLabel}
-              className="hidden @md:block max-w-32 truncate rounded-full bg-bg-tertiary px-1.5 text-[0.625rem] leading-4 text-text-tertiary"
-            >
+            <span title={accountLabel} className={`hidden @md:block max-w-32 truncate text-[11px] ${tertiary}`}>
               {accountLabel}
             </span>
           )}
-          {thread.pile === "reply_later" && (
-            <span className="text-accent" title="Reply later">
-              <CornerUpLeft size={12} />
-            </span>
-          )}
-          {thread.pile === "set_aside" && (
-            <span className="text-accent" title="Set aside">
-              <SquareStack size={12} />
-            </span>
-          )}
-          {thread.notify && (
-            <span className="text-accent" title="Notifying you of replies">
-              <BellPlus size={12} />
-            </span>
-          )}
-          {!!thread.mergedCount && (
-            <span className="text-text-tertiary" title={`${thread.mergedCount} merged conversation${thread.mergedCount === 1 ? "" : "s"}`}>
-              <GitMerge size={12} />
-            </span>
-          )}
-          {hasFollowUp && (
-            <span className="text-accent" title="Follow-up reminder set">
-              <BellRing size={12} />
-            </span>
-          )}
-          {thread.isMuted && (
-            <span className="text-text-tertiary" title="Muted">
-              <VolumeX size={12} />
-            </span>
-          )}
-          {thread.isPinned && (
-            <span className="text-accent" title="Pinned">
-              <Pin size={12} className="fill-current" />
-            </span>
-          )}
-          {thread.hasAttachments && (
-            <span className="text-text-tertiary" title="Has attachments">
-              <Paperclip size={12} />
-            </span>
-          )}
+          <span className={`flex items-center gap-1.5 empty:hidden ${tertiary}`}>
+            {thread.pile === "reply_later" && (
+              <span title="Reply later">
+                <CornerUpLeft size={12} />
+              </span>
+            )}
+            {thread.pile === "set_aside" && (
+              <span title="Set aside">
+                <SquareStack size={12} />
+              </span>
+            )}
+            {thread.notify && (
+              <span title="Notifying you of replies">
+                <BellPlus size={12} />
+              </span>
+            )}
+            {!!thread.mergedCount && (
+              <span title={`${thread.mergedCount} merged conversation${thread.mergedCount === 1 ? "" : "s"}`}>
+                <GitMerge size={12} />
+              </span>
+            )}
+            {hasFollowUp && (
+              <span title="Follow-up reminder set">
+                <BellRing size={12} />
+              </span>
+            )}
+            {thread.isMuted && (
+              <span title="Muted">
+                <VolumeX size={12} />
+              </span>
+            )}
+            {thread.isPinned && (
+              <span title="Pinned">
+                <Pin size={12} className="fill-current" />
+              </span>
+            )}
+            {thread.hasAttachments && (
+              <span title="Has attachments">
+                <Paperclip size={12} />
+              </span>
+            )}
+          </span>
           {thread.isStarred && (
-            <span className="text-warning" title="Starred">
-              <Star size={12} className="fill-current" />
+            <span className={on ? "text-white" : "text-warning"} title="Starred">
+              <Star size={11} className="fill-current" />
             </span>
           )}
-          <span className="hidden @2xl:block w-16 text-right text-xs text-text-tertiary whitespace-nowrap">
+          <span className={`whitespace-nowrap text-[12px] tabular-nums @2xl:w-16 @2xl:text-right ${tertiary}`}>
             {date}
           </span>
         </div>
+
+        <div className="col-span-2 row-start-2 min-w-0 truncate text-[13px] leading-[18px] @2xl:col-span-1 @2xl:col-start-2 @2xl:row-start-1">
+          <span className={primary}>{threadTitle(thread)}</span>
+          {thread.stickyNote && (
+            <span
+              className={`ml-2 rounded px-1.5 py-px text-[11px] ${on ? "bg-white/20 text-white" : "bg-warning/20 text-text-primary"}`}
+              title={thread.stickyNote}
+            >
+              {thread.stickyNote}
+            </span>
+          )}
+          {emailDensity !== "compact" && thread.snippet && (
+            <span className={`hidden @2xl:inline ${secondary}`}> — {thread.snippet}</span>
+          )}
+        </div>
+
+        {emailDensity !== "compact" && thread.snippet && (
+          <span
+            className={`col-span-2 row-start-3 mt-0.5 line-clamp-2 text-[12px] leading-4 @2xl:hidden ${secondary}`}
+          >
+            {thread.snippet}
+          </span>
+        )}
+
+        {previews && emailDensity !== "compact" && (
+          <span className="col-span-2 row-start-4 block @2xl:col-start-2 @2xl:row-start-2">
+            <AttachmentStrip previews={previews} />
+          </span>
+        )}
       </div>
-      {previews && emailDensity !== "compact" && (
-        <span className="block pl-11 @2xl:pl-[16.75rem]">
-          <AttachmentStrip previews={previews} />
-        </span>
-      )}
     </button>
     {actionsShown && !hasMultiSelect && !isDragging && <ThreadQuickActions thread={thread} selected={isSelected} />}
     </div>

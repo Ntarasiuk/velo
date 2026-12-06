@@ -90,14 +90,14 @@ export function SubscriptionManager() {
   }, [subscriptions, searchQuery]);
 
   if (!activeAccountId) {
-    return <p className="text-sm text-text-tertiary">No active account selected.</p>;
+    return <p className="text-[13px] text-text-tertiary">No active account selected.</p>;
   }
 
   if (loading) {
     return (
       <div className="flex items-center gap-2 py-8 justify-center text-text-tertiary">
         <Loader2 size={16} className="animate-spin" />
-        <span className="text-sm">Loading subscriptions...</span>
+        <span className="text-[13px]">Loading subscriptions...</span>
       </div>
     );
   }
@@ -142,7 +142,7 @@ export function SubscriptionManager() {
           />
         ))}
         {filtered.length === 0 && (
-          <p className="text-sm text-text-tertiary py-4 text-center">
+          <p className="text-[13px] text-text-tertiary py-4 text-center">
             {searchQuery ? "No matching senders found." : "No subscriptions detected yet. Subscriptions appear as emails are synced."}
           </p>
         )}
@@ -189,7 +189,7 @@ const SubscriptionRow = memo(function SubscriptionRow({
       />
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2">
-          <span className="text-sm text-text-primary truncate font-medium">
+          <span className="text-[13px] text-text-primary truncate font-medium">
             {sub.from_name ?? sub.from_address}
           </span>
           {isUnsubscribed && (
