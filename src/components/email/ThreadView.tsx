@@ -1,4 +1,6 @@
 import { useEffect, useState, useRef, useCallback } from "react";
+import { replyRecipients } from "@/utils/replyRecipients";
+import { myAddresses } from "@/services/myAddresses";
 import { MessageItem } from "./MessageItem";
 import { ActionBar } from "./ActionBar";
 import { getMessagesForThread, type DbMessage } from "@/services/db/messages";
@@ -175,10 +177,10 @@ export function ThreadView({ thread }: ThreadViewProps) {
 
   const handleReply = useCallback(() => {
     if (!lastMessage) return;
-    const replyTo = lastMessage.reply_to ?? lastMessage.from_address;
+    const { to } = replyRecipients(lastMessage, myAddresses(), false);
     openComposer({
       mode: "reply",
-      to: replyTo ? [replyTo] : [],
+      to,
       subject: `Re: ${lastMessage.subject ?? ""}`,
       bodyHtml: buildQuote(lastMessage),
       threadId: lastMessage.thread_id,
@@ -188,20 +190,11 @@ export function ThreadView({ thread }: ThreadViewProps) {
 
   const handleReplyAll = useCallback(() => {
     if (!lastMessage) return;
-    const replyTo = lastMessage.reply_to ?? lastMessage.from_address;
-    const allRecipients = new Set<string>();
-    if (replyTo) allRecipients.add(replyTo);
-    if (lastMessage.to_addresses) {
-      lastMessage.to_addresses.split(",").forEach((a) => allRecipients.add(a.trim()));
-    }
-    const ccList: string[] = [];
-    if (lastMessage.cc_addresses) {
-      lastMessage.cc_addresses.split(",").forEach((a) => ccList.push(a.trim()));
-    }
+    const { to, cc } = replyRecipients(lastMessage, myAddresses(), true);
     openComposer({
       mode: "replyAll",
-      to: Array.from(allRecipients),
-      cc: ccList,
+      to,
+      cc,
       subject: `Re: ${lastMessage.subject ?? ""}`,
       bodyHtml: buildQuote(lastMessage),
       threadId: lastMessage.thread_id,

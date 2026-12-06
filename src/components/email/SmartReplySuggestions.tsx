@@ -1,4 +1,6 @@
 import { useState, useCallback, useRef, useEffect } from "react";
+import { replyRecipients } from "@/utils/replyRecipients";
+import { myAddresses } from "@/services/myAddresses";
 import { Sparkles, RefreshCw } from "lucide-react";
 import { isAiAvailable } from "@/services/ai/providerManager";
 import { generateSmartReplies } from "@/services/ai/aiService";
@@ -69,10 +71,10 @@ export function SmartReplySuggestions({ threadId, accountId, messages, noReply }
     const lastMessage = messages[messages.length - 1];
     if (!lastMessage) return;
 
-    const replyTo = lastMessage.reply_to ?? lastMessage.from_address;
+    const { to } = replyRecipients(lastMessage, myAddresses(), false);
     openComposer({
       mode: "reply",
-      to: replyTo ? [replyTo] : [],
+      to,
       subject: `Re: ${lastMessage.subject ?? ""}`,
       bodyHtml: `<p>${replyText}</p>`,
       threadId: lastMessage.thread_id,

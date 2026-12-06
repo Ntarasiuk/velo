@@ -1,4 +1,6 @@
 import { useState, useEffect } from "react";
+import { replyRecipients } from "@/utils/replyRecipients";
+import { myAddresses } from "@/services/myAddresses";
 import { CornerUpLeft, SquareStack, PencilLine, StickyNote, BellPlus, GitMerge, Split, Group, Kanban } from "lucide-react";
 import { promptText } from "@/stores/promptStore";
 import { renameThread, setStickyNote, setThreadNotify, setPile, setStage, mergeThreads, unmergeThread, EXTRAS_CHANGED } from "@/services/threadExtrasActions";
@@ -260,10 +262,10 @@ function ThreadMenu({
     const messages = await getMessagesForThread(activeAccountId, thread.id);
     const lastMessage = messages[messages.length - 1];
     if (!lastMessage) return;
-    const replyTo = lastMessage.reply_to ?? lastMessage.from_address;
+    const { to } = replyRecipients(lastMessage, myAddresses(), false);
     openComposer({
       mode: "reply",
-      to: replyTo ? [replyTo] : [],
+      to,
       subject: `Re: ${lastMessage.subject ?? ""}`,
       bodyHtml: buildQuote(lastMessage),
       threadId: lastMessage.thread_id,
@@ -275,20 +277,11 @@ function ThreadMenu({
     const messages = await getMessagesForThread(activeAccountId, thread.id);
     const lastMessage = messages[messages.length - 1];
     if (!lastMessage) return;
-    const replyTo = lastMessage.reply_to ?? lastMessage.from_address;
-    const allRecipients = new Set<string>();
-    if (replyTo) allRecipients.add(replyTo);
-    if (lastMessage.to_addresses) {
-      lastMessage.to_addresses.split(",").forEach((a) => allRecipients.add(a.trim()));
-    }
-    const ccList: string[] = [];
-    if (lastMessage.cc_addresses) {
-      lastMessage.cc_addresses.split(",").forEach((a) => ccList.push(a.trim()));
-    }
+    const { to, cc } = replyRecipients(lastMessage, myAddresses(), true);
     openComposer({
       mode: "replyAll",
-      to: Array.from(allRecipients),
-      cc: ccList,
+      to,
+      cc,
       subject: `Re: ${lastMessage.subject ?? ""}`,
       bodyHtml: buildQuote(lastMessage),
       threadId: lastMessage.thread_id,
@@ -730,11 +723,13 @@ function MessageMenu({
 
   const msg = { from_name: fromName, from_address: fromAddress, date, body_html: bodyHtml, body_text: bodyText, subject, to_addresses: toAddresses };
 
+  const source = { from_address: fromAddress, reply_to: replyTo, to_addresses: toAddresses, cc_addresses: ccAddresses };
+
   const handleReply = () => {
-    const replyAddr = replyTo ?? fromAddress;
+    const { to } = replyRecipients(source, myAddresses(), false);
     openComposer({
       mode: "reply",
-      to: replyAddr ? [replyAddr] : [],
+      to,
       subject: `Re: ${subject ?? ""}`,
       bodyHtml: buildQuote(msg),
       threadId,
@@ -743,20 +738,11 @@ function MessageMenu({
   };
 
   const handleReplyAll = () => {
-    const replyAddr = replyTo ?? fromAddress;
-    const allRecipients = new Set<string>();
-    if (replyAddr) allRecipients.add(replyAddr);
-    if (toAddresses) {
-      toAddresses.split(",").forEach((a) => allRecipients.add(a.trim()));
-    }
-    const ccList: string[] = [];
-    if (ccAddresses) {
-      ccAddresses.split(",").forEach((a) => ccList.push(a.trim()));
-    }
+    const { to, cc } = replyRecipients(source, myAddresses(), true);
     openComposer({
       mode: "replyAll",
-      to: Array.from(allRecipients),
-      cc: ccList,
+      to,
+      cc,
       subject: `Re: ${subject ?? ""}`,
       bodyHtml: buildQuote(msg),
       threadId,

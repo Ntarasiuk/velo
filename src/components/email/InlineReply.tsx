@@ -1,4 +1,6 @@
 import { useState, useCallback, useEffect, useRef, type ReactNode } from "react";
+import { replyRecipients } from "@/utils/replyRecipients";
+import { myAddresses } from "@/services/myAddresses";
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
@@ -175,31 +177,8 @@ export function InlineReply({ thread, messages, accountId, noReply, onSent }: In
 
     if (mode === "forward") return { to: [], cc: [] };
 
-    const replyTo = lastMessage.reply_to ?? lastMessage.from_address;
-
-    if (mode === "reply") {
-      return { to: replyTo ? [replyTo] : [], cc: [] };
-    }
-
-    // replyAll
-    const allTo = new Set<string>();
-    if (replyTo) allTo.add(replyTo);
-    if (lastMessage.to_addresses) {
-      lastMessage.to_addresses.split(",").forEach((a) => allTo.add(a.trim()));
-    }
-    // Remove self from recipients
-    if (activeAccount?.email) allTo.delete(activeAccount.email);
-
-    const ccList: string[] = [];
-    if (lastMessage.cc_addresses) {
-      lastMessage.cc_addresses.split(",").forEach((a) => {
-        const trimmed = a.trim();
-        if (trimmed && trimmed !== activeAccount?.email) ccList.push(trimmed);
-      });
-    }
-
-    return { to: Array.from(allTo), cc: ccList };
-  }, [lastMessage, mode, activeAccount?.email]);
+    return replyRecipients(lastMessage, myAddresses(), mode === "replyAll");
+  }, [lastMessage, mode]);
 
   const getSubject = useCallback((): string => {
     const sub = lastMessage?.subject ?? "";
