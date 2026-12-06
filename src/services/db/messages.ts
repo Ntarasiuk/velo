@@ -177,7 +177,10 @@ export async function getMessageLabelStates(
   return out;
 }
 
-/** Message ids per thread, for the threads that have any stored. */
+/**
+ * Message ids per thread, for threads whose messages are all stored. A thread missing some
+ * is left out, so callers change it as a whole thread instead of only the messages on hand.
+ */
 export async function getMessageIdsForThreads(
   accountId: string,
   threadIds: string[],
@@ -187,6 +190,14 @@ export async function getMessageIdsForThreads(
     const ids = out.get(row.thread_id);
     if (ids) ids.push(row.id);
     else out.set(row.thread_id, [row.id]);
+  }
+  const db = await getDb();
+  for (const chunk of chunks([...out.keys()])) {
+    const rows = await db.select<{ id: string; message_count: number }[]>(
+      `SELECT id, message_count FROM threads WHERE account_id = $1 AND id IN (${placeholders(chunk.length, 2)})`,
+      [accountId, ...chunk],
+    );
+    for (const r of rows) if ((out.get(r.id)?.length ?? 0) < r.message_count) out.delete(r.id);
   }
   return out;
 }
