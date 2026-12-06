@@ -96,6 +96,13 @@ export default function ComposerWindow() {
           draftId,
         });
 
+        if (params.get("handoff")) {
+          const { getCurrentWindow } = await import("@tauri-apps/api/window");
+          const { receiveHandoff } = await import("@/services/composer/composerHandoff");
+          const store = useComposerStore.getState();
+          for (const a of await receiveHandoff(getCurrentWindow().label)) store.addAttachment(a);
+        }
+
         // Set fromEmail and force fullpage mode
         if (fromEmail) {
           useComposerStore.getState().setFromEmail(fromEmail);

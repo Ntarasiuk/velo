@@ -435,6 +435,11 @@ export function Composer() {
         await existing.setFocus();
         return;
       }
+      if (state.attachments.length > 0) {
+        const { stashForWindow } = await import("@/services/composer/composerHandoff");
+        await stashForWindow(windowLabel, state.attachments);
+        params.set("handoff", "1");
+      }
 
       new WebviewWindow(windowLabel, {
         url: `index.html?${params.toString()}`,
