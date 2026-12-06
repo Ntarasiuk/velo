@@ -413,28 +413,44 @@ const TRAIN_EVERY = DAY;
 const TRAINING_SAMPLE = 400;
 
 /** Past threads (replied, deleted, kept) decided without actions, so there is something to learn from. */
-async function decideHistoryForTraining(): Promise<void> {
-  if ((await getSetting("triage_training_backfill")) === "done") return;
+let backfilling: Promise<void> | null = null;
+function decideHistoryForTraining(): Promise<void> {
+  backfilling ??= backfillTraining().finally(() => { backfilling = null; });
+  return backfilling;
+}
+
+async function backfillTraining(): Promise<void> {
+  if ((await getSetting("triage_training_backfill")) === "v2") return;
   const db = await getDb();
-  const rows = await db.select<{ account_id: string; thread_id: string; message_id: string }[]>(
+  const firstInbound = `(SELECT m.id FROM messages m WHERE m.account_id = t.account_id AND m.thread_id = t.id
+       AND LOWER(COALESCE(m.from_address, '')) NOT IN (SELECT e FROM me) ORDER BY m.date ASC LIMIT 1)`;
+  // Replies are the rare outcome, so every thread the user answered is included; the rest is a sample.
+  const replied = await db.select<{ account_id: string; thread_id: string; message_id: string }[]>(
     `WITH me AS (SELECT LOWER(email) AS e FROM accounts UNION SELECT LOWER(email) FROM send_as_aliases)
-     SELECT t.account_id, t.id AS thread_id,
-       (SELECT m.id FROM messages m WHERE m.account_id = t.account_id AND m.thread_id = t.id
-          AND LOWER(COALESCE(m.from_address, '')) NOT IN (SELECT e FROM me) ORDER BY m.date ASC LIMIT 1) AS message_id
+     SELECT DISTINCT t.account_id, t.id AS thread_id, ${firstInbound} AS message_id
+     FROM threads t
+     JOIN messages m ON m.account_id = t.account_id AND m.thread_id = t.id AND LOWER(COALESCE(m.from_address, '')) NOT IN (SELECT e FROM me)
+     JOIN messages r ON r.account_id = t.account_id AND r.thread_id = t.id AND r.date > m.date AND LOWER(r.from_address) IN (SELECT e FROM me)
+     LEFT JOIN thread_decisions d ON d.account_id = t.account_id AND d.thread_id = t.id
+     WHERE d.thread_id IS NULL LIMIT 500`,
+  );
+  const sample = await db.select<{ account_id: string; thread_id: string; message_id: string }[]>(
+    `WITH me AS (SELECT LOWER(email) AS e FROM accounts UNION SELECT LOWER(email) FROM send_as_aliases)
+     SELECT t.account_id, t.id AS thread_id, ${firstInbound} AS message_id
      FROM threads t
      LEFT JOIN thread_decisions d ON d.account_id = t.account_id AND d.thread_id = t.id
      WHERE d.thread_id IS NULL AND t.last_message_at >= $1
      ORDER BY RANDOM() LIMIT $2`,
     [Date.now() - 180 * DAY, TRAINING_SAMPLE],
   );
-  const pending = rows.filter((r) => r.message_id);
+  const pending = [...replied, ...sample].filter((r) => r.message_id);
   const summary: RunSummary = { decided: 0, byTier: { needs_you: 0, can_wait: 0, noise: 0 }, applied: 0, askedClaude: 0 };
   for (let i = 0; i < pending.length; i += BATCH) {
     await decideBatch(pending.slice(i, i + BATCH), {
       live: false, modes: DEFAULT_MODES, autoFrom: Infinity, personal: null, claudeBudget: { left: 0 },
     }, summary);
   }
-  await setSetting("triage_training_backfill", "done");
+  await setSetting("triage_training_backfill", "v2");
 }
 
 interface TrainingRow {
