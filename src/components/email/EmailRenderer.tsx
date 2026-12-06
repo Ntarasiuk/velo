@@ -6,6 +6,7 @@ import { addClip } from "@/services/db/clips";
 import { EXTRAS_CHANGED } from "@/services/threadExtrasActions";
 import { Button as UiButton } from "@ui-sdk/react/button";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { registerMailFrame, recordAnchorClick } from "@/services/linkClicks";
 import { stripRemoteImages, hasBlockedImages } from "@/utils/imageBlocker";
 import { addToAllowlist } from "@/services/db/imageAllowlist";
 import { escapeHtml, sanitizeHtml } from "@/utils/sanitize";
@@ -217,19 +218,27 @@ export function EmailRenderer({
       const anchor = target.closest("a");
       if (anchor?.href) {
         e.preventDefault();
+        recordAnchorClick(doc, anchor);
         openUrl(anchor.href).catch((err) => {
           console.error("Failed to open link:", err);
         });
       }
     };
     doc.addEventListener("click", handleClick);
+    const unregister = registerMailFrame(doc, {
+      accountId: accountId ?? null,
+      threadId: threadId ?? null,
+      messageId: messageId ?? null,
+      senderAddress: senderAddress ?? null,
+    });
 
     return () => {
+      unregister();
       doc.removeEventListener("click", handleClick);
       observerRef.current?.disconnect();
       cancelAnimationFrame(rafRef.current);
     };
-  }, [bodyHtml, isDark, isPlainText]);
+  }, [bodyHtml, isDark, isPlainText, accountId, threadId, messageId, senderAddress]);
 
   const handleLoadImages = useCallback(() => {
     setOverrideShow(true);

@@ -870,6 +870,25 @@ const MIGRATIONS = [
       ALTER TABLE accounts ADD COLUMN labels_history_id TEXT;
     `,
   },
+  {
+    version: 28,
+    description: "Links the user opened from mail, kept locally",
+    sql: `
+      CREATE TABLE IF NOT EXISTS link_clicks (
+        id TEXT PRIMARY KEY,
+        account_id TEXT,
+        thread_id TEXT,
+        message_id TEXT,
+        sender_address TEXT,
+        url TEXT NOT NULL,
+        host TEXT,
+        link_text TEXT,
+        clicked_at INTEGER DEFAULT (unixepoch())
+      );
+      CREATE INDEX IF NOT EXISTS idx_link_clicks_sender ON link_clicks(sender_address);
+      CREATE INDEX IF NOT EXISTS idx_link_clicks_thread ON link_clicks(account_id, thread_id);
+    `,
+  },
 ];
 
 /**

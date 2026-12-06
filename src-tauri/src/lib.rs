@@ -287,6 +287,8 @@ fn external_links_plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
                 if let Err(err) = webview.app_handle().opener().open_url(url.as_str(), None::<&str>) {
                     log::error!("Failed to open link: {err}");
                 }
+                // The frontend records which message the link was in.
+                let _ = webview.emit("external-link-opened", url.as_str());
             }
             !external
         })

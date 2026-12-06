@@ -390,6 +390,7 @@ export default function App() {
       }
       setInitialized(true);
       void import("@/services/agentBridge").then((m) => m.startAgentBridge()).catch(() => {});
+      void import("@/services/linkClicks").then((m) => m.startLinkClickRecorder()).catch(() => {});
       invoke("close_splashscreen").catch(() => {});
     }
 
