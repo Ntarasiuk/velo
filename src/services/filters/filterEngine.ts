@@ -1,4 +1,5 @@
 import type { FilterCriteria, FilterActions } from "../db/filters";
+import { runAs } from "@/services/signals";
 import { getEnabledFiltersForAccount } from "../db/filters";
 import type { ParsedMessage } from "../gmail/messageParser";
 import { addThreadLabel, removeThreadLabel, markThreadRead, starThread } from "../emailActions";
@@ -131,20 +132,20 @@ export async function applyFiltersToMessages(
       try {
         // Apply label changes via provider
         for (const labelId of addLabels) {
-          await addThreadLabel(accountId, threadId, labelId);
+          await runAs("auto", () => addThreadLabel(accountId, threadId, labelId));
         }
         for (const labelId of removeLabels) {
-          await removeThreadLabel(accountId, threadId, labelId);
+          await runAs("auto", () => removeThreadLabel(accountId, threadId, labelId));
         }
 
         // Mark as read via provider
         if (result.markRead) {
-          await markThreadRead(accountId, threadId, [], true);
+          await runAs("auto", () => markThreadRead(accountId, threadId, [], true));
         }
 
         // Star via provider
         if (result.star) {
-          await starThread(accountId, threadId, [], true);
+          await runAs("auto", () => starThread(accountId, threadId, [], true));
         }
       } catch (err) {
         console.error(`Failed to apply filter actions to thread ${threadId}:`, err);

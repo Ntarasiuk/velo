@@ -1,4 +1,5 @@
 import { getDb } from "@/services/db/connection";
+import { runAs } from "@/services/signals";
 import { matchSmartLabels } from "./smartLabelService";
 import { addThreadLabel } from "@/services/emailActions";
 import type { ParsedMessage } from "@/services/gmail/messageParser";
@@ -78,7 +79,7 @@ export async function backfillSmartLabels(
     await Promise.allSettled(
       matches.flatMap(({ threadId, labelIds }) =>
         labelIds.map((labelId) =>
-          addThreadLabel(accountId, threadId, labelId).catch((err) => {
+          runAs("auto", () => addThreadLabel(accountId, threadId, labelId)).catch((err) => {
             console.error(`Backfill: failed to apply label ${labelId} to ${threadId}:`, err);
           }),
         ),

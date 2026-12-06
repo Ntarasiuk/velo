@@ -18,6 +18,7 @@ import { getDb } from "@/services/db/connection";
 import { navigateToThread, getSelectedThreadId } from "@/router/navigate";
 import { getMessageIdsForThreads } from "@/services/db/messages";
 import { getGmailClient } from "@/services/gmail/tokenManager";
+import { recordSignal, signalOfAction } from "@/services/signals";
 import {
   deleteThreadsOnServer,
   groupForBatchModify,
@@ -397,6 +398,12 @@ export async function executeEmailAction(
   action: EmailAction,
   followMerges = true,
 ): Promise<ActionResult> {
+  // Top-level calls only: a merged child follows its parent, it was not chosen. Recorded
+  // before anything else so the row still shows the thread as the user saw it.
+  if (followMerges) {
+    const signal = signalOfAction(action);
+    if (signal) recordSignal(signal.kind, accountId, "threadId" in action ? action.threadId : null, signal.value);
+  }
   // Threads merged into this one follow it: archive, trash, read state and so on.
   // One level only, so a bad merge record can never loop. They run before the
   // thread's own action, while its row already shows the change.
@@ -556,6 +563,8 @@ export async function executeBulkGmailAction(
   const ids = [...new Set(threadIds)];
   if (ids.length === 0) return [];
   const template = withThread(action, ids[0]!);
+  const signal = signalOfAction(template);
+  if (signal) recordSignal(signal.kind, accountId, ids, { ...signal.value, bulk: ids.length });
   // Permanent delete has no label change: it goes out as threads.delete, 50 per HTTP batch.
   const change = labelChangeOf(template);
   const keyOf = (id: string) => threadKey(accountId, id);

@@ -1,4 +1,5 @@
 import { getDb } from "../db/connection";
+import { runAs } from "@/services/signals";
 import { getSetting, setSetting } from "../db/settings";
 import {
   OWN_ADDRESSES,
@@ -120,7 +121,7 @@ async function archiveScreenedOut(): Promise<void> {
                      AND LOWER(COALESCE(m.from_address, '')) NOT IN ${OWN_ADDRESSES})
      LIMIT 200`,
   );
-  for (const r of rows) await archiveThread(r.account_id, r.id, []).catch(() => {});
+  for (const r of rows) await runAs("auto", () => archiveThread(r.account_id, r.id, [])).catch(() => {});
 }
 
 /** Put inbox threads into the category their sender delivers to, unless set by hand. */
@@ -170,7 +171,7 @@ export async function screenIn(email: string, destination: SenderDestination | n
 export async function screenOut(email: string): Promise<void> {
   await setSenderRule(email, { decision: "out" });
   const refs = await getInboxThreadRefsFromSender(email);
-  for (const r of refs) await archiveThread(r.account_id, r.thread_id, []).catch(() => {});
+  for (const r of refs) await runAs("auto", () => archiveThread(r.account_id, r.thread_id, [])).catch(() => {});
   notifyChanged();
   window.dispatchEvent(new Event("velo-sync-done"));
 }

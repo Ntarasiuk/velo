@@ -1,4 +1,5 @@
 import { getDb } from "../db/connection";
+import { recordSignal } from "@/services/signals";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { fetch } from "@tauri-apps/plugin-http";
 import { getCurrentUnixTimestamp } from "@/utils/timestamp";
@@ -54,6 +55,7 @@ export async function executeUnsubscribe(
   /** False for unattended runs: never opens a browser tab, reports the sender as not done instead. */
   allowBrowser = true,
 ): Promise<{ method: string; success: boolean }> {
+  recordSignal("unsubscribe", accountId, threadId);
   const parsed = parseUnsubscribeHeaders(listUnsubscribe, listUnsubscribePost);
 
   let method = "browser";

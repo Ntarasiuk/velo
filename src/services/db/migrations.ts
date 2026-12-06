@@ -889,6 +889,28 @@ const MIGRATIONS = [
       CREATE INDEX IF NOT EXISTS idx_link_clicks_thread ON link_clicks(account_id, thread_id);
     `,
   },
+  {
+    version: 29,
+    description: "What the user did with each thread and when, kept locally",
+    sql: `
+      -- One row per thing done to a thread. The sender and the thread's state are
+      -- copied in at the time, so a row still means something after the thread is gone.
+      CREATE TABLE IF NOT EXISTS interaction_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        at INTEGER NOT NULL,
+        kind TEXT NOT NULL,
+        actor TEXT NOT NULL DEFAULT 'user',
+        account_id TEXT,
+        thread_id TEXT,
+        sender_address TEXT,
+        was_unread INTEGER,
+        age_seconds INTEGER,
+        value TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_interaction_events_sender ON interaction_events(sender_address, kind);
+      CREATE INDEX IF NOT EXISTS idx_interaction_events_thread ON interaction_events(account_id, thread_id);
+    `,
+  },
 ];
 
 /**

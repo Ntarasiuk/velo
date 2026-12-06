@@ -1,6 +1,11 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 
 // Mock dependencies
+// The behaviour log has its own tests; here it would use up the database mocks.
+vi.mock("@/services/signals", async (original) => ({
+  ...(await original<typeof import("@/services/signals")>()),
+  recordSignal: vi.fn(),
+}));
 vi.mock("@/stores/uiStore", () => ({
   useUIStore: {
     getState: vi.fn(() => ({ isOnline: true })),

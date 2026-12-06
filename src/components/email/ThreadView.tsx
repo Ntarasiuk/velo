@@ -8,6 +8,7 @@ import { useThreadStore, type Thread } from "@/stores/threadStore";
 import { useComposerStore } from "@/stores/composerStore";
 import { useContextMenuStore } from "@/stores/contextMenuStore";
 import { markThreadRead } from "@/services/emailActions";
+import { recordSignal, runAs } from "@/services/signals";
 import { getSetting } from "@/services/db/settings";
 import { getAllowlistedSenders } from "@/services/db/imageAllowlist";
 import { VolumeX } from "lucide-react";
@@ -133,6 +134,16 @@ export function ThreadView({ thread }: ThreadViewProps) {
     return () => { cancelled = true; };
   }, [activeAccountId, messages]);
 
+  // Behaviour log: the thread was opened, and for how long it stayed open.
+  useEffect(() => {
+    const accountId = thread.accountId;
+    const threadId = thread.id;
+    const openedAt = Date.now();
+    const viaSearch = useThreadStore.getState().searchThreadIds !== null;
+    recordSignal("open", accountId, threadId, viaSearch ? { via: "search" } : undefined);
+    return () => recordSignal("close", accountId, threadId, { ms: Date.now() - openedAt });
+  }, [thread.accountId, thread.id]);
+
   // Auto-mark unread threads as read when opened (respects mark-as-read setting)
   const markAsReadBehavior = useUIStore((s) => s.markAsReadBehavior);
   useEffect(() => {
@@ -141,7 +152,8 @@ export function ThreadView({ thread }: ThreadViewProps) {
 
     const markRead = () => {
       markedReadRef.current = thread.id;
-      markThreadRead(activeAccountId, thread.id, [], true).catch((err) => {
+      // Opening did this, not a choice to mark it read.
+      runAs("auto", () => markThreadRead(activeAccountId, thread.id, [], true)).catch((err) => {
         console.error("Failed to mark thread as read:", err);
       });
     };

@@ -1,4 +1,5 @@
 import { matchSmartLabels } from "./smartLabelService";
+import { runAs } from "@/services/signals";
 import { addThreadLabel } from "@/services/emailActions";
 import type { ParsedMessage } from "@/services/gmail/messageParser";
 
@@ -16,7 +17,7 @@ export async function applySmartLabelsToMessages(
     await Promise.allSettled(
       matches.flatMap(({ threadId, labelIds }) =>
         labelIds.map((labelId) =>
-          addThreadLabel(accountId, threadId, labelId).catch((err) => {
+          runAs("auto", () => addThreadLabel(accountId, threadId, labelId)).catch((err) => {
             console.error(`Failed to apply smart label ${labelId} to thread ${threadId}:`, err);
           }),
         ),

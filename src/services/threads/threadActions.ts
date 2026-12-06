@@ -1,4 +1,5 @@
 import type { Thread } from "@/stores/threadStore";
+import { recordSignal, type SignalValue } from "@/services/signals";
 import { useThreadStore } from "@/stores/threadStore";
 import { archiveThread, addThreadLabel, removeThreadLabel, type ActionResult } from "@/services/emailActions";
 import { muteThread, pinThread, unmuteThread, unpinThread } from "@/services/db/threads";
@@ -29,6 +30,7 @@ function sequence() {
 
 /** Pin or unpin. A pinned row moves to the top of its list at once. */
 export async function setThreadsPinned(threads: ThreadRef[], pinned: boolean): Promise<void> {
+  recordByAccount(pinned ? "pin" : "unpin", threads);
   const queued = sequence();
   await Promise.all(
     threads.map((t) =>
@@ -48,6 +50,7 @@ export async function setThreadsPinned(threads: ThreadRef[], pinned: boolean): P
 
 /** Muting archives the thread too, so later replies stay out of the inbox. */
 export async function setThreadMuted(thread: ThreadRef, muted: boolean): Promise<void> {
+  recordSignal(muted ? "mute" : "unmute", thread.accountId, thread.id);
   try {
     await runThreadChange(
       { keys: keysOf([thread]), update: (d) => { d.isMuted = muted; } },
@@ -62,6 +65,7 @@ export async function setThreadMuted(thread: ThreadRef, muted: boolean): Promise
 
 /** Snooze until `until` (as SnoozeDialog gives it): the rows leave the list now; each comes back if its save fails. */
 export async function snoozeThreads(threads: ThreadRef[], until: number): Promise<void> {
+  recordByAccount("snooze", threads, { until });
   const queued = sequence();
   const store = useThreadStore.getState();
   store.deselectThreads(threads.map((t) => t.id));
@@ -91,4 +95,10 @@ export function setThreadLabel(thread: Pick<Thread, "id" | "accountId" | "labelI
     () => (on ? addThreadLabel : removeThreadLabel)(thread.accountId, thread.id, labelId),
     { isFailure: (r) => !r.success },
   );
+}
+
+function recordByAccount(kind: string, threads: ThreadRef[], value?: SignalValue): void {
+  const byAccount = new Map<string, string[]>();
+  for (const t of threads) byAccount.set(t.accountId, [...(byAccount.get(t.accountId) ?? []), t.id]);
+  for (const [accountId, ids] of byAccount) recordSignal(kind, accountId, ids, value);
 }

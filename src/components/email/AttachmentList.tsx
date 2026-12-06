@@ -1,4 +1,5 @@
 import { useState, useCallback, useRef, useEffect } from "react";
+import { recordMessageSignal } from "@/services/signals";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeFile } from "@tauri-apps/plugin-fs";
 import { getAttachmentsForMessage, type DbAttachment } from "@/services/db/attachments";
@@ -52,7 +53,10 @@ export function AttachmentList({ accountId, messageId, attachments, referencedCi
           {fileAttachments.map((att) => (
             <UiButton
               key={att.id}
-              onClick={() => setPreview(att)}
+              onClick={() => {
+                recordMessageSignal("attachment_open", accountId, messageId, { name: att.filename ?? null });
+                setPreview(att);
+              }}
               className="h-auto flex items-center gap-2 px-3 py-1.5 text-xs font-normal rounded-md border border-border-primary bg-transparent hover:bg-bg-hover transition-colors"
             >
               <span className="text-text-tertiary">{getFileIcon(att.mime_type)}</span>
@@ -157,6 +161,7 @@ export function AttachmentPreview({
         setSaving(false);
         return;
       }
+      recordMessageSignal("attachment_save", accountId, messageId, { name: attachment.filename ?? null });
 
       const bytes = await fetchData();
       await writeFile(filePath, bytes);

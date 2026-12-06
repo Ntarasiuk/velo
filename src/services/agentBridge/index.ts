@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { runAs } from "@/services/signals";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { TOOLS } from "./tools";
 
@@ -15,7 +16,7 @@ export async function runAgentCommand(tool: string | null, args: Record<string, 
   const found = TOOLS.find((t) => t.name === tool);
   if (!found) return { error: `Unknown tool: ${tool}` };
   try {
-    return { result: await found.run(args ?? {}) };
+    return { result: await runAs("agent", () => found.run(args ?? {})) };
   } catch (err) {
     return { error: err instanceof Error ? err.message : String(err) };
   }
