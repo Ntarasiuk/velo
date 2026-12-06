@@ -14,7 +14,7 @@ import { fetch } from "@tauri-apps/plugin-http";
 import { getDb } from "@/services/db/connection";
 import { getAllAccounts } from "@/services/db/accounts";
 import { getGmailClient } from "@/services/gmail/tokenManager";
-import { normalizeEmail } from "@/utils/emailUtils";
+import { normalizeEmail, registrableDomain } from "@/utils/emailUtils";
 import { getGravatarUrl } from "./gravatar";
 import { createConcurrencyLimit } from "@/utils/pacer";
 
@@ -32,7 +32,6 @@ const FREEMAIL = new Set([
   "hey.com", "yandex.com", "yandex.ru", "qq.com", "163.com", "comcast.net", "att.net",
   "verizon.net", "sbcglobal.net",
 ]);
-const TWO_PART_TLDS = new Set(["co.uk", "com.au", "co.nz", "co.jp", "com.br", "co.in", "org.uk", "ac.uk", "com.mx", "co.za"]);
 
 interface CacheRow {
   email: string;
@@ -54,13 +53,7 @@ function now(): number {
   return Math.floor(Date.now() / 1000);
 }
 
-export function registrableDomain(email: string): string | null {
-  const host = email.split("@")[1]?.toLowerCase();
-  if (!host || !host.includes(".")) return null;
-  const labels = host.split(".");
-  const lastTwo = labels.slice(-2).join(".");
-  return TWO_PART_TLDS.has(lastTwo) && labels.length >= 3 ? labels.slice(-3).join(".") : lastTwo;
-}
+export { registrableDomain };
 
 async function fetchAsDataUrl(url: string): Promise<string | null> {
   try {

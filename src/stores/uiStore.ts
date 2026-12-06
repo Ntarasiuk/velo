@@ -5,7 +5,7 @@ import type { ColorThemeId } from "@/constants/themes";
 type Theme = "light" | "dark" | "system";
 type ReadingPanePosition = "right" | "bottom" | "hidden";
 type ReadFilter = "all" | "read" | "unread";
-type GroupBy = "none" | "sender" | "subject" | "time";
+type GroupBy = "none" | "sender" | "domain" | "subject" | "time";
 export type EmailDensity = "compact" | "default" | "spacious";
 export type DefaultReplyMode = "reply" | "replyAll";
 export type MarkAsReadBehavior = "instant" | "2s" | "manual";

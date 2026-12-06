@@ -47,6 +47,27 @@ describe("groupThreads", () => {
     expect(groups[0]!.title).toBe("Shop");
   });
 
+  it("groups by organisation domain, counting senders", () => {
+    const groups = groupThreads(
+      [
+        thread({ fromAddress: "orders@mail.amazon.com" }),
+        thread({ fromAddress: "Orders@amazon.com" }),
+        thread({ fromAddress: "orders@amazon.com" }),
+        thread({ fromAddress: "news@bbc.co.uk" }),
+        thread({ fromAddress: null }),
+      ],
+      "domain",
+    );
+    expect(groups.map((g) => [g.key, g.threads.length])).toEqual([
+      ["amazon.com", 3],
+      ["bbc.co.uk", 1],
+      ["unknown", 1],
+    ]);
+    expect(groups[0]!.subtitle).toBe("2 senders");
+    expect(groups[0]!.email).toBe("orders@amazon.com");
+    expect(groups[1]!.subtitle).toBe("news@bbc.co.uk");
+  });
+
   it("groups by normalized subject", () => {
     const groups = groupThreads(
       [thread({ subject: "Invoice" }), thread({ subject: "RE: invoice" }), thread({ subject: null })],

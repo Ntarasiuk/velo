@@ -13,7 +13,7 @@ import { runBulkThreadAction, unsubscribeFromSender, type BulkAction } from "@/s
 /** Threads rendered per expanded group before "Show more". */
 const GROUP_PAGE = 50;
 
-const GROUP_NOUN: Record<Exclude<GroupBy, "none">, string> = { sender: "sender", subject: "subject", time: "period" };
+const GROUP_NOUN: Record<Exclude<GroupBy, "none">, string> = { sender: "sender", domain: "domain", subject: "subject", time: "period" };
 
 const ROW_ESTIMATE: Record<GroupRow["kind"], number> = { summary: 29, group: 52, thread: 56, more: 37 };
 /** An open inline thread is far taller than a row; measuring corrects it. */
@@ -131,7 +131,7 @@ export function GroupedThreadList({
               <GroupHeader
                 group={row.group}
                 isExpanded={row.expanded}
-                showAvatar={groupBy === "sender"}
+                showAvatar={groupBy === "sender" || groupBy === "domain"}
                 canUnsubscribe={groupBy === "sender"}
                 canTrash={canTrash}
                 status={status.get(row.group.key)}

@@ -231,7 +231,7 @@ export default function App() {
 
         if ((await getSetting("new_for_you")) === "true") useUIStore.setState({ newForYou: true });
         const savedGroupBy = await getSetting("group_by");
-        if (savedGroupBy === "sender" || savedGroupBy === "subject" || savedGroupBy === "time") {
+        if (savedGroupBy === "sender" || savedGroupBy === "domain" || savedGroupBy === "subject" || savedGroupBy === "time") {
           useUIStore.setState({ groupBy: savedGroupBy });
         }
 

@@ -382,7 +382,7 @@ export const TOOLS: AgentTool[] = [
     inputSchema: {
       type: "object",
       properties: {
-        groupBy: { type: "string", enum: ["none", "sender", "subject", "time"] },
+        groupBy: { type: "string", enum: ["none", "sender", "domain", "subject", "time"] },
         readFilter: { type: "string", enum: ["all", "read", "unread"] },
         folder: str("inbox, starred, snoozed, sent, drafts, trash, spam, all, or a label id"),
         accountId: { ...ACCOUNT, description: "Make this account active (turns the all-accounts view off)" },

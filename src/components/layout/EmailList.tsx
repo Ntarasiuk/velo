@@ -76,11 +76,12 @@ const READ_FILTER_OPTIONS: SelectOption<"all" | "unread" | "read">[] = [
   { value: "read", label: "Read" },
 ];
 
-type GroupChoice = "none" | "seen" | "sender" | "subject" | "time";
+type GroupChoice = "none" | "seen" | "sender" | "domain" | "subject" | "time";
 const GROUP_BY_OPTIONS: SelectOption<GroupChoice>[] = [
   { value: "none", label: "No grouping" },
   { value: "seen", label: "New for you" },
   { value: "sender", label: "By sender" },
+  { value: "domain", label: "By domain" },
   { value: "subject", label: "By subject" },
   { value: "time", label: "By time" },
 ];

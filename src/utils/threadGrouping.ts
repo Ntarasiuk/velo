@@ -1,12 +1,13 @@
 import type { Thread } from "@/stores/threadStore";
+import { registrableDomain } from "./emailUtils";
 
-export type GroupBy = "none" | "sender" | "subject" | "time";
+export type GroupBy = "none" | "sender" | "domain" | "subject" | "time";
 
 export interface ThreadGroup {
   key: string;
   title: string;
   subtitle: string | null;
-  /** Address used for the avatar, sender groups only. */
+  /** Address used for the avatar (sender and domain groups). */
   email: string | null;
   threads: Thread[];
   unreadCount: number;
@@ -55,6 +56,7 @@ export function timeBucket(timestamp: number, now: number): { key: string; title
 export function groupThreads(threads: Thread[], groupBy: GroupBy, now = Date.now()): ThreadGroup[] {
   if (groupBy === "none") return [];
   const groups = new Map<string, ThreadGroup & { order: number }>();
+  const sendersOf = new Map<string, Map<string, number>>();
 
   for (const thread of threads) {
     let key: string;
@@ -68,6 +70,16 @@ export function groupThreads(threads: Thread[], groupBy: GroupBy, now = Date.now
       key = email ?? "unknown";
       title = thread.fromName ?? thread.fromAddress ?? "Unknown sender";
       subtitle = thread.fromName ? thread.fromAddress : null;
+    } else if (groupBy === "domain") {
+      const address = thread.fromAddress?.toLowerCase() ?? null;
+      const domain = address ? registrableDomain(address) : null;
+      key = domain ?? "unknown";
+      title = domain ?? "Unknown domain";
+      if (address) {
+        let senders = sendersOf.get(key);
+        if (!senders) sendersOf.set(key, (senders = new Map()));
+        senders.set(address, (senders.get(address) ?? 0) + 1);
+      }
     } else if (groupBy === "subject") {
       const subject = normalizeSubject(thread.subject);
       key = subject.toLowerCase() || "(no subject)";
@@ -83,6 +95,16 @@ export function groupThreads(threads: Thread[], groupBy: GroupBy, now = Date.now
     }
     group.threads.push(thread);
     if (!thread.isRead) group.unreadCount++;
+  }
+
+  // A domain group shows how many senders it holds and uses its busiest sender's avatar.
+  for (const [key, senders] of sendersOf) {
+    const group = groups.get(key)!;
+    let top: string | null = null;
+    let most = 0;
+    for (const [address, n] of senders) if (n > most) [top, most] = [address, n];
+    group.email = top;
+    group.subtitle = senders.size === 1 ? top : `${senders.size} senders`;
   }
 
   const list = [...groups.values()];
