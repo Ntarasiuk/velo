@@ -28,7 +28,7 @@ export function SearchBar() {
     async (value: string, limit: number) => {
       const { unifiedInbox, accounts } = useAccountStore.getState();
       const allAccounts = unifiedInbox && accounts.length > 1;
-      const hits = await searchMessages(value, allAccounts ? undefined : activeAccountId ?? undefined, limit);
+      const hits = await searchMessages(value, allAccounts ? undefined : activeAccountId ?? undefined, limit, true);
       useThreadStore.getState().setSearch(value, new Set(hits.map((h) => h.thread_id)));
     },
     [activeAccountId],
@@ -38,7 +38,7 @@ export function SearchBar() {
   const searchDebouncer = useDebouncer(
     async (value: string) => {
       try {
-        await runSearch(value, 100);
+        await runSearch(value, 2000);
       } catch {
         useThreadStore.getState().setSearch(value, null);
       }
@@ -56,7 +56,7 @@ export function SearchBar() {
     setAiNote(null);
     try {
       const query = await toSearchQuery(request);
-      await runSearch(query, 300);
+      await runSearch(query, 2000);
       setAiNote(`Searched for: ${request}`);
     } catch {
       setAiNote("AI search is unavailable; showing a plain text search.");

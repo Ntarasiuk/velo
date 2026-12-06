@@ -34,6 +34,8 @@ export function buildSearchQuery(
   parsed: ParsedSearchQuery,
   accountId?: string,
   limit = 50,
+  /** One row per thread (its newest matching message), newest first, so `limit` counts threads. */
+  perThread = false,
 ): BuiltQuery {
   const params: unknown[] = [];
   let paramIdx = 1;
@@ -134,10 +136,29 @@ export function buildSearchQuery(
   }
 
   const whereStr = whereClauses.length > 0 ? `WHERE ${whereClauses.join(" AND ")}` : "";
-  const orderBy = needsFts ? "ORDER BY rank" : "ORDER BY m.date DESC";
-
   params.push(limit);
 
+  if (perThread) {
+    // SQLite takes the bare columns from the row holding MAX(m.date).
+    const sql = `SELECT
+    m.id as message_id,
+    m.account_id,
+    m.thread_id,
+    m.subject,
+    m.from_name,
+    m.from_address,
+    m.snippet,
+    MAX(m.date) as date,
+    0 as rank
+  ${fromClause}
+  ${whereStr}
+  GROUP BY m.account_id, m.thread_id
+  ORDER BY date DESC
+  LIMIT $${paramIdx}`;
+    return { sql, params };
+  }
+
+  const orderBy = needsFts ? "ORDER BY rank" : "ORDER BY m.date DESC";
   const sql = `SELECT DISTINCT
     m.id as message_id,
     m.account_id,

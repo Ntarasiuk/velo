@@ -22,6 +22,8 @@ export async function searchMessages(
   query: string,
   accountId?: string,
   limit = 50,
+  /** One hit per thread, newest first: `limit` then counts threads. */
+  perThread = false,
 ): Promise<SearchResult[]> {
   const db = await getDb();
 
@@ -29,6 +31,6 @@ export async function searchMessages(
   if (!ftsQuery) return [];
 
   // Operators or not, one builder: it quotes free text for FTS and leaves out Trash/Spam.
-  const { sql, params } = buildSearchQuery(parseSearchQuery(ftsQuery), accountId, limit);
+  const { sql, params } = buildSearchQuery(parseSearchQuery(ftsQuery), accountId, limit, perThread);
   return db.select<SearchResult[]>(sql, params);
 }

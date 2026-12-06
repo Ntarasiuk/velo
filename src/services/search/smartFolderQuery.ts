@@ -51,17 +51,17 @@ export function getSmartFolderSearchQuery(
 ): { sql: string; params: unknown[] } {
   const resolved = resolveQueryTokens(rawQuery);
   const parsed = parseSearchQuery(resolved);
-  return buildSearchQuery(parsed, accountId ?? undefined, limit ?? 50);
+  return buildSearchQuery(parsed, accountId ?? undefined, limit ?? 50, true);
 }
 
-/** Unread messages matching a smart folder's query, up to `limit` rows. */
+/** Unread threads matching a smart folder's query, up to `limit`. */
 export function getSmartFolderUnreadQuery(
   rawQuery: string,
   accountId: string | null,
   limit: number,
 ): { sql: string; params: unknown[] } {
   const parsed = parseSearchQuery(resolveQueryTokens(rawQuery));
-  return buildSearchQuery({ ...parsed, isUnread: true }, accountId ?? undefined, limit);
+  return buildSearchQuery({ ...parsed, isUnread: true }, accountId ?? undefined, limit, true);
 }
 
 /**

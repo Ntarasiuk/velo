@@ -11,9 +11,9 @@ import type { ThreadPage } from "./threadCollections";
 export const PAGE_SIZE = 50;
 /** Grouping and select-all load the whole folder so group counts are real. */
 export const FULL_LIMIT = 50000;
-/** Smart folder rows are messages, so the limits sit well above the threads shown. */
-const SMART_FOLDER_PAGE = 1000;
-const SMART_FOLDER_ALL = 100000;
+/** Smart folder rows are threads; a folder loads in one go. */
+const SMART_FOLDER_PAGE = 5000;
+const SMART_FOLDER_ALL = FULL_LIMIT;
 
 /** True when the view pages in as the list scrolls; the others load in one go. */
 export function isPagedView(view: ThreadViewKey): boolean {
@@ -32,12 +32,16 @@ export async function loadThreadPage(
   switch (view.kind) {
     case "label":
     case "category": {
-      const limit = view.full ? FULL_LIMIT : PAGE_SIZE;
+      // Archiving from a loaded page shifts later rows up. Re-reading the page before this one too
+      // (rows already shown drop out as repeats) keeps them from being skipped.
+      const overlap = view.full ? 0 : Math.min(offset, PAGE_SIZE);
+      const limit = (view.full ? FULL_LIMIT : PAGE_SIZE) + overlap;
+      const from = offset - overlap;
       const rows =
         view.kind === "category"
-          ? await getThreadsForCategory(view.accountId, view.category, limit, offset, view.readFilter, view.unreadFirst)
-          : await getThreadsForAccount(view.accountId, view.labelId || undefined, limit, offset, view.readFilter, view.unreadFirst);
-      return { threads: await mapDbThreads(rows), raw: rows.length };
+          ? await getThreadsForCategory(view.accountId, view.category, limit, from, view.readFilter, view.unreadFirst)
+          : await getThreadsForAccount(view.accountId, view.labelId || undefined, limit, from, view.readFilter, view.unreadFirst);
+      return { threads: await mapDbThreads(rows), raw: Math.max(0, rows.length - overlap) };
     }
     case "smartFolder": {
       const { sql, params } = getSmartFolderSearchQuery(

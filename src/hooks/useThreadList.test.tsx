@@ -66,7 +66,19 @@ describe("useThreadList", () => {
     await act(() => result.current.fetchNextPage());
     await waitFor(() => expect(ids()).toHaveLength(120));
     await waitFor(() => expect(result.current.hasNextPage).toBe(false));
-    expect(getThreadsForAccount).toHaveBeenLastCalledWith("acct-1", "INBOX", 50, 100, "all", false);
+    // Each later page re-reads the one before it, so rows shifted up by archiving aren't skipped.
+    expect(getThreadsForAccount).toHaveBeenLastCalledWith("acct-1", "INBOX", 100, 50, "all", false);
+  });
+
+  it("doesn't skip threads that moved up after some were archived", async () => {
+    const { result } = renderHook(() => useList(INBOX_VIEW), { wrapper });
+    await waitFor(() => expect(ids()).toHaveLength(50));
+    await act(() => runThreadChange({ keys: ["t0", "t1", "t2"].map((t) => threadKey("acct-1", t)), remove: true }, async () => {
+      mailbox = mailbox.slice(3);
+    }));
+    await act(() => result.current.fetchNextPage());
+    await waitFor(() => expect(ids()).toContain("t50"));
+    expect(ids()).toContain("t52");
   });
 
   it("loads the whole folder at once for grouping", async () => {
