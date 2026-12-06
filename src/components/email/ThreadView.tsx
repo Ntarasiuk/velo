@@ -380,11 +380,18 @@ export function ThreadView({ thread }: ThreadViewProps) {
   }, [messages, thread.subject]);
 
   if (loading) {
+    // The subject shows at once; the placeholder only if loading is slow, so a quick open doesn't flash.
     return (
       <div className="flex flex-col h-full">
-        <MessageSkeleton />
-        <MessageSkeleton />
-        <MessageSkeleton />
+        <div className="h-12 shrink-0 border-b border-border-secondary" />
+        <div className="mx-auto w-full max-w-[880px] px-8 pt-6 pb-2">
+          <h1 className="truncate text-[20px] leading-[1.25] font-semibold tracking-[-0.015em] text-text-primary">
+            {threadTitle(thread)}
+          </h1>
+        </div>
+        <div className="mx-auto w-full max-w-[880px] px-2 opacity-0 [animation:fadeIn_200ms_ease-out_400ms_forwards]">
+          <MessageSkeleton />
+        </div>
       </div>
     );
   }
