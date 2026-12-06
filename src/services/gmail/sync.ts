@@ -1,7 +1,7 @@
 import type { GmailClient, GmailThread } from "./client";
 import { parseGmailMessage, type ParsedMessage } from "./messageParser";
-import { upsertLabel } from "../db/labels";
-import { upsertThread, setThreadLabels } from "../db/threads";
+import { deleteLabel, getLabelsForAccount, upsertLabel } from "../db/labels";
+import { upsertThread, setThreadLabels, pruneThreadsNotIn } from "../db/threads";
 import { applyHistoryDelta, collectHistory, removeLabelFromStoredMessages, storeParsedMessage } from "./history";
 import { createConcurrencyLimit } from "@/utils/pacer";
 import { getLabelsHistoryId, updateGmailSyncState } from "../db/accounts";
@@ -156,6 +156,10 @@ export async function syncLabels(
   accountId: string,
 ): Promise<void> {
   const response = await client.listLabels();
+  // Drop labels deleted in Gmail (system labels are never deleted there).
+  const live = new Set(response.labels.map((l) => l.id));
+  const stale = (await getLabelsForAccount(accountId)).filter((l) => !live.has(l.id));
+  await Promise.all(stale.map((l) => deleteLabel(accountId, l.id)));
   await Promise.all(response.labels.map((label) =>
     upsertLabel({
       id: label.id,
@@ -187,6 +191,8 @@ export async function initialSync(
   accountId: string,
   daysBack = 365,
   onProgress?: SyncProgressCallback,
+  /** Re-sync over existing data: remove local threads Gmail no longer has. */
+  prune = false,
 ): Promise<void> {
   // Phase 1: Sync labels
   onProgress?.({ phase: "labels", current: 0, total: 1 });
@@ -205,6 +211,8 @@ export async function initialSync(
   const { historyId } = await client.getProfile();
   let listed = 0;
   let stored = 0;
+  let failed = 0;
+  const listedIds = new Set<string>();
   let listingDone = false;
   const inFlight = createConcurrencyLimit(INITIAL_SYNC_BATCHES_IN_FLIGHT);
 
@@ -225,6 +233,7 @@ export async function initialSync(
           await processAndStoreThread(thread, accountId, parsedMessages, client, autoArchiveCategories);
         } catch (err) {
           console.error(`Failed to sync thread ${id}:`, err);
+          failed++;
         } finally {
           onProgress?.({
             phase: "messages",
@@ -251,6 +260,7 @@ export async function initialSync(
 
     const ids = (response.threads ?? []).map((t) => t.id);
     listed += ids.length;
+    for (const id of ids) listedIds.add(id);
     for (let i = 0; i < ids.length; i += THREAD_BATCH_SIZE) {
       const chunk = ids.slice(i, i + THREAD_BATCH_SIZE);
       batches.push(inFlight(() => fetchThreads(chunk)));
@@ -268,6 +278,13 @@ export async function initialSync(
   listingDone = true;
 
   await Promise.all(batches);
+
+  // The listing covers the sync window and excludes Trash and Spam: remove threads in that window it
+  // didn't return. Skipped if a fetch failed, so a partial run never deletes.
+  if (prune && failed === 0) {
+    const removed = await pruneThreadsNotIn(accountId, listedIds, afterDate.getTime());
+    if (removed > 0) console.info(`[initialSync] removed ${removed} thread(s) deleted in Gmail`);
+  }
 
   // Store the latest history ID for delta sync
   await updateGmailSyncState(accountId, historyId);

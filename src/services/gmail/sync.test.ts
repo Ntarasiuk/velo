@@ -261,4 +261,26 @@ describe("initialSync", () => {
     const [m] = await db.select<{ label_ids: string }[]>("SELECT label_ids FROM messages WHERE id = 'm-t0'");
     expect(JSON.parse(m!.label_ids)).toEqual(["INBOX"]);
   });
+
+  it("on a re-sync, removes threads in the window that Gmail no longer lists", async () => {
+    const recent = `UPDATE threads SET last_message_at = ${Date.now()} WHERE id = $1`;
+    await seedThread("kept", ["INBOX"], recent);
+    await seedThread("gone", ["INBOX"], recent);
+    await seedThread("trashed", ["TRASH"], recent);
+    await seedThread("old", ["INBOX"]);
+    const { client } = fakeClient({ pages: [{ threads: [{ id: "kept" }] }], answer: wholeThread(["INBOX"]) });
+    await initialSync(client, A, 30, undefined, true);
+    const rows = await db.select<{ id: string }[]>("SELECT id FROM threads ORDER BY id");
+    expect(rows.map((r) => r.id)).toEqual(["kept", "old", "trashed"]);
+  });
+
+  it("removes nothing when a thread failed to fetch", async () => {
+    await seedThread("gone", ["INBOX"], `UPDATE threads SET last_message_at = ${Date.now()} WHERE id = $1`);
+    const { client } = fakeClient({ pages: [{ threads: [{ id: "t1" }] }], answer: () => status(500) });
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    await initialSync(client, A, 30, undefined, true);
+    errors.mockRestore();
+    const rows = await db.select<{ id: string }[]>("SELECT id FROM threads");
+    expect(rows.map((r) => r.id)).toEqual(["gone"]);
+  });
 });

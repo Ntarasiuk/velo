@@ -257,6 +257,8 @@ export async function applyHistoryDelta(
   if (skipped.length > 0) {
     console.log(`[deltaSync] Skipping ${skipped.length} thread(s) with pending local ops`);
     await clearMessageLabelIds(accountId, skipped);
+    // Their new messages weren't fetched: keep the history id so the next sync, after the queue drains, picks them up.
+    for (const id of skipped) deps.onIncomplete?.(id);
   }
   if (threadIds.length === 0) return [];
 

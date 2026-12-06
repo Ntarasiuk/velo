@@ -273,6 +273,26 @@ export async function deleteThread(
   );
 }
 
+/**
+ * Deletes threads whose last message is at or after `sinceMs` and that aren't in `keep`. Trash, Spam,
+ * local drafts and threads with queued changes are kept. Returns how many were deleted.
+ */
+export async function pruneThreadsNotIn(accountId: string, keep: Set<string>, sinceMs: number): Promise<number> {
+  const db = await getDb();
+  const rows = await db.select<{ id: string }[]>(
+    `SELECT t.id FROM threads t
+     WHERE t.account_id = $1 AND t.last_message_at >= $2
+       AND NOT EXISTS (SELECT 1 FROM thread_labels tl WHERE tl.account_id = t.account_id AND tl.thread_id = t.id
+                       AND tl.label_id IN ('TRASH','SPAM','DRAFT'))
+       AND NOT EXISTS (SELECT 1 FROM pending_operations p WHERE p.account_id = t.account_id AND p.resource_id = t.id
+                       AND p.status IN ('pending','executing'))`,
+    [accountId, sinceMs],
+  );
+  const gone = rows.map((r) => r.id).filter((id) => !keep.has(id));
+  for (const id of gone) await deleteThread(accountId, id);
+  return gone.length;
+}
+
 export async function deleteAllThreadsForAccount(
   accountId: string,
 ): Promise<void> {
