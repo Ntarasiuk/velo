@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildSearchQuery } from "./searchQueryBuilder";
+import { buildSearchQuery, toFtsQuery } from "./searchQueryBuilder";
 import type { ParsedSearchQuery } from "./searchParser";
 
 describe("buildSearchQuery", () => {
@@ -8,7 +8,17 @@ describe("buildSearchQuery", () => {
     const { sql, params } = buildSearchQuery(parsed);
     expect(sql).toContain("messages_fts MATCH");
     expect(sql).toContain("ORDER BY rank");
-    expect(params[0]).toBe("hello world");
+    expect(params[0]).toBe('"hello" "world"');
+  });
+
+  it("quotes FTS syntax characters and keeps phrases", () => {
+    expect(toFtsQuery('jane@example.com re-send "next week"')).toBe('"jane@example.com" "re-send" "next week"');
+    expect(toFtsQuery('a"b')).toBe('"ab"');
+  });
+
+  it("leaves Trash and Spam out unless asked for", () => {
+    expect(buildSearchQuery({ freeText: "x" }).sql).toContain("NOT EXISTS");
+    expect(buildSearchQuery({ freeText: "x", label: "trash" }).sql).not.toContain("NOT EXISTS");
   });
 
   it("builds from: filter", () => {
@@ -104,7 +114,7 @@ describe("buildSearchQuery", () => {
     expect(sql).toContain("messages_fts MATCH");
     expect(sql).toContain("m.from_address LIKE");
     expect(sql).toContain("m.is_read = 0");
-    expect(params).toContain("budget");
+    expect(params).toContain('"budget"');
     expect(params).toContain("john");
   });
 

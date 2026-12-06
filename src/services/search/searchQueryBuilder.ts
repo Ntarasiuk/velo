@@ -1,5 +1,26 @@
 import type { ParsedSearchQuery } from "./searchParser";
 
+/**
+ * Turn typed text into a safe FTS5 query: each word or "quoted phrase" becomes a quoted term,
+ * so characters like @ - : ( * don't raise a syntax error.
+ */
+export function toFtsQuery(text: string): string {
+  const terms: string[] = [];
+  const re = /"([^"]*)"|(\S+)/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) {
+    const term = (m[1] ?? m[2] ?? "").replace(/"/g, "").trim();
+    if (term) terms.push(`"${term}"`);
+  }
+  return terms.join(" ");
+}
+
+/** Gmail's search leaves Trash and Spam out unless you ask for them. */
+function wantsTrashOrSpam(label: string | undefined): boolean {
+  const l = label?.toLowerCase();
+  return l === "trash" || l === "spam" || l === "anywhere";
+}
+
 interface BuiltQuery {
   sql: string;
   params: unknown[];
@@ -24,11 +45,12 @@ export function buildSearchQuery(
   let fromClause = "FROM messages m";
 
   // Free text search via FTS5
-  if (parsed.freeText) {
+  const ftsQuery = parsed.freeText ? toFtsQuery(parsed.freeText) : "";
+  if (ftsQuery) {
     needsFts = true;
     fromClause = "FROM messages_fts JOIN messages m ON m.rowid = messages_fts.rowid";
     whereClauses.push(`messages_fts MATCH $${paramIdx}`);
-    params.push(parsed.freeText);
+    params.push(ftsQuery);
     paramIdx++;
   }
 
@@ -96,10 +118,16 @@ export function buildSearchQuery(
     paramIdx++;
   }
 
-  // label: operator
-  if (parsed.label) {
+  if (!wantsTrashOrSpam(parsed.label)) {
     whereClauses.push(
-      `EXISTS (SELECT 1 FROM thread_labels tl JOIN labels l ON l.account_id = tl.account_id AND l.id = tl.label_id WHERE tl.account_id = m.account_id AND tl.thread_id = m.thread_id AND LOWER(l.name) = LOWER($${paramIdx}))`,
+      `NOT EXISTS (SELECT 1 FROM thread_labels x WHERE x.account_id = m.account_id AND x.thread_id = m.thread_id AND x.label_id IN ('TRASH', 'SPAM'))`,
+    );
+  }
+
+  // label: operator (system labels by id, user labels by name)
+  if (parsed.label && parsed.label.toLowerCase() !== "anywhere") {
+    whereClauses.push(
+      `EXISTS (SELECT 1 FROM thread_labels tl LEFT JOIN labels l ON l.account_id = tl.account_id AND l.id = tl.label_id WHERE tl.account_id = m.account_id AND tl.thread_id = m.thread_id AND (LOWER(l.name) = LOWER($${paramIdx}) OR LOWER(tl.label_id) = LOWER($${paramIdx})))`,
     );
     params.push(parsed.label);
     paramIdx++;

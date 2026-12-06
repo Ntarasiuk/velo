@@ -1,7 +1,7 @@
 /**
  * Parses search query strings with operator support.
  * Supported operators: from:, to:, subject:, has:attachment, is:unread, is:read,
- * is:starred, before:, after:, label:
+ * is:starred, before:, after:, label:, in: (same as label:)
  */
 
 export interface ParsedSearchQuery {
@@ -13,15 +13,15 @@ export interface ParsedSearchQuery {
   isUnread?: boolean;
   isRead?: boolean;
   isStarred?: boolean;
-  before?: number; // unix timestamp (seconds)
-  after?: number;  // unix timestamp (seconds)
+  before?: number; // epoch ms, like messages.date
+  after?: number;  // epoch ms
   label?: string;
 }
 
-const OPERATOR_REGEX = /(?:^|\s)(from|to|subject|has|is|before|after|label):\s*(?:"([^"]+)"|(\S+))/gi;
+const OPERATOR_REGEX = /(?:^|\s)(from|to|subject|has|is|before|after|label|in):\s*(?:"([^"]+)"|(\S+))/gi;
 
 /**
- * Parse a date string like YYYY/MM/DD or YYYY-MM-DD into a unix timestamp (seconds).
+ * Parse a date string like YYYY/MM/DD or YYYY-MM-DD into epoch milliseconds (local midnight).
  * Returns undefined if the string is not a valid date.
  */
 function parseDateToTimestamp(dateStr: string): number | undefined {
@@ -34,7 +34,7 @@ function parseDateToTimestamp(dateStr: string): number | undefined {
   if (isNaN(year) || isNaN(month) || isNaN(day)) return undefined;
   const date = new Date(year, month - 1, day);
   if (isNaN(date.getTime())) return undefined;
-  return Math.floor(date.getTime() / 1000);
+  return date.getTime();
 }
 
 export function parseSearchQuery(input: string): ParsedSearchQuery {
@@ -94,6 +94,7 @@ export function parseSearchQuery(input: string): ParsedSearchQuery {
         break;
       }
       case "label":
+      case "in":
         result.label = value;
         break;
     }
