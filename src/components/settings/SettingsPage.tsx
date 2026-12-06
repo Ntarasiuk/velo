@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, memo } from "react";
+import { TriageSettings } from "./TriageSettings";
 import {
   isHotkeySequence,
   useAppHotkeys,
@@ -1442,6 +1443,10 @@ export function SettingsPage() {
                     await setSetting("ai_auto_summarize", newVal ? "true" : "false");
                   }}
                 />
+              </Section>
+
+              <Section title="Triage">
+                <TriageSettings />
               </Section>
 
               <Section title="Auto-Draft Replies">

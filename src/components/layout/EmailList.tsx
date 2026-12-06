@@ -99,10 +99,11 @@ const LABEL_MAP: Record<string, string> = {
   // Local piles, not mailbox labels: loaded from thread_extras.
   "reply-later": "",
   "set-aside": "",
+  "needs-you": "",
 };
 
-const PILES: Record<string, Pile> = { "reply-later": "reply_later", "set-aside": "set_aside" };
-const VIEW_TITLES: Record<string, string> = { "reply-later": "Reply Later", "set-aside": "Set Aside", all: "All Mail" };
+const PILES: Record<string, Pile | "needs_you"> = { "reply-later": "reply_later", "set-aside": "set_aside", "needs-you": "needs_you" };
+const VIEW_TITLES: Record<string, string> = { "reply-later": "Reply Later", "set-aside": "Set Aside", "needs-you": "Needs You", all: "All Mail" };
 
 export function EmailList({ width, listRef }: { width?: number; listRef?: React.Ref<HTMLDivElement> }) {
   const threads = useThreadStore((s) => s.threads);

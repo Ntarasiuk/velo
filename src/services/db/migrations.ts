@@ -911,6 +911,42 @@ const MIGRATIONS = [
       CREATE INDEX IF NOT EXISTS idx_interaction_events_thread ON interaction_events(account_id, thread_id);
     `,
   },
+  {
+    version: 30,
+    description: "Triage decisions from the local decision model",
+    sql: `
+      -- The latest decision about each thread, made for its newest message from someone else.
+      CREATE TABLE IF NOT EXISTS thread_decisions (
+        account_id TEXT NOT NULL,
+        thread_id TEXT NOT NULL,
+        message_id TEXT,
+        decided_at INTEGER NOT NULL,
+        source TEXT NOT NULL,
+        tier TEXT NOT NULL,
+        tier_override TEXT,
+        needs_p REAL,
+        noise_p REAL,
+        reply_p REAL,
+        important_p REAL,
+        reference_p REAL,
+        label_id TEXT,
+        label_p REAL,
+        reason TEXT,
+        suggestions TEXT,
+        applied TEXT,
+        dismissed INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (account_id, thread_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_thread_decisions_tier ON thread_decisions(tier, tier_override);
+    `,
+  },
+  {
+    version: 31,
+    description: "Keep the decision model's raw answers, for learning from outcomes",
+    sql: `
+      ALTER TABLE thread_decisions ADD COLUMN model_answers TEXT;
+    `,
+  },
 ];
 
 /**

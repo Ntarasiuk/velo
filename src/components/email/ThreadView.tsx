@@ -15,6 +15,7 @@ import { VolumeX } from "lucide-react";
 import { escapeHtml, sanitizeHtml } from "@/utils/sanitize";
 import { isNoReplyAddress } from "@/utils/noReply";
 import { ThreadSummary } from "./ThreadSummary";
+import { TriageBar } from "./TriageBar";
 import { SmartReplySuggestions } from "./SmartReplySuggestions";
 import { InlineReply } from "./InlineReply";
 import { ContactSidebar } from "./ContactSidebar";
@@ -506,6 +507,8 @@ export function ThreadView({ thread }: ThreadViewProps) {
         {activeAccountId && (
           <ThreadNotes accountId={thread.accountId} threadId={thread.id} open={notesOpen} />
         )}
+
+        <TriageBar accountId={thread.accountId} threadId={thread.id} />
 
         {/* AI Summary */}
         {activeAccountId && (

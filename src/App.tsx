@@ -391,6 +391,7 @@ export default function App() {
       setInitialized(true);
       void import("@/services/agentBridge").then((m) => m.startAgentBridge()).catch(() => {});
       void import("@/services/linkClicks").then((m) => m.startLinkClickRecorder()).catch(() => {});
+      void import("@/services/triage/scheduler").then((m) => m.startTriage()).catch(() => {});
       invoke("close_splashscreen").catch(() => {});
     }
 

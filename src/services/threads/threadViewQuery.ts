@@ -4,6 +4,7 @@ import { getDb } from "@/services/db/connection";
 import { getSmartFolderSearchQuery, type SmartFolderRow } from "@/services/search/smartFolderQuery";
 import { mapDbThreads, mapThreadRefs } from "@/services/threadMapper";
 import { extrasKey, getPileRefs } from "@/services/db/threadExtras";
+import { getNeedsYouRefs } from "@/services/db/decisions";
 import { queryKeys, type ThreadViewKey } from "@/services/query/keys";
 import type { ThreadPage } from "./threadCollections";
 
@@ -49,7 +50,7 @@ export async function loadThreadPage(
     }
     case "pile": {
       // A pile is a short local list, shown in the order threads were added.
-      const refs = await getPileRefs(view.pile, view.accountId);
+      const refs = view.pile === "needs_you" ? await getNeedsYouRefs(view.accountId) : await getPileRefs(view.pile, view.accountId);
       const order = new Map(refs.map((r, i) => [extrasKey(r.account_id, r.thread_id), i]));
       const rows = (await getThreadsByIds([...new Set(refs.map((r) => r.thread_id))], view.accountId))
         .filter((t) => order.has(extrasKey(t.account_id, t.id)));

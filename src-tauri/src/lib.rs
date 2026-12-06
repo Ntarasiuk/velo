@@ -8,6 +8,7 @@ use tauri_plugin_autostart::MacosLauncher;
 
 mod agent_bridge;
 mod claude_cli;
+mod decider;
 mod commands;
 mod imap;
 mod oauth;
@@ -94,6 +95,8 @@ pub fn run() {
             oauth::oauth_exchange_token,
             oauth::oauth_refresh_token,
             claude_cli::claude_cli_complete,
+            decider::decider_call,
+            decider::decider_installed,
             agent_bridge::agent_bridge_respond,
             set_tray_tooltip,
             close_splashscreen,
@@ -118,6 +121,7 @@ pub fn run() {
             commands::smtp_send_email,
             commands::smtp_test_connection,
         ])
+        .manage(decider::Decider::default())
         .setup(|app| {
             agent_bridge::start(app.handle().clone());
             {

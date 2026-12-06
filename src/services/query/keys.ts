@@ -36,7 +36,7 @@ export type ThreadViewKey =
       readFilter: "all" | "read" | "unread";
       full: boolean;
     }
-  | { kind: "pile"; accountId: string | null; pile: "reply_later" | "set_aside"; readFilter: "all" | "read" | "unread" }
+  | { kind: "pile"; accountId: string | null; pile: "reply_later" | "set_aside" | "needs_you"; readFilter: "all" | "read" | "unread" }
   | {
       kind: "search";
       accountId: string | null;

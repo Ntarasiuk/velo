@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback, useMemo, type ReactElement, type ReactNode } from "react";
+import { countNeedsYou } from "@/services/db/decisions";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { ShieldQuestion, CornerUpLeft, SquareStack, Scissors, Kanban } from "lucide-react";
+import { CircleAlert, ShieldQuestion, CornerUpLeft, SquareStack, Scissors, Kanban } from "lucide-react";
 import { getPendingSenderCount } from "@/services/db/senderRules";
 import { getPileCounts } from "@/services/db/threadExtras";
 import { queryKeys } from "@/services/query/keys";
@@ -60,6 +61,7 @@ interface SidebarProps {
 
 export const ALL_NAV_ITEMS: { id: string; label: string; icon: LucideIcon }[] = [
   { id: "inbox", label: "Inbox", icon: Inbox },
+  { id: "needs-you", label: "Needs You", icon: CircleAlert },
   { id: "screener", label: "Screener", icon: ShieldQuestion },
   { id: "reply-later", label: "Reply Later", icon: CornerUpLeft },
   { id: "set-aside", label: "Set Aside", icon: SquareStack },
@@ -294,8 +296,8 @@ export function Sidebar({ collapsed, onAddAccount }: SidebarProps) {
   const { data: heyCounts = NO_COUNTS } = useQuery({
     queryKey: queryKeys.counts.hey(),
     queryFn: async (): Promise<Record<string, number>> => {
-      const [pending, piles] = await Promise.all([getPendingSenderCount(), getPileCounts()]);
-      return { screener: pending, "reply-later": piles.reply_later, "set-aside": piles.set_aside };
+      const [pending, piles, needsYou] = await Promise.all([getPendingSenderCount(), getPileCounts(), countNeedsYou().catch(() => 0)]);
+      return { screener: pending, "reply-later": piles.reply_later, "set-aside": piles.set_aside, "needs-you": needsYou };
     },
   });
 

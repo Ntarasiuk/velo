@@ -42,7 +42,7 @@ export function setThreadNotify(thread: Thread, notify: boolean): Promise<void> 
 }
 
 /** Put a thread on the Reply Later or Set Aside pile, or take it off with null. */
-export function setPile(thread: Thread, pile: Pile | null): Promise<void> {
+export function setPile(thread: Pick<Thread, "id" | "accountId">, pile: Pile | null): Promise<void> {
   recordSignal(pile ? "pile" : "unpile", thread.accountId, thread.id, { pile });
   return apply(thread, { pile, pile_at: pile ? Math.floor(Date.now() / 1000) : null }, { pile });
 }

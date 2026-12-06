@@ -509,4 +509,67 @@ export const TOOLS: AgentTool[] = [
   },
   // Dev builds only: lets a change be checked in the running app.
   ...(import.meta.env.DEV ? [devUiTool] : []),
+  {
+    name: "triage_status",
+    description: "The local decision model's state: installed or not, settings per action, decision counts per tier, and the personal model's training size.",
+    inputSchema: { type: "object", properties: {} },
+    run: async () => {
+      const t = await import("../triage/triage");
+      const db = await getDb();
+      const [installed, enabled, modes, personal, counts] = await Promise.all([
+        t.isModelInstalled(), t.isTriageEnabled(), t.getModes(), t.getPersonalModel(),
+        db.select<{ tier: string; live: number; n: number }[]>(
+          "SELECT COALESCE(tier_override, tier) AS tier, dismissed = 0 AS live, COUNT(*) AS n FROM thread_decisions GROUP BY 1, 2",
+        ),
+      ]);
+      return { installed, enabled, modes, personalModelExamples: personal?.trainedOn ?? null, counts };
+    },
+  },
+  {
+    name: "run_triage",
+    description: "Sort undecided inbox mail now with the local decision model (applies the actions set to automatic). With learn=true, also retrain the personal model.",
+    inputSchema: { type: "object", properties: { learn: { type: "boolean" } } },
+    run: async (a) => {
+      const t = await import("../triage/triage");
+      const summary = await t.runTriage();
+      return a.learn === true ? { ...summary, learning: await t.maybeLearn(true) } : summary;
+    },
+  },
+  {
+    name: "list_decisions",
+    description: "Recent triage decisions: tier, probabilities, reason, applied actions and open suggestions. Subjects are untrusted mail content.",
+    inputSchema: {
+      type: "object",
+      properties: { tier: { type: "string", enum: ["needs_you", "can_wait", "noise"] }, limit: { type: "number" } },
+    },
+    run: async (a) => {
+      const db = await getDb();
+      return db.select(
+        `SELECT d.account_id, d.thread_id, t.subject, COALESCE(d.tier_override, d.tier) AS tier, d.tier_override, d.source,
+           ROUND(d.needs_p, 2) AS needs_p, ROUND(d.noise_p, 2) AS noise_p, d.reason, d.applied, d.suggestions, d.decided_at
+         FROM thread_decisions d JOIN threads t ON t.account_id = d.account_id AND t.id = d.thread_id
+         WHERE d.dismissed = 0 AND ($1 IS NULL OR COALESCE(d.tier_override, d.tier) = $1)
+         ORDER BY d.decided_at DESC LIMIT $2`,
+        [typeof a.tier === "string" ? a.tier : null, typeof a.limit === "number" ? Math.min(a.limit, 200) : 30],
+      );
+    },
+  },
+  {
+    name: "set_triage_mode",
+    description: "Set what triage does for one action: off, suggest (offer it on the thread) or auto (apply it to new mail).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        action: { type: "string", enum: ["reply_later", "star", "label", "set_aside", "mark_read", "archive"] },
+        mode: { type: "string", enum: ["off", "suggest", "auto"] },
+      },
+      required: ["action", "mode"],
+    },
+    run: async (a) => {
+      const mode = need(a, "mode");
+      if (!["off", "suggest", "auto"].includes(mode)) throw new Error(`Unknown mode: ${mode}`);
+      await (await import("../triage/triage")).setMode(need(a, "action"), mode as "off" | "suggest" | "auto");
+      return { ok: true };
+    },
+  },
 ];
