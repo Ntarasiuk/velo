@@ -56,14 +56,13 @@ describe("Sidebar", () => {
     expect(navigateToLabel).toHaveBeenCalledWith("starred");
   });
 
-  it("toggles split inbox from a toggle beside the Inbox row, without navigating", () => {
+  it("folds the less used mailboxes under More", () => {
+    try { localStorage.removeItem("velo.sidebar.more"); } catch { /* none */ }
     renderSidebar();
-    const toggle = screen.getByRole("button", { name: "Split inbox" });
-    expect(toggle).toHaveAttribute("aria-pressed", "false");
-    expect(toggle.closest("button:not([aria-pressed])")).toBeNull();
-
-    fireEvent.click(toggle);
-    expect(useUIStore.getState().setInboxViewMode).toHaveBeenCalledWith("split");
+    expect(screen.getByRole("button", { name: "Sent" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Trash" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    expect(screen.getByRole("button", { name: "Trash" })).toBeInTheDocument();
     expect(navigateToLabel).not.toHaveBeenCalled();
   });
 

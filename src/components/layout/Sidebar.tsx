@@ -4,10 +4,10 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { CircleAlert, ShieldQuestion, CornerUpLeft, SquareStack, Scissors, Kanban } from "lucide-react";
 import { getPendingSenderCount } from "@/services/db/senderRules";
 import { getPileCounts } from "@/services/db/threadExtras";
+import { getCategoryUnreadCounts } from "@/services/db/threadCategories";
 import { queryKeys } from "@/services/query/keys";
 import { useDroppable } from "@dnd-kit/core";
 import { Button as UiButton } from "@ui-sdk/react/button";
-import { Toggle } from "@ui-sdk/react/toggle";
 import { IconButton } from "../ui/IconButton";
 import { Tooltip } from "../ui/Tooltip";
 import { AccountSwitcher } from "../accounts/AccountSwitcher";
@@ -40,7 +40,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Pencil,
-  Columns2,
+  ChevronRight,
   Bell,
   Users,
   Newspaper,
@@ -268,6 +268,10 @@ function getSmartFolderIcon(iconName: string): LucideIcon {
 }
 
 const LABELS_COLLAPSED_COUNT = 3;
+/** Shown above More; the rest of the mailboxes fold under it. */
+const TOP_IDS = new Set(["inbox", "needs-you", "screener", "reply-later", "set-aside", "starred", "sent", "drafts"]);
+/** Top items that only show while something is waiting in them. */
+const ON_DEMAND = new Set(["needs-you", "screener"]);
 const NO_COUNTS: Record<string, number> = {};
 
 export function Sidebar({ collapsed, onAddAccount }: SidebarProps) {
@@ -276,7 +280,6 @@ export function Sidebar({ collapsed, onAddAccount }: SidebarProps) {
   const sidebarNavConfig = useUIStore((s) => s.sidebarNavConfig);
   const taskIncompleteCount = useTaskStore((s) => s.incompleteCount);
   const inboxViewMode = useUIStore((s) => s.inboxViewMode);
-  const setInboxViewMode = useUIStore((s) => s.setInboxViewMode);
   const activeCategory = useActiveCategory();
   const activeAccountId = useAccountStore((s) => s.activeAccountId);
   // Shared smart folders count every account in the all-accounts view.
@@ -323,6 +326,35 @@ export function Sidebar({ collapsed, onAddAccount }: SidebarProps) {
       const [pending, piles, needsYou] = await Promise.all([getPendingSenderCount(), getPileCounts(), countNeedsYou().catch(() => 0)]);
       return { screener: pending, "reply-later": piles.reply_later, "set-aside": piles.set_aside, "needs-you": needsYou };
     },
+  });
+
+  // Mail.app-style: the mailboxes used every day stay up top, the rest fold under More.
+  // Needs You and the Screener only claim a top spot while something is waiting.
+  const [moreOpen, setMoreOpen] = useState(() => {
+    try { return localStorage.getItem("velo.sidebar.more") === "1"; } catch { return false; }
+  });
+  const toggleMore = useCallback(() => {
+    setMoreOpen((open) => {
+      try { localStorage.setItem("velo.sidebar.more", open ? "0" : "1"); } catch { /* private window */ }
+      return !open;
+    });
+  }, []);
+  const { topItems, moreItems } = useMemo(() => {
+    const top: typeof visibleNavItems = [];
+    const more: typeof visibleNavItems = [];
+    for (const item of visibleNavItems) {
+      const waiting = !ON_DEMAND.has(item.id) || (heyCounts[item.id] ?? 0) > 0 || activeLabel === item.id;
+      (TOP_IDS.has(item.id) && waiting ? top : more).push(item);
+    }
+    return { topItems: top, moreItems: more };
+  }, [visibleNavItems, heyCounts, activeLabel]);
+  const moreActive = moreItems.some((i) => i.id === activeLabel);
+  const showMore = collapsed || moreOpen || moreActive;
+
+  const { data: categoryUnread } = useQuery({
+    queryKey: queryKeys.counts.categoryUnread(countAccountId),
+    queryFn: async () => Object.fromEntries(await getCategoryUnreadCounts(countAccountId)) as Record<string, number>,
+    enabled: inboxViewMode === "split",
   });
 
   // Inline label editing state
@@ -408,17 +440,7 @@ export function Sidebar({ collapsed, onAddAccount }: SidebarProps) {
 
   const editingLabel = editingLabelId ? labels.find((l) => l.id === editingLabelId) ?? null : null;
 
-  return (
-    <aside
-      className={`no-select flex flex-col shrink-0 bg-sidebar-bg text-text-primary border-r border-border-secondary transition-[width] duration-200 [transition-timing-function:var(--ease-apple)] ${
-        collapsed ? "w-16" : "w-60"
-      }`}
-    >
-      <AccountSwitcher collapsed={collapsed} onAddAccount={onAddAccount} />
-
-
-      <nav className="flex-1 overflow-y-auto pt-1 pb-3 space-y-px">
-        {visibleNavItems.map((item) => {
+  const renderNavItem = (item: (typeof ALL_NAV_ITEMS)[number]) => {
           const Icon = item.icon;
           const isInbox = item.id === "inbox";
           const isActive = isInbox ? (activeLabel === "inbox" && (inboxViewMode === "unified" || activeCategory === "Primary")) : activeLabel === item.id;
@@ -437,30 +459,6 @@ export function Sidebar({ collapsed, onAddAccount }: SidebarProps) {
                 }}
                 onContextMenu={(e) => handleNavContextMenu(e, item.id)}
                 title={collapsed ? item.label : undefined}
-                trailing={isInbox && !collapsed ? (
-                  <Tooltip
-                    content={inboxViewMode === "split" ? "Switch to unified inbox" : "Switch to split inbox"}
-                    side="right"
-                    type="description"
-                  >
-                    <Toggle
-                      aria-label="Split inbox"
-                      pressed={inboxViewMode === "split"}
-                      onPressedChange={(pressed) => setInboxViewMode(pressed ? "split" : "unified")}
-                      className={`size-5 h-5 p-0 border-0 rounded-[5px] bg-transparent transition-colors ${
-                        isActive
-                          ? inboxViewMode === "split"
-                            ? "text-white hover:bg-white/15"
-                            : "text-white/60 hover:text-white hover:bg-white/15"
-                          : inboxViewMode === "split"
-                            ? "text-accent hover:bg-sidebar-hover"
-                            : "text-text-tertiary hover:text-text-primary hover:bg-sidebar-hover"
-                      }`}
-                    >
-                      <Columns2 className="size-3.5" aria-hidden="true" />
-                    </Toggle>
-                  </Tooltip>
-                ) : undefined}
               >
                 {() => (
                   <>
@@ -505,6 +503,9 @@ export function Sidebar({ collapsed, onAddAccount }: SidebarProps) {
                       >
                         <CatIcon className={`size-3.5 shrink-0 ${isCatActive ? "text-accent" : "text-text-tertiary"}`} />
                         <span className="flex-1 truncate">{cat.label}</span>
+                        {(categoryUnread?.[cat.id] ?? 0) > 0 && (
+                          <span className={countClasses(false)}>{categoryUnread![cat.id]}</span>
+                        )}
                       </UiButton>
                     );
                   })}
@@ -512,7 +513,37 @@ export function Sidebar({ collapsed, onAddAccount }: SidebarProps) {
               )}
             </div>
           );
-        })}
+        };
+
+  return (
+    <aside
+      className={`no-select flex flex-col shrink-0 bg-sidebar-bg text-text-primary border-r border-border-secondary transition-[width] duration-200 [transition-timing-function:var(--ease-apple)] ${
+        collapsed ? "w-16" : "w-60"
+      }`}
+    >
+      <AccountSwitcher collapsed={collapsed} onAddAccount={onAddAccount} />
+
+
+      <nav className="flex-1 overflow-y-auto pt-1 pb-3 space-y-px">
+        {topItems.map(renderNavItem)}
+        {moreItems.length > 0 && !collapsed && (
+          <div className={SECTION_HEADER}>
+            <button
+              type="button"
+              onClick={toggleMore}
+              aria-expanded={showMore}
+              disabled={moreActive}
+              className="flex items-center gap-1 border-0 bg-transparent p-0 text-left disabled:cursor-default"
+            >
+              <span className={SECTION_TITLE}>More</span>
+              <ChevronRight
+                className={`size-3 text-text-tertiary transition-transform duration-200 [transition-timing-function:var(--ease-apple)] ${showMore ? "rotate-90" : ""}`}
+                aria-hidden="true"
+              />
+            </button>
+          </div>
+        )}
+        {showMore && moreItems.map(renderNavItem)}
 
         {/* Smart Folders */}
         {showSmartFolders && (smartFolders.length > 0 || !collapsed) && (

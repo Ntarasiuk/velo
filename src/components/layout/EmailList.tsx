@@ -125,6 +125,7 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
   const userLabels = useLabelStore((s) => s.labels);
 
   const inboxViewMode = useUIStore((s) => s.inboxViewMode);
+  const sidebarCollapsed = useUIStore((s) => s.sidebarCollapsed);
   const routerCategory = useActiveCategory();
 
   // In split mode, use the router's category; in unified mode, always use "All"
@@ -501,8 +502,8 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
         </div>
       </div>
 
-      {/* Category tabs (inbox + split mode only) */}
-      {activeLabel === "inbox" && inboxViewMode === "split" && (
+      {/* Category tabs: only when the sidebar is collapsed; otherwise it lists the categories with their counts. */}
+      {activeLabel === "inbox" && inboxViewMode === "split" && sidebarCollapsed && (
         <InboxCategoryTabs
           activeCategory={activeCategory}
           onCategoryChange={setActiveCategory}
