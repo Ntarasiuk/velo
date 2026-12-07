@@ -49,7 +49,7 @@ describe("SettingsPage", () => {
   beforeEach(() => {
     useAccountStore.setState({ accounts: [{ id: "a1", email: "a@b.c", displayName: "A", isActive: true, provider: "gmail_api" } as never], activeAccountId: "a1" } as never);
   });
-  for (const t of ["general", "notifications", "composing", "mail-rules", "people", "accounts", "shortcuts", "ai"]) {
+  for (const t of ["general", "accounts", "mail", "ai", "about", "notifications", "shortcuts"]) {
     it(`renders ${t}`, async () => {
       tab = t;
       render(<SettingsPage />, { wrapper: Shortcuts });
@@ -69,7 +69,12 @@ describe("SettingsPage", () => {
     const radios = screen.getAllByRole("radio");
     expect(radios.length).toBeGreaterThan(1);
     fireEvent.click(radios[1]!);
-    expect(screen.getByRole("combobox", { name: "Theme" })).toBeInTheDocument();
+    expect(screen.getByRole("radiogroup", { name: "Theme" })).toBeInTheDocument();
+  });
+  it("mail sidebar editor", async () => {
+    tab = "mail";
+    render(<SettingsPage />, { wrapper: Shortcuts });
+    await act(async () => {});
     expect(screen.getByRole("switch", { name: "Inbox is always visible" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Move Starred up" })).toBeInTheDocument();
   });

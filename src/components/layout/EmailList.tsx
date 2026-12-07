@@ -6,6 +6,7 @@ import { getAttachmentPreviews, type ThreadPreviews } from "@/services/attachmen
 import { runBulkThreadAction, type BulkAction } from "@/services/bulkThreadActions";
 import { Checkbox } from "../ui/Checkbox";
 import { InboxCategoryTabs } from "../email/CategoryTabs";
+import { ViewMenu } from "./ViewMenu";
 import { SearchBar } from "../search/SearchBar";
 import { EmailListSkeleton } from "../ui/Skeleton";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
@@ -42,7 +43,6 @@ import { Tooltip } from "../ui/Tooltip";
 import { EmptyState } from "../ui/EmptyState";
 import { Button as UiButton } from "@ui-sdk/react/button";
 import { IconButton } from "../ui/IconButton";
-import { Select, type SelectOption } from "../ui/Select";
 import { useShortcutLabel } from "@/hooks/useShortcutLabel";
 import {
   InboxClearIllustration,
@@ -70,21 +70,6 @@ function searchToken(ids: ReadonlySet<string>): number {
   return token;
 }
 
-const READ_FILTER_OPTIONS: SelectOption<"all" | "unread" | "read">[] = [
-  { value: "all", label: "All" },
-  { value: "unread", label: "Unread" },
-  { value: "read", label: "Read" },
-];
-
-type GroupChoice = "none" | "seen" | "sender" | "domain" | "subject" | "time";
-const GROUP_BY_OPTIONS: SelectOption<GroupChoice>[] = [
-  { value: "none", label: "No grouping" },
-  { value: "seen", label: "New for you" },
-  { value: "sender", label: "By sender" },
-  { value: "domain", label: "By domain" },
-  { value: "subject", label: "By subject" },
-  { value: "time", label: "By time" },
-];
 const MARK_ALL_LIMIT = 20000;
 
 // Map sidebar labels to Gmail label IDs
@@ -133,11 +118,8 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
     [accounts],
   );
   const readFilter = useUIStore((s) => s.readFilter);
-  const setReadFilter = useUIStore((s) => s.setReadFilter);
   const groupBy = useUIStore((s) => s.groupBy);
-  const setGroupBy = useUIStore((s) => s.setGroupBy);
   const newForYou = useUIStore((s) => s.newForYou);
-  const setNewForYou = useUIStore((s) => s.setNewForYou);
   const pile = PILES[activeLabel] ?? null;
   const readingPanePosition = useUIStore((s) => s.readingPanePosition);
   const userLabels = useLabelStore((s) => s.labels);
@@ -504,23 +486,7 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
         <div className="flex items-center gap-0.5 shrink-0">
         <RefreshButton />
         {activeLabel !== "drafts" && activeLabel !== "sent" && <MarkAllReadButton run={markAllRead} />}
-        <Select
-          aria-label="Filter by read status"
-          options={READ_FILTER_OPTIONS}
-          value={readFilter}
-          onValueChange={setReadFilter}
-          className={POPUP_BUTTON}
-        />
-        <Select
-          aria-label="Group conversations"
-          options={GROUP_BY_OPTIONS}
-          value={newForYou && groupBy === "none" ? "seen" : groupBy}
-          className={POPUP_BUTTON}
-          onValueChange={(choice: GroupChoice) => {
-            setNewForYou(choice === "seen");
-            setGroupBy(choice === "seen" ? "none" : choice);
-          }}
-        />
+        <ViewMenu />
         {activeLabel === "reply-later" && filteredThreads.length > 0 && (
           <UiButton
             onClick={() => {
@@ -665,10 +631,6 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
     </div>
   );
 }
-
-/** The header's read-filter and group-by menus, drawn as quiet macOS popup buttons. */
-const POPUP_BUTTON =
-  "h-7! border-0! bg-transparent! px-2! gap-1! text-[12px]! text-text-secondary! hover:bg-bg-hover! hover:text-text-primary! data-open:bg-bg-hover! data-open:text-text-primary! focus-visible:ring-2 focus-visible:ring-accent/40";
 
 function EmptyStateForContext({
   searchQuery,

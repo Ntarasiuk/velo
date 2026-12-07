@@ -46,7 +46,7 @@ export function TriageSettings() {
   };
 
   return (
-    <div className="space-y-3">
+    <>
       {installed === false && (
         <p className="text-xs text-warning">
           The decision model isn't installed. Run <code>tools/velo-decider/setup.sh</code> (about 6 GB).
@@ -122,6 +122,6 @@ export function TriageSettings() {
         </Button>
         {status && <span className="text-xs text-text-tertiary">{status}</span>}
       </div>
-    </div>
+    </>
   );
 }

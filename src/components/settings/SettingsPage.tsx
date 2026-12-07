@@ -26,23 +26,18 @@ import {
   ArrowLeft,
   RefreshCw,
   Settings,
-  PenLine,
-  Bell,
-  Filter,
-  Users,
   UserCircle,
-  Keyboard,
   Sparkles,
   Check,
   Mail,
   Info,
   ExternalLink,
   Github,
-  Scale,
   Globe,
   Download,
   ChevronUp,
   ChevronDown,
+  ChevronRight,
   RotateCcw,
   X,
   type LucideIcon,
@@ -70,6 +65,7 @@ import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
 import { TextField } from "@/components/ui/TextField";
 import { Select, type SelectOption } from "@/components/ui/Select";
+import { SegmentedControl, type SegmentedOption } from "@/components/ui/SegmentedControl";
 import { Switch } from "@/components/ui/Switch";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Tabs, TabsList, TabsTab, TabsPanel } from "@/components/ui/Tabs";
@@ -80,34 +76,35 @@ import { Toggle, ToggleGroup } from "@ui-sdk/react/toggle";
 import { TimeInput } from "@ui-sdk/react/time-input";
 import appIcon from "@/assets/icon.png";
 
-type SettingsTab = "general" | "notifications" | "composing" | "mail-rules" | "people" | "accounts" | "shortcuts" | "ai" | "about";
+type SettingsTab = "general" | "accounts" | "mail" | "ai" | "about";
 
 const tabs: { id: SettingsTab; label: string; icon: LucideIcon }[] = [
   { id: "general", label: "General", icon: Settings },
-  { id: "notifications", label: "Notifications", icon: Bell },
-  { id: "composing", label: "Composing", icon: PenLine },
-  { id: "mail-rules", label: "Mail Rules", icon: Filter },
-  { id: "people", label: "People", icon: Users },
   { id: "accounts", label: "Accounts", icon: UserCircle },
-  { id: "shortcuts", label: "Shortcuts", icon: Keyboard },
+  { id: "mail", label: "Mail", icon: Mail },
   { id: "ai", label: "AI", icon: Sparkles },
   { id: "about", label: "About", icon: Info },
 ];
 
-const THEME_OPTIONS: SelectOption<"light" | "dark" | "system">[] = [
+/** Tab ids from before the five-tab layout, so old links (help cards, deep links) still land. */
+const LEGACY_TABS: Record<string, SettingsTab> = {
+  notifications: "general",
+  composing: "general",
+  "mail-rules": "mail",
+  people: "mail",
+  shortcuts: "about",
+};
+
+function resolveTab(tab: string | undefined): SettingsTab {
+  if (!tab) return "general";
+  if (tabs.some((t) => t.id === tab)) return tab as SettingsTab;
+  return LEGACY_TABS[tab] ?? "general";
+}
+
+const THEME_OPTIONS: SegmentedOption<"light" | "dark" | "system">[] = [
   { value: "system", label: "System" },
   { value: "light", label: "Light" },
   { value: "dark", label: "Dark" },
-];
-const READING_PANE_OPTIONS: SelectOption<"right" | "bottom" | "hidden">[] = [
-  { value: "right", label: "Right" },
-  { value: "bottom", label: "Bottom" },
-  { value: "hidden", label: "Off — expand in list" },
-];
-const DENSITY_OPTIONS: SelectOption<"compact" | "default" | "spacious">[] = [
-  { value: "compact", label: "Compact" },
-  { value: "default", label: "Default" },
-  { value: "spacious", label: "Spacious" },
 ];
 const FONT_SCALE_OPTIONS: SelectOption<"small" | "default" | "large" | "xlarge">[] = [
   { value: "small", label: "Small" },
@@ -115,14 +112,10 @@ const FONT_SCALE_OPTIONS: SelectOption<"small" | "default" | "large" | "xlarge">
   { value: "large", label: "Large" },
   { value: "xlarge", label: "Extra Large" },
 ];
-const INBOX_VIEW_OPTIONS: SelectOption<"unified" | "split">[] = [
-  { value: "unified", label: "Unified" },
-  { value: "split", label: "Split (Categories)" },
-];
 const PHISHING_SENSITIVITY_OPTIONS: SelectOption<"low" | "default" | "high">[] = [
-  { value: "low", label: "Low (fewer warnings)" },
+  { value: "low", label: "Low" },
   { value: "default", label: "Default" },
-  { value: "high", label: "High (more warnings)" },
+  { value: "high", label: "High" },
 ];
 const CACHE_SIZE_OPTIONS: SelectOption[] = [
   { value: "100", label: "100 MB" },
@@ -149,7 +142,7 @@ const SYNC_PERIOD_OPTIONS: SelectOption[] = [
   { value: "30", label: "Last 30 days" },
   { value: "90", label: "Last 90 days" },
   { value: "180", label: "Last 180 days" },
-  { value: "365", label: "Last 1 year" },
+  { value: "365", label: "Last year" },
 ];
 const SYNC_INTERVAL_OPTIONS: SelectOption[] = [
   { value: "15", label: "Every 15 seconds" },
@@ -159,13 +152,18 @@ const SYNC_INTERVAL_OPTIONS: SelectOption[] = [
   { value: "900", label: "Every 15 minutes" },
 ];
 const AI_PROVIDER_OPTIONS: SelectOption<AiProvider>[] = [
-  { value: "claude_code", label: "Claude subscription (Claude Code)" },
-  { value: "claude", label: "Claude (Anthropic API key)" },
+  { value: "claude_code", label: "Claude subscription" },
+  { value: "claude", label: "Claude API" },
   { value: "openai", label: "OpenAI" },
-  { value: "gemini", label: "Gemini (Google)" },
-  { value: "ollama", label: "Local AI (Ollama / LMStudio)" },
+  { value: "gemini", label: "Gemini" },
+  { value: "ollama", label: "Local (Ollama, LM Studio)" },
   { value: "copilot", label: "GitHub Copilot" },
 ];
+const AI_PROVIDER_NOTES: Partial<Record<AiProvider, string>> = {
+  claude_code: "Uses the Claude Code CLI on this Mac. No API key needed.",
+  ollama: "Runs on your own machine. No API key needed.",
+  copilot: "Needs a GitHub token with models:read.",
+};
 const CLAUDE_CODE_MODEL_OPTIONS: SelectOption[] = CLAUDE_CODE_MODELS.map((m) => ({ value: m.id, label: m.label }));
 const PROVIDER_MODEL_OPTIONS = Object.fromEntries(
   Object.entries(PROVIDER_MODELS).map(([provider, models]) => [
@@ -174,6 +172,7 @@ const PROVIDER_MODEL_OPTIONS = Object.fromEntries(
   ]),
 ) as Record<keyof typeof PROVIDER_MODELS, SelectOption[]>;
 const NOTIFY_CATEGORIES = ["Primary", "Updates", "Promotions", "Social", "Newsletters"] as const;
+const AUTO_ARCHIVE_CATEGORIES = ["Updates", "Promotions", "Social", "Newsletters"] as const;
 
 // Velo's outlined and text-link button looks. `!` is needed because Tailwind orders same-property
 // utilities alphabetically, so a plain override can lose to the variant's own color.
@@ -181,18 +180,14 @@ const OUTLINE_BUTTON = "bg-bg-tertiary! text-text-primary!";
 const LINK_BUTTON = "h-auto px-0! py-0! hover:bg-transparent!";
 const ACCENT_LINK = cx(LINK_BUTTON, "text-accent! hover:text-accent-hover!");
 const DANGER_LINK = cx(LINK_BUTTON, "text-danger! hover:text-danger/80!");
-const LINK_CARD =
-  "w-[calc(100%+1rem)] h-auto justify-start gap-3 -mx-2 px-2! py-1.5! rounded-md! bg-transparent! hover:bg-bg-hover! text-left font-normal";
+const LINK_ROW =
+  "w-[calc(100%+1rem)] h-auto justify-start gap-3 -mx-2 px-2! py-1! rounded-md! bg-transparent! hover:bg-bg-hover! text-left font-normal";
 const CHIP_TOGGLE =
   "h-6 px-2.5 py-0 text-[12px] font-medium rounded-full border-0 transition-colors bg-bg-tertiary text-text-secondary hover:text-text-primary data-pressed:bg-accent data-pressed:text-white";
 
 export function SettingsPage() {
   const theme = useUIStore((s) => s.theme);
   const setTheme = useUIStore((s) => s.setTheme);
-  const readingPanePosition = useUIStore((s) => s.readingPanePosition);
-  const setReadingPanePosition = useUIStore((s) => s.setReadingPanePosition);
-  const emailDensity = useUIStore((s) => s.emailDensity);
-  const setEmailDensity = useUIStore((s) => s.setEmailDensity);
   const fontScale = useUIStore((s) => s.fontScale);
   const setFontScale = useUIStore((s) => s.setFontScale);
   const colorTheme = useUIStore((s) => s.colorTheme);
@@ -203,14 +198,12 @@ export function SettingsPage() {
   const setMarkAsReadBehavior = useUIStore((s) => s.setMarkAsReadBehavior);
   const sendAndArchive = useUIStore((s) => s.sendAndArchive);
   const setSendAndArchive = useUIStore((s) => s.setSendAndArchive);
-  const inboxViewMode = useUIStore((s) => s.inboxViewMode);
-  const setInboxViewMode = useUIStore((s) => s.setInboxViewMode);
   const reduceMotion = useUIStore((s) => s.reduceMotion);
   const setReduceMotion = useUIStore((s) => s.setReduceMotion);
   const accounts = useAccountStore((s) => s.accounts);
   const removeAccountFromStore = useAccountStore((s) => s.removeAccount);
   const { tab } = useParams({ strict: false }) as { tab?: string };
-  const activeTab = (tab && tabs.some((t) => t.id === tab) ? tab : "general") as SettingsTab;
+  const activeTab = resolveTab(tab);
   const handleTabChange = useCallback((t: unknown) => {
     if (typeof t === "string") navigateToSettings(t);
   }, []);
@@ -372,6 +365,14 @@ export function SettingsPage() {
     await setSetting("undo_send_delay_seconds", value);
   }, []);
 
+  const handleThemeChange = useCallback(
+    (val: "light" | "dark" | "system") => {
+      setTheme(val);
+      setSetting("theme", val);
+    },
+    [setTheme],
+  );
+
   const handleSaveApiSettings = useCallback(async () => {
     const trimmedId = clientId.trim();
     if (trimmedId) {
@@ -477,9 +478,44 @@ export function SettingsPage() {
     [setColorTheme],
   );
 
+  const handleTestConnection = useCallback(async () => {
+    setAiTesting(true);
+    setAiTestResult(null);
+    try {
+      const { testConnection } = await import("@/services/ai/aiService");
+      const ok = await testConnection();
+      setAiTestResult(ok ? "success" : "fail");
+    } catch {
+      setAiTestResult("fail");
+    } finally {
+      setAiTesting(false);
+    }
+  }, []);
+
+  const handleAddVip = useCallback(async () => {
+    const email = newVipEmail.trim();
+    if (!email) return;
+    const activeId = accounts.find((a) => a.isActive)?.id;
+    if (!activeId) return;
+    const { addVipSender } = await import("@/services/db/notificationVips");
+    await addVipSender(activeId, email);
+    setVipSenders((prev) => [...prev, { email_address: email.toLowerCase(), display_name: null }]);
+    setNewVipEmail("");
+  }, [newVipEmail, accounts]);
+
   const notifyCategoryValues = useMemo(() => [...notifyCategories], [notifyCategories]);
+  const autoArchiveValues = useMemo(() => [...autoArchiveCategories], [autoArchiveCategories]);
+  const mailAccounts = useMemo(() => accounts.filter((a) => a.provider !== "caldav"), [accounts]);
+  const calendarAccounts = useMemo(() => accounts.filter((a) => a.provider === "caldav"), [accounts]);
 
   const activeTabDef = tabs.find((t) => t.id === activeTab);
+  const testResultFailMessage =
+    aiProvider === "claude_code" ? "Couldn't connect. Run `claude` in a terminal and sign in." : "Couldn't connect.";
+  const testResult = aiTestResult && (
+    <span className={cx("text-[12px]", aiTestResult === "success" ? "text-success" : "text-danger")}>
+      {aiTestResult === "success" ? "Connected" : testResultFailMessage}
+    </span>
+  );
 
   return (
     <div className="flex-1 flex flex-col min-w-0 overflow-hidden bg-(--color-bg-app)">
@@ -504,7 +540,7 @@ export function SettingsPage() {
         {/* Vertical tab sidebar */}
         <TabsList
           aria-label="Settings sections"
-          className="w-52 flex-col items-stretch gap-px border-r border-border-secondary! px-2! py-2! overflow-y-auto shrink-0 bg-sidebar-bg [&>[data-slot=tabs-indicator]]:hidden"
+          className="w-48 flex-col items-stretch gap-px border-r border-border-secondary! px-2! py-2! overflow-y-auto shrink-0 bg-sidebar-bg [&>[data-slot=tabs-indicator]]:hidden"
         >
           {tabs.map((tab) => {
             const Icon = tab.icon;
@@ -523,55 +559,22 @@ export function SettingsPage() {
 
         {/* Scrollable content */}
         <div className="flex-1 overflow-y-auto">
-          <div className="max-w-[640px] mx-auto px-8 pt-6 pb-12">
+          <div className="max-w-[600px] mx-auto px-8 pt-6 pb-16">
             {/* Tab title */}
             {activeTabDef && (
-              <div className="mb-5 px-1">
-                <h2 className="text-[20px] font-semibold tracking-[-0.015em] text-text-primary">
-                  {activeTabDef.label}
-                </h2>
-              </div>
+              <h2 className="mb-6 px-1 text-[20px] font-semibold tracking-[-0.015em] text-text-primary">
+                {activeTabDef.label}
+              </h2>
             )}
 
-            <TabsPanel value="general" className="space-y-6">
+            <TabsPanel value="general" className="space-y-7">
               <Section title="Appearance">
                 <SettingRow label="Theme">
-                  <Select
+                  <SegmentedControl
                     aria-label="Theme"
                     options={THEME_OPTIONS}
                     value={theme}
-                    onValueChange={(val) => {
-                      setTheme(val);
-                      setSetting("theme", val);
-                    }}
-                    className="w-48"
-                  />
-                </SettingRow>
-                <SettingRow label="Reading pane">
-                  <Select
-                    aria-label="Reading pane"
-                    options={READING_PANE_OPTIONS}
-                    value={readingPanePosition}
-                    onValueChange={setReadingPanePosition}
-                    className="w-48"
-                  />
-                </SettingRow>
-                <SettingRow label="Email density">
-                  <Select
-                    aria-label="Email density"
-                    options={DENSITY_OPTIONS}
-                    value={emailDensity}
-                    onValueChange={setEmailDensity}
-                    className="w-48"
-                  />
-                </SettingRow>
-                <SettingRow label="Font size">
-                  <Select
-                    aria-label="Font size"
-                    options={FONT_SCALE_OPTIONS}
-                    value={fontScale}
-                    onValueChange={setFontScale}
-                    className="w-48"
+                    onValueChange={handleThemeChange}
                   />
                 </SettingRow>
                 <SettingRow label="Accent color">
@@ -585,61 +588,54 @@ export function SettingsPage() {
                       const isSelected = colorTheme === t.id;
                       return (
                         <Tooltip key={t.id} content={t.name} type="label">
-                        <Radio
-                          value={t.id}
-                          className={`relative w-7 h-7 m-0 p-0 border-0 rounded-full transition-all ${
-                            isSelected
-                              ? "ring-2 ring-offset-2 ring-offset-bg-primary scale-110"
-                              : "hover:scale-105"
-                          }`}
-                          style={{
-                            backgroundColor: t.swatch,
-                            boxShadow: isSelected
-                              ? `0 0 0 2px var(--color-bg-primary), 0 0 0 4px ${t.swatch}`
-                              : undefined,
-                          }}
-                        >
-                          {isSelected && (
-                            <Check className="absolute inset-0 m-auto size-3.5 text-white drop-shadow-sm" />
-                          )}
-                        </Radio>
+                          <Radio
+                            value={t.id}
+                            className="relative size-5 m-0 p-0 border-0 rounded-full transition-shadow duration-150"
+                            style={{
+                              backgroundColor: t.swatch,
+                              boxShadow: isSelected
+                                ? `0 0 0 2px var(--color-bg-primary), 0 0 0 3.5px ${t.swatch}`
+                                : "inset 0 0 0 0.5px rgb(0 0 0 / 0.12)",
+                            }}
+                          >
+                            {isSelected && (
+                              <Check className="absolute inset-0 m-auto size-3 text-white" strokeWidth={3} />
+                            )}
+                          </Radio>
                         </Tooltip>
                       );
                     })}
                   </RadioGroup>
                 </SettingRow>
-                <SettingRow label="Inbox view mode">
+                <SettingRow label="Text size">
                   <Select
-                    aria-label="Inbox view mode"
-                    options={INBOX_VIEW_OPTIONS}
-                    value={inboxViewMode}
-                    onValueChange={setInboxViewMode}
-                    className="w-48"
+                    aria-label="Text size"
+                    options={FONT_SCALE_OPTIONS}
+                    value={fontScale}
+                    onValueChange={setFontScale}
+                    className="w-44"
                   />
                 </SettingRow>
                 <ToggleRow
                   label="Reduce motion"
-                  description="Disable animated background effects (fixes flickering on some GPUs)"
                   checked={reduceMotion}
                   onToggle={() => setReduceMotion(!reduceMotion)}
                 />
               </Section>
 
-              <SidebarNavEditor />
-
-              <Section title="Startup">
-                <ToggleRow
-                  label="Launch at login"
-                  description="Start Velo automatically when you log in (minimized to tray)"
-                  checked={autostartEnabled}
-                  onToggle={handleAutostartToggle}
-                />
-              </Section>
-
-              <Section title="Privacy & Security">
+              <Section title="Reading">
+                <SettingRow label="Mark as read">
+                  <Select
+                    aria-label="Mark as read"
+                    options={MARK_AS_READ_OPTIONS}
+                    value={markAsReadBehavior}
+                    onValueChange={setMarkAsReadBehavior}
+                    className="w-44"
+                  />
+                </SettingRow>
                 <ToggleRow
                   label="Block remote images"
-                  description="Hides tracking pixels and remote images until you choose to load them"
+                  description="Stops senders from seeing when you open their mail."
                   checked={blockRemoteImages}
                   onToggle={async () => {
                     const newVal = !blockRemoteImages;
@@ -648,8 +644,7 @@ export function SettingsPage() {
                   }}
                 />
                 <ToggleRow
-                  label="Phishing link detection"
-                  description="Scan message links for phishing indicators and show warnings"
+                  label="Warn about suspicious links"
                   checked={phishingDetectionEnabled}
                   onToggle={async () => {
                     const newVal = !phishingDetectionEnabled;
@@ -658,31 +653,308 @@ export function SettingsPage() {
                   }}
                 />
                 {phishingDetectionEnabled && (
-                  <SettingRow label="Detection sensitivity">
+                  <SettingRow label="Sensitivity">
                     <Select
-                      aria-label="Detection sensitivity"
+                      aria-label="Sensitivity"
                       options={PHISHING_SENSITIVITY_OPTIONS}
                       value={phishingSensitivity}
                       onValueChange={async (val) => {
                         setPhishingSensitivity(val);
                         await setSetting("phishing_sensitivity", val);
                       }}
-                      className="w-48"
+                      className="w-44"
                     />
                   </SettingRow>
                 )}
               </Section>
 
+              <Section title="Sending">
+                <SettingRow label="Default reply">
+                  <Select
+                    aria-label="Default reply"
+                    options={REPLY_MODE_OPTIONS}
+                    value={defaultReplyMode}
+                    onValueChange={setDefaultReplyMode}
+                    className="w-44"
+                  />
+                </SettingRow>
+                <SettingRow label="Undo send">
+                  <Select
+                    aria-label="Undo send"
+                    options={UNDO_DELAY_OPTIONS}
+                    value={undoSendDelay}
+                    onValueChange={handleUndoDelayChange}
+                    className="w-44"
+                  />
+                </SettingRow>
+                <ToggleRow
+                  label="Archive after replying"
+                  checked={sendAndArchive}
+                  onToggle={() => setSendAndArchive(!sendAndArchive)}
+                />
+              </Section>
+
+              <Section title="Notifications">
+                <ToggleRow
+                  label="Show notifications"
+                  checked={notificationsEnabled}
+                  onToggle={handleNotificationsToggle}
+                />
+                {notificationsEnabled && (
+                  <ToggleRow
+                    label="Only important mail"
+                    description="Notify only for the categories and VIPs below."
+                    checked={smartNotifications}
+                    onToggle={async () => {
+                      const newVal = !smartNotifications;
+                      setSmartNotifications(newVal);
+                      await setSetting("smart_notifications", newVal ? "true" : "false");
+                    }}
+                  />
+                )}
+                {notificationsEnabled && smartNotifications && (
+                  <div>
+                    <span className="text-[13px] text-text-primary">Categories</span>
+                    <ToggleGroup
+                      multiple
+                      aria-label="Notify for categories"
+                      value={notifyCategoryValues}
+                      onValueChange={async (values) => {
+                        const next = new Set(values);
+                        setNotifyCategories(next);
+                        await setSetting("notify_categories", [...next].join(","));
+                      }}
+                      className="flex flex-wrap gap-1.5 mt-2"
+                    >
+                      {NOTIFY_CATEGORIES.map((cat) => (
+                        <Toggle key={cat} value={cat} className={CHIP_TOGGLE}>
+                          {cat}
+                        </Toggle>
+                      ))}
+                    </ToggleGroup>
+                  </div>
+                )}
+                {notificationsEnabled && smartNotifications && (
+                  <div>
+                    <span className="text-[13px] text-text-primary">VIP senders</span>
+                    <p className="text-[11px] leading-[1.4] text-text-tertiary mt-0.5">Always notify, whatever the category.</p>
+                    {vipSenders.length > 0 && (
+                      <ul className="mt-2">
+                        {vipSenders.map((vip) => (
+                          <li key={vip.email_address} className="group flex h-7 items-center justify-between gap-3">
+                            <span className="text-[12px] text-text-secondary truncate">
+                              {vip.display_name ? `${vip.display_name} (${vip.email_address})` : vip.email_address}
+                            </span>
+                            <Button
+                              variant="ghost"
+                              size="xs"
+                              onClick={async () => {
+                                const activeId = accounts.find((a) => a.isActive)?.id;
+                                if (!activeId) return;
+                                const { removeVipSender } = await import("@/services/db/notificationVips");
+                                await removeVipSender(activeId, vip.email_address);
+                                setVipSenders((prev) => prev.filter((v) => v.email_address !== vip.email_address));
+                              }}
+                              className={DANGER_LINK}
+                            >
+                              Remove
+                            </Button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    <div className="flex gap-2 mt-2">
+                      <TextField
+                        type="email"
+                        aria-label="VIP sender email"
+                        value={newVipEmail}
+                        onChange={(e) => setNewVipEmail(e.target.value)}
+                        placeholder="Add an email address"
+                        className="flex-1"
+                        inputClassName="h-7 text-[12px]"
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") handleAddVip();
+                        }}
+                      />
+                      <Button
+                        variant="secondary"
+                        onClick={handleAddVip}
+                        disabled={!newVipEmail.trim()}
+                        className={OUTLINE_BUTTON}
+                      >
+                        Add
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </Section>
+
+              <Section title="Startup">
+                <ToggleRow
+                  label="Open at login"
+                  description="Starts minimized to the tray."
+                  checked={autostartEnabled}
+                  onToggle={handleAutostartToggle}
+                />
+              </Section>
+            </TabsPanel>
+
+            <TabsPanel value="accounts" className="space-y-7">
+              <Section title="Mail Accounts">
+                {mailAccounts.length === 0 ? (
+                  <p className="text-[13px] text-text-tertiary">No mail accounts</p>
+                ) : (
+                  mailAccounts.map((account) => {
+                    const providerLabel = account.provider === "imap" ? "IMAP" : "Gmail";
+                    return (
+                      <div key={account.id} className="flex items-center justify-between gap-4">
+                        <div className="min-w-0">
+                          <div className="text-[13px] font-medium text-text-primary truncate">
+                            {account.displayName ?? account.email}
+                          </div>
+                          <div className="text-[12px] text-text-tertiary truncate">
+                            {account.email} · {providerLabel}
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-3">
+                          <Button
+                            variant="ghost"
+                            size="xs"
+                            onClick={() => handleReauthorizeAccount(account.id, account.email)}
+                            disabled={reauthStatus[account.id] === "authorizing"}
+                            className={ACCENT_LINK}
+                          >
+                            {reauthStatus[account.id] === "authorizing" && "Waiting..."}
+                            {reauthStatus[account.id] === "done" && "Done"}
+                            {reauthStatus[account.id] === "error" && "Failed"}
+                            {(!reauthStatus[account.id] || reauthStatus[account.id] === "idle") && "Sign In Again"}
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="xs"
+                            onClick={() => handleResyncAccount(account.id)}
+                            disabled={resyncStatus[account.id] === "syncing"}
+                            className={ACCENT_LINK}
+                          >
+                            {resyncStatus[account.id] === "syncing" && "Resyncing..."}
+                            {resyncStatus[account.id] === "done" && "Done"}
+                            {resyncStatus[account.id] === "error" && "Failed"}
+                            {(!resyncStatus[account.id] || resyncStatus[account.id] === "idle") && "Resync"}
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="xs"
+                            onClick={() => handleRemoveAccount(account.id)}
+                            className={DANGER_LINK}
+                          >
+                            Remove
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </Section>
+
+              <SendAsAliasesSection />
+
+              {calendarAccounts.length > 0 && (
+                <Section title="Calendar Accounts">
+                  {calendarAccounts.map((account) => (
+                    <div key={account.id} className="flex items-center justify-between gap-4">
+                      <div className="min-w-0">
+                        <div className="text-[13px] font-medium text-text-primary truncate">
+                          {account.displayName ?? account.email}
+                        </div>
+                        <div className="text-[12px] text-text-tertiary truncate">{account.email} · CalDAV</div>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        onClick={() => handleRemoveAccount(account.id)}
+                        className={DANGER_LINK}
+                      >
+                        Remove
+                      </Button>
+                    </div>
+                  ))}
+                </Section>
+              )}
+
+              <ImapCalDavSection />
+
+              <Section title="Sync">
+                <div className="flex min-h-7 items-center justify-between gap-4">
+                  <span className="text-[13px] text-text-primary">Check for new mail</span>
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    icon={<RefreshCw size={14} className={isSyncing ? "animate-spin" : ""} />}
+                    onClick={handleManualSync}
+                    disabled={isSyncing || accounts.length === 0}
+                    className={OUTLINE_BUTTON}
+                  >
+                    {isSyncing ? "Syncing..." : "Sync Now"}
+                  </Button>
+                </div>
+                <SettingRow label="Check automatically" description="Also when you return to Velo, or press ⌘R.">
+                  <Select
+                    aria-label="Check automatically"
+                    options={SYNC_INTERVAL_OPTIONS}
+                    value={syncInterval}
+                    onValueChange={async (val) => {
+                      setSyncInterval(val);
+                      setSyncIntervalSeconds(Number(val));
+                      await setSetting(SYNC_INTERVAL_SETTING, val);
+                    }}
+                    className="w-44"
+                  />
+                </SettingRow>
+                <SettingRow label="Download mail from" description="Applies on the next full resync.">
+                  <Select
+                    aria-label="Download mail from"
+                    options={SYNC_PERIOD_OPTIONS}
+                    value={syncPeriodDays}
+                    onValueChange={async (val) => {
+                      setSyncPeriodDays(val);
+                      await setSetting("sync_period_days", val);
+                    }}
+                    className="w-44"
+                  />
+                </SettingRow>
+                <div className="flex min-h-7 items-center justify-between gap-4">
+                  <div className="min-w-0">
+                    <span className="text-[13px] text-text-primary">Full resync</span>
+                    <p className="text-[11px] leading-[1.4] text-text-tertiary mt-0.5">Downloads all mail again.</p>
+                  </div>
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    onClick={handleForceFullSync}
+                    disabled={isSyncing || accounts.length === 0}
+                    className={OUTLINE_BUTTON}
+                  >
+                    {isSyncing ? "Syncing..." : "Resync All"}
+                  </Button>
+                </div>
+                <SyncOfflineRows />
+              </Section>
+
+              <Section title="Google Connections">
+                <GoogleConnectionsSection />
+              </Section>
+
               <Section title="Storage">
-                <div className="flex items-center justify-between">
+                <div className="flex min-h-7 items-center justify-between gap-4">
                   <div>
                     <span className="text-[13px] text-text-primary">Attachment cache</span>
-                    <p className="text-xs text-text-tertiary mt-0.5">
+                    <p className="text-[11px] leading-[1.4] text-text-tertiary mt-0.5 tabular-nums">
                       {cacheSizeMb !== null ? `${cacheSizeMb} MB used` : "Calculating..."}
                     </p>
                   </div>
                   <Button
                     variant="secondary"
+                    size="md"
                     onClick={async () => {
                       setClearingCache(true);
                       try {
@@ -698,344 +970,25 @@ export function SettingsPage() {
                     disabled={clearingCache}
                     className={OUTLINE_BUTTON}
                   >
-                    {clearingCache ? "Clearing..." : "Clear Cache"}
+                    {clearingCache ? "Clearing..." : "Clear"}
                   </Button>
                 </div>
-                <SettingRow label="Max cache size">
+                <SettingRow label="Cache limit">
                   <Select
-                    aria-label="Max cache size"
+                    aria-label="Cache limit"
                     options={CACHE_SIZE_OPTIONS}
                     value={cacheMaxMb}
                     onValueChange={async (val) => {
                       setCacheMaxMb(val);
                       await setSetting("attachment_cache_max_mb", val);
                     }}
-                    className="w-48"
-                  />
-                </SettingRow>
-              </Section>
-            </TabsPanel>
-
-            <TabsPanel value="notifications" className="space-y-6">
-              <Section title="Notifications">
-                <ToggleRow
-                  label="Enable notifications"
-                  checked={notificationsEnabled}
-                  onToggle={handleNotificationsToggle}
-                />
-                <ToggleRow
-                  label="Smart notifications"
-                  description="Only notify for selected categories and VIP senders"
-                  checked={smartNotifications}
-                  onToggle={async () => {
-                    const newVal = !smartNotifications;
-                    setSmartNotifications(newVal);
-                    await setSetting("smart_notifications", newVal ? "true" : "false");
-                  }}
-                />
-              </Section>
-
-              {smartNotifications && (
-                <>
-                  <Section title="Category Filters">
-                    <div>
-                      <span className="text-[13px] text-text-primary">Notify for categories</span>
-                      <ToggleGroup
-                        multiple
-                        aria-label="Notify for categories"
-                        value={notifyCategoryValues}
-                        onValueChange={async (values) => {
-                          const next = new Set(values);
-                          setNotifyCategories(next);
-                          await setSetting("notify_categories", [...next].join(","));
-                        }}
-                        className="flex flex-wrap gap-2 mt-2"
-                      >
-                        {NOTIFY_CATEGORIES.map((cat) => (
-                          <Toggle key={cat} value={cat} className={CHIP_TOGGLE}>
-                            {cat}
-                          </Toggle>
-                        ))}
-                      </ToggleGroup>
-                    </div>
-                  </Section>
-
-                  <Section title="VIP Senders">
-                    <p className="text-xs text-text-tertiary mb-2">
-                      These senders always trigger notifications regardless of category
-                    </p>
-                    <div className="space-y-1.5">
-                      {vipSenders.map((vip) => (
-                        <div key={vip.email_address} className="flex items-center justify-between py-1">
-                          <span className="text-xs text-text-primary truncate">
-                            {vip.display_name ? `${vip.display_name} (${vip.email_address})` : vip.email_address}
-                          </span>
-                          <Button
-                            variant="ghost"
-                            size="xs"
-                            onClick={async () => {
-                              const activeId = accounts.find((a) => a.isActive)?.id;
-                              if (!activeId) return;
-                              const { removeVipSender } = await import("@/services/db/notificationVips");
-                              await removeVipSender(activeId, vip.email_address);
-                              setVipSenders((prev) => prev.filter((v) => v.email_address !== vip.email_address));
-                            }}
-                            className={cx(DANGER_LINK, "ml-2")}
-                          >
-                            Remove
-                          </Button>
-                        </div>
-                      ))}
-                    </div>
-                    <div className="flex gap-2 mt-2">
-                      <TextField
-                        type="email"
-                        aria-label="VIP sender email"
-                        value={newVipEmail}
-                        onChange={(e) => setNewVipEmail(e.target.value)}
-                        placeholder="email@example.com"
-                        className="flex-1"
-                        inputClassName="h-7 text-xs"
-                        onKeyDown={async (e) => {
-                          if (e.key !== "Enter" || !newVipEmail.trim()) return;
-                          const activeId = accounts.find((a) => a.isActive)?.id;
-                          if (!activeId) return;
-                          const { addVipSender } = await import("@/services/db/notificationVips");
-                          await addVipSender(activeId, newVipEmail.trim());
-                          setVipSenders((prev) => [...prev, { email_address: newVipEmail.trim().toLowerCase(), display_name: null }]);
-                          setNewVipEmail("");
-                        }}
-                      />
-                      <Button
-                        variant="primary"
-                        onClick={async () => {
-                          if (!newVipEmail.trim()) return;
-                          const activeId = accounts.find((a) => a.isActive)?.id;
-                          if (!activeId) return;
-                          const { addVipSender } = await import("@/services/db/notificationVips");
-                          await addVipSender(activeId, newVipEmail.trim());
-                          setVipSenders((prev) => [...prev, { email_address: newVipEmail.trim().toLowerCase(), display_name: null }]);
-                          setNewVipEmail("");
-                        }}
-                        disabled={!newVipEmail.trim()}
-                      >
-                        Add
-                      </Button>
-                    </div>
-                  </Section>
-                </>
-              )}
-            </TabsPanel>
-
-            <TabsPanel value="composing" className="space-y-6">
-              <Section title="Sending">
-                <SettingRow label="Undo send delay">
-                  <Select
-                    aria-label="Undo send delay"
-                    options={UNDO_DELAY_OPTIONS}
-                    value={undoSendDelay}
-                    onValueChange={handleUndoDelayChange}
-                    className="w-48"
-                  />
-                </SettingRow>
-                <ToggleRow
-                  label="Send and archive"
-                  description="Automatically archive threads after sending a reply"
-                  checked={sendAndArchive}
-                  onToggle={() => setSendAndArchive(!sendAndArchive)}
-                />
-              </Section>
-
-              <Section title="Behavior">
-                <SettingRow label="Default reply action">
-                  <Select
-                    aria-label="Default reply action"
-                    options={REPLY_MODE_OPTIONS}
-                    value={defaultReplyMode}
-                    onValueChange={setDefaultReplyMode}
-                    className="w-48"
-                  />
-                </SettingRow>
-                <SettingRow label="Mark as read">
-                  <Select
-                    aria-label="Mark as read"
-                    options={MARK_AS_READ_OPTIONS}
-                    value={markAsReadBehavior}
-                    onValueChange={setMarkAsReadBehavior}
-                    className="w-48"
+                    className="w-44"
                   />
                 </SettingRow>
               </Section>
 
-              <Section title="Signatures">
-                <SignatureEditor />
-              </Section>
-
-              <Section title="Templates">
-                <TemplateEditor />
-              </Section>
-            </TabsPanel>
-
-            <TabsPanel value="mail-rules" className="space-y-6">
-              <Section title="Labels">
-                <p className="text-xs text-text-tertiary mb-3">
-                  Create, rename, recolor, delete, or reorder your Gmail labels.
-                </p>
-                <LabelEditor />
-              </Section>
-
-              <Section title="Filters">
-                <p className="text-xs text-text-tertiary mb-3">
-                  Filters automatically apply actions to new incoming emails during sync.
-                </p>
-                <FilterEditor />
-              </Section>
-
-              <Section title="Smart Labels">
-                <p className="text-xs text-text-tertiary mb-3">
-                  Describe what emails should get a label using plain English. AI automatically labels matching emails during sync.
-                </p>
-                <SmartLabelEditor />
-              </Section>
-
-              <Section title="Smart Folders">
-                <p className="text-xs text-text-tertiary mb-3">
-                  Smart folders are saved searches that automatically show matching emails. Use search operators like <code className="bg-bg-tertiary px-1 rounded">is:unread</code>, <code className="bg-bg-tertiary px-1 rounded">from:</code>, <code className="bg-bg-tertiary px-1 rounded">has:attachment</code>, <code className="bg-bg-tertiary px-1 rounded">after:</code>.
-                </p>
-                <SmartFolderEditor />
-              </Section>
-
-              <Section title="Quick Steps">
-                <p className="text-xs text-text-tertiary mb-3">
-                  Quick steps let you chain multiple actions together into a single click.
-                  Apply them from the right-click menu on any thread.
-                </p>
-                <QuickStepEditor />
-              </Section>
-            </TabsPanel>
-
-            <TabsPanel value="people" className="space-y-6">
-              <Section title="Contacts">
-                <p className="text-xs text-text-tertiary mb-3">
-                  Contacts are automatically added when you send or receive emails. Edit display names or remove contacts below.
-                </p>
-                <ContactEditor />
-              </Section>
-
-              <Section title="Subscriptions">
-                <p className="text-xs text-text-tertiary mb-3">
-                  View all detected newsletter and promotional senders. Unsubscribe using RFC 8058 one-click POST, mailto, or browser fallback.
-                </p>
-                <SubscriptionManager />
-              </Section>
-            </TabsPanel>
-
-            <TabsPanel value="accounts" className="space-y-6">
-              <Section title="Mail Accounts">
-                {accounts.filter((a) => a.provider !== "caldav").length === 0 ? (
-                  <p className="text-[13px] text-text-tertiary">
-                    No mail accounts connected
-                  </p>
-                ) : (
-                  <div className="space-y-2">
-                    {accounts.filter((a) => a.provider !== "caldav").map((account) => {
-                      const providerLabel = account.provider === "imap" ? "IMAP" : "Gmail";
-                      return (
-                        <div
-                          key={account.id}
-                          className="flex items-center justify-between py-1.5"
-                        >
-                          <div>
-                            <div className="text-[13px] font-medium text-text-primary flex items-center gap-2">
-                              {account.displayName ?? account.email}
-                              <span className="text-[0.6rem] font-medium px-1.5 py-0.5 rounded-full bg-bg-tertiary text-text-tertiary">
-                                {providerLabel}
-                              </span>
-                            </div>
-                            <div className="text-xs text-text-tertiary">
-                              {account.email}
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-3">
-                            <Button
-                              variant="ghost"
-                              size="xs"
-                              onClick={() => handleReauthorizeAccount(account.id, account.email)}
-                              disabled={reauthStatus[account.id] === "authorizing"}
-                              className={ACCENT_LINK}
-                            >
-                              {reauthStatus[account.id] === "authorizing" && "Waiting..."}
-                              {reauthStatus[account.id] === "done" && "Done!"}
-                              {reauthStatus[account.id] === "error" && "Failed"}
-                              {(!reauthStatus[account.id] || reauthStatus[account.id] === "idle") && "Re-authorize"}
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="xs"
-                              onClick={() => handleResyncAccount(account.id)}
-                              disabled={resyncStatus[account.id] === "syncing"}
-                              className={ACCENT_LINK}
-                            >
-                              {resyncStatus[account.id] === "syncing" && "Resyncing..."}
-                              {resyncStatus[account.id] === "done" && "Done!"}
-                              {resyncStatus[account.id] === "error" && "Failed"}
-                              {(!resyncStatus[account.id] || resyncStatus[account.id] === "idle") && "Resync"}
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="xs"
-                              onClick={() => handleRemoveAccount(account.id)}
-                              className={DANGER_LINK}
-                            >
-                              Remove
-                            </Button>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </Section>
-
-              {accounts.some((a) => a.provider === "caldav") && (
-                <Section title="Calendar Accounts">
-                  <div className="space-y-2">
-                    {accounts.filter((a) => a.provider === "caldav").map((account) => (
-                      <div
-                        key={account.id}
-                        className="flex items-center justify-between py-1.5"
-                      >
-                        <div>
-                          <div className="text-[13px] font-medium text-text-primary flex items-center gap-2">
-                            {account.displayName ?? account.email}
-                            <span className="text-[0.6rem] font-medium px-1.5 py-0.5 rounded-full bg-accent/10 text-accent">
-                              CalDAV
-                            </span>
-                          </div>
-                          <div className="text-xs text-text-tertiary">
-                            {account.email}
-                          </div>
-                        </div>
-                        <Button
-                          variant="ghost"
-                          size="xs"
-                          onClick={() => handleRemoveAccount(account.id)}
-                          className={DANGER_LINK}
-                        >
-                          Remove
-                        </Button>
-                      </div>
-                    ))}
-                  </div>
-                </Section>
-              )}
-
-              <SendAsAliasesSection />
-
-              <ImapCalDavSection />
-
-              <Section title="Google API">
-                <div className="space-y-3">
+              <Disclosure title="Advanced">
+                <Section title="Google OAuth Client">
                   <TextField
                     label="Client ID"
                     size="md"
@@ -1052,101 +1005,63 @@ export function SettingsPage() {
                     onChange={(e) => setClientSecret(e.target.value)}
                     placeholder="Google OAuth Client Secret"
                   />
-                  <Button
-                    variant="primary"
-                    size="md"
-                    onClick={handleSaveApiSettings}
-                    disabled={!clientId.trim()}
-                  >
-                    {apiSettingsSaved ? "Saved!" : "Save"}
-                  </Button>
-                </div>
-              </Section>
-
-              <Section title="Google Connections">
-                <GoogleConnectionsSection />
-              </Section>
-
-              <Section title="Sync">
-                <div className="flex items-center justify-between">
-                  <span className="text-[13px] text-text-primary">
-                    Check for new mail
-                  </span>
-                  <Button
-                    variant="primary"
-                    size="md"
-                    icon={<RefreshCw size={14} className={isSyncing ? "animate-spin" : ""} />}
-                    onClick={handleManualSync}
-                    disabled={isSyncing || accounts.length === 0}
-                  >
-                    {isSyncing ? "Syncing..." : "Sync now"}
-                  </Button>
-                </div>
-                <SettingRow label="Check automatically">
-                  <Select
-                    aria-label="Check automatically"
-                    options={SYNC_INTERVAL_OPTIONS}
-                    value={syncInterval}
-                    onValueChange={async (val) => {
-                      setSyncInterval(val);
-                      setSyncIntervalSeconds(Number(val));
-                      await setSetting(SYNC_INTERVAL_SETTING, val);
-                    }}
-                    className="w-48"
-                  />
-                </SettingRow>
-                <p className="text-xs text-text-tertiary">
-                  Also checks when you return to the window, or press ⌘R.
-                </p>
-                <div className="flex items-center justify-between">
-                  <div>
-                    <span className="text-[13px] text-text-primary">
-                      Full resync
-                    </span>
-                    <p className="text-xs text-text-tertiary mt-0.5">
-                      Re-download all emails from scratch
-                    </p>
+                  <div className="flex justify-end">
+                    <Button
+                      variant="primary"
+                      size="md"
+                      onClick={handleSaveApiSettings}
+                      disabled={!clientId.trim()}
+                    >
+                      {apiSettingsSaved ? "Saved" : "Save"}
+                    </Button>
                   </div>
-                  <Button
-                    variant="secondary"
-                    size="md"
-                    icon={<RefreshCw size={14} className={isSyncing ? "animate-spin" : ""} />}
-                    onClick={handleForceFullSync}
-                    disabled={isSyncing || accounts.length === 0}
-                    className={OUTLINE_BUTTON}
-                  >
-                    {isSyncing ? "Syncing..." : "Full resync"}
-                  </Button>
-                </div>
-              </Section>
-
-              <Section title="Sync Period">
-                <SettingRow label="Sync emails from">
-                  <Select
-                    aria-label="Sync emails from"
-                    options={SYNC_PERIOD_OPTIONS}
-                    value={syncPeriodDays}
-                    onValueChange={async (val) => {
-                      setSyncPeriodDays(val);
-                      await setSetting("sync_period_days", val);
-                    }}
-                    className="w-48"
-                  />
-                </SettingRow>
-                <p className="text-xs text-text-tertiary">
-                  Changes apply on the next full resync.
-                </p>
-              </Section>
-
-              <SyncOfflineSection />
+                </Section>
+              </Disclosure>
             </TabsPanel>
 
-            <TabsPanel value="ai" className="space-y-6">
+            <TabsPanel value="mail" className="space-y-7">
+              <Section title="Signatures">
+                <SignatureEditor />
+              </Section>
+
+              <Section title="Templates">
+                <TemplateEditor />
+              </Section>
+
+              <Section title="Labels">
+                <LabelEditor />
+              </Section>
+
+              <Section title="Filters" description="Applied to new mail as it arrives.">
+                <FilterEditor />
+              </Section>
+
+              <Section title="Smart Labels" description="Describe the mail in plain English and AI labels it during sync.">
+                <SmartLabelEditor />
+              </Section>
+
+              <Section title="Smart Folders" description="Saved searches, such as is:unread, from:, has:attachment or after:.">
+                <SmartFolderEditor />
+              </Section>
+
+              <Section title="Quick Steps" description="Several actions in one click, from a thread's right-click menu.">
+                <QuickStepEditor />
+              </Section>
+
+              <Section title="Contacts">
+                <ContactEditor />
+              </Section>
+
+              <Section title="Subscriptions" description="Newsletters and promotional senders you can unsubscribe from.">
+                <SubscriptionManager />
+              </Section>
+
+              <SidebarNavEditor />
+            </TabsPanel>
+
+            <TabsPanel value="ai" className="space-y-7">
               <Section title="Provider">
-                <p className="text-xs text-text-tertiary mb-3">
-                  Choose which AI provider to use for summarization, compose assistance, and smart categorization.
-                </p>
-                <SettingRow label="AI Provider">
+                <SettingRow label="Provider" description={AI_PROVIDER_NOTES[aiProvider]}>
                   <Select
                     aria-label="AI Provider"
                     options={AI_PROVIDER_OPTIONS}
@@ -1158,22 +1073,12 @@ export function SettingsPage() {
                       const { clearProviderClients } = await import("@/services/ai/providerManager");
                       clearProviderClients();
                     }}
-                    className="w-48"
+                    className="w-52"
                   />
                 </SettingRow>
-                <p className="text-xs text-text-tertiary">
-                  {aiProvider === "claude" && `Uses ${PROVIDER_MODELS.claude.find((m) => m.id === claudeModel)?.label ?? claudeModel}.`}
-                  {aiProvider === "openai" && `Uses ${PROVIDER_MODELS.openai.find((m) => m.id === openaiModel)?.label ?? openaiModel}.`}
-                  {aiProvider === "gemini" && `Uses ${PROVIDER_MODELS.gemini.find((m) => m.id === geminiModel)?.label ?? geminiModel}.`}
-                  {aiProvider === "claude_code" && "Uses your Claude subscription through the Claude Code CLI installed on this Mac. No API key required."}
-                  {aiProvider === "ollama" && "Connect to a local Ollama or LMStudio server. No API key required."}
-                  {aiProvider === "copilot" && `Uses ${PROVIDER_MODELS.copilot.find((m) => m.id === copilotModel)?.label ?? copilotModel}. Requires a GitHub PAT with models:read permission.`}
-                </p>
-              </Section>
 
-              {aiProvider === "claude_code" ? (
-                <Section title="Claude Code">
-                  <div className="space-y-3">
+                {aiProvider === "claude_code" ? (
+                  <>
                     <SettingRow label="Model">
                       <Select
                         aria-label="Model"
@@ -1185,43 +1090,24 @@ export function SettingsPage() {
                           const { clearProviderClients } = await import("@/services/ai/providerManager");
                           clearProviderClients();
                         }}
-                        className="w-48"
+                        className="w-52"
                       />
                     </SettingRow>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center justify-end gap-3">
+                      {testResult}
                       <Button
                         variant="secondary"
                         size="md"
-                        onClick={async () => {
-                          setAiTesting(true);
-                          setAiTestResult(null);
-                          try {
-                            const { testConnection } = await import("@/services/ai/aiService");
-                            const ok = await testConnection();
-                            setAiTestResult(ok ? "success" : "fail");
-                          } catch {
-                            setAiTestResult("fail");
-                          } finally {
-                            setAiTesting(false);
-                          }
-                        }}
+                        onClick={handleTestConnection}
                         disabled={aiTesting}
                         className={OUTLINE_BUTTON}
                       >
                         {aiTesting ? "Testing..." : "Test Connection"}
                       </Button>
-                      {aiTestResult === "success" && (
-                        <span className="text-xs text-success">Connected!</span>
-                      )}
-                      {aiTestResult === "fail" && (
-                        <span className="text-xs text-danger">Connection failed. Run `claude` in a terminal and sign in.</span>
-                      )}
                     </div>
-                  </div>
-                </Section>
-              ) : aiProvider === "ollama" ? (
-                <Section title="Local Server">
-                  <div className="space-y-3">
+                  </>
+                ) : aiProvider === "ollama" ? (
+                  <>
                     <TextField
                       label="Server URL"
                       size="md"
@@ -1230,13 +1116,23 @@ export function SettingsPage() {
                       placeholder="http://localhost:11434"
                     />
                     <TextField
-                      label="Model Name"
+                      label="Model"
                       size="md"
                       value={ollamaModel}
                       onChange={(e) => setOllamaModel(e.target.value)}
                       placeholder="llama3.2"
                     />
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center justify-end gap-3">
+                      {testResult}
+                      <Button
+                        variant="secondary"
+                        size="md"
+                        onClick={handleTestConnection}
+                        disabled={!ollamaServerUrl.trim() || !ollamaModel.trim() || aiTesting}
+                        className={OUTLINE_BUTTON}
+                      >
+                        {aiTesting ? "Testing..." : "Test Connection"}
+                      </Button>
                       <Button
                         variant="primary"
                         size="md"
@@ -1250,69 +1146,12 @@ export function SettingsPage() {
                         }}
                         disabled={!ollamaServerUrl.trim() || !ollamaModel.trim()}
                       >
-                        {aiKeySaved ? "Saved!" : "Save"}
+                        {aiKeySaved ? "Saved" : "Save"}
                       </Button>
-                      <Button
-                        variant="secondary"
-                        size="md"
-                        onClick={async () => {
-                          setAiTesting(true);
-                          setAiTestResult(null);
-                          try {
-                            const { testConnection } = await import("@/services/ai/aiService");
-                            const ok = await testConnection();
-                            setAiTestResult(ok ? "success" : "fail");
-                          } catch {
-                            setAiTestResult("fail");
-                          } finally {
-                            setAiTesting(false);
-                          }
-                        }}
-                        disabled={!ollamaServerUrl.trim() || !ollamaModel.trim() || aiTesting}
-                        className={OUTLINE_BUTTON}
-                      >
-                        {aiTesting ? "Testing..." : "Test Connection"}
-                      </Button>
-                      {aiTestResult === "success" && (
-                        <span className="text-xs text-success">Connected!</span>
-                      )}
-                      {aiTestResult === "fail" && (
-                        <span className="text-xs text-danger">Connection failed</span>
-                      )}
                     </div>
-                  </div>
-                </Section>
-              ) : (
-                <Section title="API Key">
-                  <div className="space-y-3">
-                    <TextField
-                      label={
-                        aiProvider === "claude" ? "Anthropic API Key"
-                        : aiProvider === "openai" ? "OpenAI API Key"
-                        : aiProvider === "copilot" ? "GitHub Personal Access Token"
-                        : "Google AI API Key"
-                      }
-                      size="md"
-                      type="password"
-                      value={
-                        aiProvider === "claude" ? claudeApiKey
-                        : aiProvider === "openai" ? openaiApiKey
-                        : aiProvider === "copilot" ? copilotApiKey
-                        : geminiApiKey
-                      }
-                      onChange={(e) => {
-                        if (aiProvider === "claude") setClaudeApiKey(e.target.value);
-                        else if (aiProvider === "openai") setOpenaiApiKey(e.target.value);
-                        else if (aiProvider === "copilot") setCopilotApiKey(e.target.value);
-                        else setGeminiApiKey(e.target.value);
-                      }}
-                      placeholder={
-                        aiProvider === "claude" ? "sk-ant-..."
-                        : aiProvider === "openai" ? "sk-..."
-                        : aiProvider === "copilot" ? "ghp_..."
-                        : "AI..."
-                      }
-                    />
+                  </>
+                ) : (
+                  <>
                     <SettingRow label="Model">
                       <Select
                         aria-label="Model"
@@ -1338,10 +1177,53 @@ export function SettingsPage() {
                           const { clearProviderClients } = await import("@/services/ai/providerManager");
                           clearProviderClients();
                         }}
-                        className="w-48"
+                        className="w-52"
                       />
                     </SettingRow>
-                    <div className="flex items-center gap-2">
+                    <TextField
+                      label={
+                        aiProvider === "claude" ? "Anthropic API key"
+                        : aiProvider === "openai" ? "OpenAI API key"
+                        : aiProvider === "copilot" ? "GitHub personal access token"
+                        : "Google AI API key"
+                      }
+                      size="md"
+                      type="password"
+                      value={
+                        aiProvider === "claude" ? claudeApiKey
+                        : aiProvider === "openai" ? openaiApiKey
+                        : aiProvider === "copilot" ? copilotApiKey
+                        : geminiApiKey
+                      }
+                      onChange={(e) => {
+                        if (aiProvider === "claude") setClaudeApiKey(e.target.value);
+                        else if (aiProvider === "openai") setOpenaiApiKey(e.target.value);
+                        else if (aiProvider === "copilot") setCopilotApiKey(e.target.value);
+                        else setGeminiApiKey(e.target.value);
+                      }}
+                      placeholder={
+                        aiProvider === "claude" ? "sk-ant-..."
+                        : aiProvider === "openai" ? "sk-..."
+                        : aiProvider === "copilot" ? "ghp_..."
+                        : "AI..."
+                      }
+                    />
+                    <div className="flex items-center justify-end gap-3">
+                      {testResult}
+                      <Button
+                        variant="secondary"
+                        size="md"
+                        onClick={handleTestConnection}
+                        disabled={
+                          !(aiProvider === "claude" ? claudeApiKey.trim()
+                          : aiProvider === "openai" ? openaiApiKey.trim()
+                          : aiProvider === "copilot" ? copilotApiKey.trim()
+                          : geminiApiKey.trim()) || aiTesting
+                        }
+                        className={OUTLINE_BUTTON}
+                      >
+                        {aiTesting ? "Testing..." : "Test Connection"}
+                      </Button>
                       <Button
                         variant="primary"
                         size="md"
@@ -1372,49 +1254,17 @@ export function SettingsPage() {
                           : geminiApiKey.trim())
                         }
                       >
-                        {aiKeySaved ? "Saved!" : "Save Key"}
+                        {aiKeySaved ? "Saved" : "Save Key"}
                       </Button>
-                      <Button
-                        variant="secondary"
-                        size="md"
-                        onClick={async () => {
-                          setAiTesting(true);
-                          setAiTestResult(null);
-                          try {
-                            const { testConnection } = await import("@/services/ai/aiService");
-                            const ok = await testConnection();
-                            setAiTestResult(ok ? "success" : "fail");
-                          } catch {
-                            setAiTestResult("fail");
-                          } finally {
-                            setAiTesting(false);
-                          }
-                        }}
-                        disabled={
-                          !(aiProvider === "claude" ? claudeApiKey.trim()
-                          : aiProvider === "openai" ? openaiApiKey.trim()
-                          : aiProvider === "copilot" ? copilotApiKey.trim()
-                          : geminiApiKey.trim()) || aiTesting
-                        }
-                        className={OUTLINE_BUTTON}
-                      >
-                        {aiTesting ? "Testing..." : "Test Connection"}
-                      </Button>
-                      {aiTestResult === "success" && (
-                        <span className="text-xs text-success">Connected!</span>
-                      )}
-                      {aiTestResult === "fail" && (
-                        <span className="text-xs text-danger">Connection failed</span>
-                      )}
                     </div>
-                  </div>
-                </Section>
-              )}
+                  </>
+                )}
+              </Section>
 
               <Section title="Features">
                 <ToggleRow
-                  label="Enable AI features"
-                  description="Master toggle for all AI functionality"
+                  label="AI features"
+                  description="Turns all AI features on or off."
                   checked={aiEnabled}
                   onToggle={async () => {
                     const newVal = !aiEnabled;
@@ -1423,8 +1273,7 @@ export function SettingsPage() {
                   }}
                 />
                 <ToggleRow
-                  label="Auto-categorize inbox"
-                  description="Use AI to refine rule-based categorization"
+                  label="Sort inbox with AI"
                   checked={aiAutoCategorize}
                   onToggle={async () => {
                     const newVal = !aiAutoCategorize;
@@ -1433,8 +1282,7 @@ export function SettingsPage() {
                   }}
                 />
                 <ToggleRow
-                  label="Auto-summarize threads"
-                  description="Show AI summaries on multi-message threads"
+                  label="Summarize threads"
                   checked={aiAutoSummarize}
                   onToggle={async () => {
                     const newVal = !aiAutoSummarize;
@@ -1442,16 +1290,8 @@ export function SettingsPage() {
                     await setSetting("ai_auto_summarize", newVal ? "true" : "false");
                   }}
                 />
-              </Section>
-
-              <Section title="Triage">
-                <TriageSettings />
-              </Section>
-
-              <Section title="Auto-Draft Replies">
                 <ToggleRow
                   label="Suggested replies"
-                  description="Show AI-written quick replies under a thread"
                   checked={aiSmartRepliesEnabled}
                   onToggle={async () => {
                     const newVal = !aiSmartRepliesEnabled;
@@ -1460,8 +1300,7 @@ export function SettingsPage() {
                   }}
                 />
                 <ToggleRow
-                  label="Auto-draft replies"
-                  description="Pre-populate the reply editor with an AI-generated draft"
+                  label="Draft replies automatically"
                   checked={aiAutoDraftEnabled}
                   onToggle={async () => {
                     const newVal = !aiAutoDraftEnabled;
@@ -1470,8 +1309,8 @@ export function SettingsPage() {
                   }}
                 />
                 <ToggleRow
-                  label="Learn writing style"
-                  description="Analyze your sent emails to match your tone and voice"
+                  label="Write in my style"
+                  description="Learns your tone from mail you've sent."
                   checked={aiWritingStyleEnabled}
                   onToggle={async () => {
                     const newVal = !aiWritingStyleEnabled;
@@ -1480,13 +1319,8 @@ export function SettingsPage() {
                   }}
                 />
                 {aiWritingStyleEnabled && (
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <span className="text-[13px] text-text-primary">Writing style profile</span>
-                      <p className="text-xs text-text-tertiary mt-0.5">
-                        Reanalyze your writing style from recent sent emails
-                      </p>
-                    </div>
+                  <div className="flex min-h-7 items-center justify-between gap-4">
+                    <span className="text-[13px] text-text-primary">Writing style</span>
                     <Button
                       variant="secondary"
                       size="md"
@@ -1510,51 +1344,47 @@ export function SettingsPage() {
                       disabled={styleAnalyzing}
                       className={OUTLINE_BUTTON}
                     >
-                      {styleAnalyzing ? "Analyzing..." : styleAnalyzeDone ? "Done!" : "Reanalyze"}
+                      {styleAnalyzing ? "Analyzing..." : styleAnalyzeDone ? "Done" : "Relearn"}
                     </Button>
                   </div>
                 )}
               </Section>
 
-              <Section title="Categories">
-                <p className="text-xs text-text-tertiary mb-1">
-                  Incoming emails are automatically sorted using rule-based heuristics (Gmail labels, sender domain, headers). When AI is enabled, it refines results for better accuracy.
-                </p>
-                <p className="text-xs text-text-tertiary mb-3">
-                  Enable auto-archive to skip the inbox for specific categories.
-                </p>
-                {(["Updates", "Promotions", "Social", "Newsletters"] as const).map((cat) => (
-                  <ToggleRow
-                    key={cat}
-                    label={`Auto-archive ${cat}`}
-                    description={`Skip inbox for ${cat.toLowerCase()} emails`}
-                    checked={autoArchiveCategories.has(cat)}
-                    onToggle={async () => {
-                      const next = new Set(autoArchiveCategories);
-                      if (next.has(cat)) next.delete(cat);
-                      else next.add(cat);
+              <Section title="Triage">
+                <TriageSettings />
+              </Section>
+
+              <Section
+                title="Categories"
+                description="Bundle collapses a category into one inbox row; Schedule delivers it at set times."
+              >
+                <div>
+                  <span className="text-[13px] text-text-primary">Skip the inbox for</span>
+                  <ToggleGroup
+                    multiple
+                    aria-label="Skip the inbox for"
+                    value={autoArchiveValues}
+                    onValueChange={async (values) => {
+                      const next = new Set(values);
                       setAutoArchiveCategories(next);
                       await setSetting("auto_archive_categories", [...next].join(","));
                     }}
-                  />
-                ))}
-              </Section>
-
-              <Section title="Bundling & Delivery Schedules">
-                <p className="text-xs text-text-tertiary mb-3">
-                  Collapse categories into a single row in the inbox. Optionally set a delivery schedule to batch emails.
-                </p>
+                    className="flex flex-wrap gap-1.5 mt-2"
+                  >
+                    {AUTO_ARCHIVE_CATEGORIES.map((cat) => (
+                      <Toggle key={cat} value={cat} className={CHIP_TOGGLE}>
+                        {cat}
+                      </Toggle>
+                    ))}
+                  </ToggleGroup>
+                </div>
                 <BundleSettings />
               </Section>
             </TabsPanel>
 
-            <TabsPanel value="about" className="space-y-6">
-              <DeveloperTab />
+            <TabsPanel value="about" className="space-y-7">
               <AboutTab />
-            </TabsPanel>
-
-            <TabsPanel value="shortcuts" className="space-y-6">
-              <ShortcutsTab />
+              <ShortcutsSection />
             </TabsPanel>
           </div>
         </div>
@@ -1592,65 +1422,43 @@ function SendAsAliasesSection() {
   };
 
   return (
-    <Section title="Send-As Aliases">
-      <p className="text-xs text-text-tertiary mb-3">
-        These aliases are synced from your Gmail settings. You can select which alias to use as the default sender.
-      </p>
+    <Section title="Send-As Aliases" description="Synced from Gmail. Pick the address new mail is sent from.">
       {aliases.length === 0 ? (
-        <p className="text-[13px] text-text-tertiary">
-          No aliases found. Aliases are fetched from Gmail on startup.
-        </p>
+        <p className="text-[13px] text-text-tertiary">No aliases yet</p>
       ) : (
-        <div className="space-y-2">
-          {aliases.map((alias) => (
-            <div
-              key={alias.id}
-              className="flex items-center justify-between py-1.5"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <Mail size={15} className="text-text-tertiary shrink-0" />
-                <div className="min-w-0">
-                  <div className="text-[13px] font-medium text-text-primary truncate">
-                    {alias.displayName ? `${alias.displayName} <${alias.email}>` : alias.email}
-                  </div>
-                  <div className="flex items-center gap-2 mt-0.5">
-                    {alias.isPrimary && (
-                      <span className="text-[0.625rem] bg-accent/15 text-accent px-1.5 py-0.5 rounded-full">
-                        Primary
-                      </span>
-                    )}
-                    {alias.isDefault && (
-                      <span className="text-[0.625rem] bg-success/15 text-success px-1.5 py-0.5 rounded-full">
-                        Default
-                      </span>
-                    )}
-                    {alias.verificationStatus !== "accepted" && (
-                      <span className="text-[0.625rem] bg-warning/15 text-warning px-1.5 py-0.5 rounded-full">
-                        {alias.verificationStatus}
-                      </span>
-                    )}
-                  </div>
+        aliases.map((alias) => {
+          const status = [
+            alias.isPrimary && "Primary",
+            alias.isDefault && "Default",
+            alias.verificationStatus !== "accepted" && alias.verificationStatus,
+          ].filter(Boolean).join(" · ");
+          return (
+            <div key={alias.id} className="flex items-center justify-between gap-4">
+              <div className="min-w-0">
+                <div className="text-[13px] text-text-primary truncate">
+                  {alias.displayName ? `${alias.displayName} <${alias.email}>` : alias.email}
                 </div>
+                {status && <div className="text-[12px] text-text-tertiary">{status}</div>}
               </div>
               {!alias.isDefault && (
                 <Button
                   variant="ghost"
                   size="xs"
                   onClick={() => handleSetDefault(alias)}
-                  className={cx(ACCENT_LINK, "ml-3")}
+                  className={cx(ACCENT_LINK, "shrink-0")}
                 >
-                  Set as default
+                  Make Default
                 </Button>
               )}
             </div>
-          ))}
-        </div>
+          );
+        })
       )}
     </Section>
   );
 }
 
-function SyncOfflineSection() {
+function SyncOfflineRows() {
   const [pendingCount, setPendingCount] = useState(0);
   const [failedCount, setFailedCount] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -1688,45 +1496,44 @@ function SyncOfflineSection() {
   };
 
   return (
-    <Section title="Sync & Offline">
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <div>
-            <span className="text-[13px] text-text-primary">Pending operations</span>
-            <p className="text-xs text-text-tertiary mt-0.5">
-              Changes waiting to sync to the server
-            </p>
-          </div>
-          <span className="text-[13px] font-mono text-text-primary">{pendingCount}</span>
-        </div>
-
-        <div className="flex items-center justify-between">
-          <div>
-            <span className="text-[13px] text-text-primary">Failed operations</span>
-            <p className="text-xs text-text-tertiary mt-0.5">
-              Changes that could not be synced after multiple retries
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-[13px] font-mono text-text-primary">{failedCount}</span>
-            {failedCount > 0 && (
-              <>
-                <Button variant="ghost" size="xs" onClick={handleRetryFailed} disabled={loading} className={ACCENT_LINK}>
-                  Retry
-                </Button>
-                <Button variant="ghost" size="xs" onClick={handleClearFailed} disabled={loading} className={DANGER_LINK}>
-                  Clear
-                </Button>
-              </>
-            )}
-          </div>
+    <>
+      <div className="flex min-h-7 items-center justify-between gap-4">
+        <span className="text-[13px] text-text-primary">Changes waiting to sync</span>
+        <span className="text-[13px] text-text-secondary tabular-nums">{pendingCount}</span>
+      </div>
+      <div className="flex min-h-7 items-center justify-between gap-4">
+        <span className="text-[13px] text-text-primary">Changes that failed to sync</span>
+        <div className="flex items-center gap-3">
+          {failedCount > 0 && (
+            <>
+              <Button variant="ghost" size="xs" onClick={handleRetryFailed} disabled={loading} className={ACCENT_LINK}>
+                Retry
+              </Button>
+              <Button variant="ghost" size="xs" onClick={handleClearFailed} disabled={loading} className={DANGER_LINK}>
+                Clear
+              </Button>
+            </>
+          )}
+          <span className="text-[13px] text-text-secondary tabular-nums">{failedCount}</span>
         </div>
       </div>
-    </Section>
+    </>
   );
 }
 
-function DeveloperTab() {
+function openExternal(url: string) {
+  import("@tauri-apps/plugin-opener")
+    .then(({ openUrl }) => openUrl(url))
+    .catch((err) => console.error("Failed to open link:", err));
+}
+
+const ABOUT_LINKS = [
+  { label: "Website", detail: "velomail.app", url: "https://velomail.app", icon: Globe },
+  { label: "GitHub", detail: "avihaymenahem/velo", url: "https://github.com/avihaymenahem/velo", icon: Github },
+  { label: "Contact", detail: "info@velomail.app", url: "mailto:info@velomail.app", icon: Mail },
+] as const;
+
+function AboutTab() {
   const [appVersion, setAppVersion] = useState("");
   const [tauriVersion, setTauriVersion] = useState("");
   const [webviewVersion, setWebviewVersion] = useState("");
@@ -1769,7 +1576,7 @@ function DeveloperTab() {
       const existing = getAvailableUpdate();
       if (existing) setUpdateVersion(existing.version);
     }
-    load();
+    load().catch((err) => console.error("Failed to load app info:", err));
   }, []);
 
   const handleCheckForUpdate = async () => {
@@ -1805,61 +1612,61 @@ function DeveloperTab() {
 
   return (
     <>
+      <div className="flex items-center gap-4 px-1">
+        <img src={appIcon} alt="Velo" className="size-14 rounded-[13px]" />
+        <div className="min-w-0">
+          <h3 className="text-[15px] font-semibold tracking-[-0.01em] text-text-primary">Velo</h3>
+          <p className="text-[12px] text-text-tertiary tabular-nums">
+            {appVersion ? `Version ${appVersion}` : "Loading..."}
+          </p>
+          <p className="mt-1 text-[12px] text-text-secondary">
+            A fast, open-source email client. Your mail stays on your machine.
+          </p>
+        </div>
+      </div>
+
       <Section title="App Info">
-        <InfoRow label="App version" value={appVersion || "..."} />
-        <InfoRow label="Tauri version" value={tauriVersion || "..."} />
-        <InfoRow label="WebView version" value={webviewVersion || "..."} />
+        <InfoRow label="Version" value={appVersion || "..."} />
+        <InfoRow label="Tauri" value={tauriVersion || "..."} />
+        <InfoRow label="WebView" value={webviewVersion || "..."} />
         <InfoRow label="Platform" value={platformLabel} />
       </Section>
 
       <Section title="Updates">
-        <div className="flex items-center justify-between">
+        <div className="flex min-h-7 items-center justify-between gap-4">
           <div>
-            <span className="text-[13px] text-text-primary">Software updates</span>
-            {updateVersion && (
-              <p className="text-xs text-accent mt-0.5">
-                v{updateVersion} available
-              </p>
-            )}
-            {updateCheckDone && !updateVersion && (
-              <p className="text-xs text-success mt-0.5">Up to date</p>
-            )}
+            <span className="text-[13px] text-text-primary">
+              {updateVersion ? `Version ${updateVersion} is available` : updateCheckDone ? "Velo is up to date" : "Software update"}
+            </span>
           </div>
-          <div className="flex items-center gap-2">
-            {updateVersion ? (
-              <Button
-                variant="primary"
-                size="md"
-                icon={<Download size={14} />}
-                onClick={handleInstallUpdate}
-                disabled={installingUpdate}
-              >
-                {installingUpdate ? "Updating..." : "Update & Restart"}
-              </Button>
-            ) : (
-              <Button
-                variant="secondary"
-                size="md"
-                icon={<RefreshCw size={14} className={checkingForUpdate ? "animate-spin" : ""} />}
-                onClick={handleCheckForUpdate}
-                disabled={checkingForUpdate}
-                className={OUTLINE_BUTTON}
-              >
-                {checkingForUpdate ? "Checking..." : "Check for Updates"}
-              </Button>
-            )}
-          </div>
+          {updateVersion ? (
+            <Button
+              variant="primary"
+              size="md"
+              icon={<Download size={14} />}
+              onClick={handleInstallUpdate}
+              disabled={installingUpdate}
+            >
+              {installingUpdate ? "Updating..." : "Update & Restart"}
+            </Button>
+          ) : (
+            <Button
+              variant="secondary"
+              size="md"
+              icon={<RefreshCw size={14} className={checkingForUpdate ? "animate-spin" : ""} />}
+              onClick={handleCheckForUpdate}
+              disabled={checkingForUpdate}
+              className={OUTLINE_BUTTON}
+            >
+              {checkingForUpdate ? "Checking..." : "Check for Updates"}
+            </Button>
+          )}
         </div>
       </Section>
 
       <Section title="Developer Tools">
-        <div className="flex items-center justify-between">
-          <div>
-            <span className="text-[13px] text-text-primary">Open DevTools</span>
-            <p className="text-xs text-text-tertiary mt-0.5">
-              Open the WebView developer tools inspector
-            </p>
-          </div>
+        <div className="flex min-h-7 items-center justify-between gap-4">
+          <span className="text-[13px] text-text-primary">Web inspector</span>
           <Button
             variant="secondary"
             size="md"
@@ -1873,110 +1680,37 @@ function DeveloperTab() {
           </Button>
         </div>
       </Section>
-    </>
-  );
-}
 
-function AboutTab() {
-  const [appVersion, setAppVersion] = useState("");
-
-  useEffect(() => {
-    import("@tauri-apps/api/app").then(({ getVersion }) =>
-      getVersion().then(setAppVersion),
-    );
-  }, []);
-
-  const openExternal = async (url: string) => {
-    const { openUrl } = await import("@tauri-apps/plugin-opener");
-    await openUrl(url);
-  };
-
-  return (
-    <>
-      <Section title="Velo Mail">
-        <div className="flex items-center gap-3 mb-2">
-          <img src={appIcon} alt="Velo" className="w-12 h-12 rounded-xl" />
-          <div>
-            <h3 className="text-base font-semibold text-text-primary">Velo</h3>
-            <p className="text-[13px] text-text-tertiary">
-              {appVersion ? `Version ${appVersion}` : "Loading..."}
-            </p>
-          </div>
+      <Section title="License">
+        <div className="flex min-h-7 items-center justify-between gap-4">
+          <span className="text-[13px] text-text-primary">Apache License 2.0</span>
+          <Button
+            variant="ghost"
+            size="xs"
+            onClick={() => openExternal("https://www.apache.org/licenses/LICENSE-2.0")}
+            className={cx(ACCENT_LINK, "font-normal")}
+          >
+            View License
+          </Button>
         </div>
-        <p className="text-[13px] text-text-primary leading-relaxed">
-          A fast, open-source desktop email client built with privacy in mind. Your emails stay on your machine — no cloud, no tracking.
+        <p className="text-[11px] leading-[1.5] text-text-tertiary">
+          Copyright 2025 Velo Mail. Distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND.
         </p>
       </Section>
 
       <Section title="Links">
-        <div className="space-y-1">
-          <Button
-            variant="ghost"
-            onClick={() => openExternal("https://velomail.app")}
-            className={LINK_CARD}
-          >
-            <Globe className="size-4 text-text-tertiary shrink-0" />
-            <div className="min-w-0 flex-1">
-              <span className="text-[13px] text-text-primary">Website</span>
-              <p className="text-xs text-text-tertiary">velomail.app</p>
-            </div>
-            <ExternalLink size={14} className="text-text-tertiary shrink-0" />
+        {ABOUT_LINKS.map(({ label, detail, url, icon: Icon }) => (
+          <Button key={url} variant="ghost" onClick={() => openExternal(url)} className={LINK_ROW}>
+            <Icon className="size-4 text-text-tertiary shrink-0" />
+            <span className="flex-1 text-[13px] text-text-primary">{label}</span>
+            <span className="text-[12px] text-text-tertiary">{detail}</span>
+            <ExternalLink size={12} className="text-text-tertiary shrink-0" />
           </Button>
-
-          <Button
-            variant="ghost"
-            onClick={() => openExternal("https://github.com/avihaymenahem/velo")}
-            className={LINK_CARD}
-          >
-            <Github className="size-4 text-text-tertiary shrink-0" />
-            <div className="min-w-0 flex-1">
-              <span className="text-[13px] text-text-primary">GitHub Repository</span>
-              <p className="text-xs text-text-tertiary">avihaymenahem/velo</p>
-            </div>
-            <ExternalLink size={14} className="text-text-tertiary shrink-0" />
-          </Button>
-
-          <Button
-            variant="ghost"
-            onClick={() => openExternal("mailto:info@velomail.app")}
-            className={LINK_CARD}
-          >
-            <Mail className="size-4 text-text-tertiary shrink-0" />
-            <div className="min-w-0 flex-1">
-              <span className="text-[13px] text-text-primary">Contact</span>
-              <p className="text-xs text-text-tertiary">info@velomail.app</p>
-            </div>
-            <ExternalLink size={14} className="text-text-tertiary shrink-0" />
-          </Button>
-        </div>
-      </Section>
-
-      <Section title="License">
-        <div>
-          <div className="flex items-center gap-2 mb-2">
-            <Scale size={15} className="text-text-tertiary" />
-            <span className="text-[13px] font-medium text-text-primary">Apache License 2.0</span>
-          </div>
-          <p className="text-xs text-text-secondary leading-relaxed mb-3">
-            Licensed under the Apache License, Version 2.0. You may obtain a copy of the License at{" "}
-            <Button
-              variant="ghost"
-              size="xs"
-              onClick={() => openExternal("https://www.apache.org/licenses/LICENSE-2.0")}
-              className={cx(ACCENT_LINK, "font-normal")}
-            >
-              apache.org/licenses/LICENSE-2.0
-            </Button>
-          </p>
-          <p className="text-xs text-text-tertiary leading-relaxed">
-            Copyright 2025 Velo Mail. You may use, distribute, and modify this software under the terms of the Apache 2.0 license. This software is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND.
-          </p>
-        </div>
+        ))}
       </Section>
     </>
   );
 }
-
 
 function InfoRow({ label, value }: { label: string; value: string }) {
   return (
@@ -1987,7 +1721,7 @@ function InfoRow({ label, value }: { label: string; value: string }) {
   );
 }
 
-function ShortcutsTab() {
+function ShortcutsSection() {
   const [composeShortcut, setComposeShortcut] = useState(DEFAULT_SHORTCUT);
   const [recordingGlobal, setRecordingGlobal] = useState(false);
 
@@ -2020,14 +1754,16 @@ function ShortcutsTab() {
 
   return (
     <>
-      <Section title="Global Shortcut">
-        <div className="flex items-center justify-between">
-          <div>
-            <span className="text-[13px] text-text-primary">Quick compose</span>
-            <p className="text-xs text-text-tertiary mt-0.5">
-              Open compose window from any app
-            </p>
-          </div>
+      <div className="px-1 pt-6">
+        <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-text-primary">Keyboard Shortcuts</h2>
+        <p className="mt-1 text-[12px] text-text-tertiary">
+          Click a shortcut, then press new keys. Esc cancels; Delete unassigns.
+        </p>
+      </div>
+
+      <Section title="Global">
+        <div className="flex min-h-7 items-center justify-between gap-4">
+          <span className="text-[13px] text-text-primary">Compose from any app</span>
           <div className="flex items-center gap-2">
             <kbd className="text-[12px] bg-bg-tertiary px-2 py-0.5 rounded-md font-sans tabular-nums text-text-secondary">
               {composeShortcut}
@@ -2108,19 +1844,15 @@ function AppShortcutsSettings() {
 
   return (
     <>
-      <div className="flex items-center justify-between mb-4">
-        <p className="text-[13px] text-text-tertiary">
-          Click a shortcut to rebind it, then press the new keys. Escape cancels; Backspace unassigns.
-        </p>
-        {hasCustom && (
-          <Button variant="ghost" size="xs" onClick={resetCustomHotkeys} className={cx(ACCENT_LINK, "ml-4")}>
-            Reset all
+      {hasCustom && (
+        <div className="flex justify-end px-1">
+          <Button variant="ghost" size="xs" onClick={resetCustomHotkeys} className={ACCENT_LINK}>
+            Reset All Shortcuts
           </Button>
-        )}
-      </div>
+        </div>
+      )}
       {SHORTCUTS_BY_GROUP.map(({ group, ids }) => (
         <Section key={group} title={group}>
-          <div className="space-y-1">
             {ids.map((id) => {
               const appHotkey = appHotkeys[id];
               const isRecording = recordingId === id;
@@ -2141,7 +1873,6 @@ function AppShortcutsSettings() {
                 />
               );
             })}
-          </div>
         </Section>
       ))}
     </>
@@ -2174,8 +1905,8 @@ const ShortcutRow = memo(function ShortcutRow({
   onBlur: () => void;
 }) {
   return (
-    <div className="py-2 px-1">
-      <div className="flex items-center justify-between">
+    <div>
+      <div className="flex min-h-7 items-center justify-between">
         <span className="text-[13px] text-text-primary">{name}</span>
         <div className="flex items-center gap-2 ml-4 shrink-0">
           <Button
@@ -2352,9 +2083,12 @@ function SidebarNavEditor() {
 
 function Section({
   title,
+  description,
   children,
 }: {
   title: string;
+  /** One-line footnote under the group, for settings that aren't self-explanatory. */
+  description?: string;
   children: React.ReactNode;
 }) {
   return (
@@ -2366,20 +2100,43 @@ function Section({
       <div className="rounded-xl bg-bg-primary px-4 shadow-[0_0_0_0.5px_var(--color-border-primary)] [&>*]:py-2.5 [&>*+*]:border-t [&>*+*]:border-border-secondary">
         {children}
       </div>
+      {description && (
+        <p className="px-4 mt-1.5 text-[11px] leading-[1.4] text-text-tertiary">{description}</p>
+      )}
     </section>
+  );
+}
+
+/** Quiet collapsed group for rarely-needed settings. Native <details>, so no state. */
+function Disclosure({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <details className="group">
+      <summary className="flex w-fit cursor-default list-none items-center gap-1 rounded-md px-4 py-1 text-[12px] font-medium text-text-secondary outline-none hover:text-text-primary focus-visible:ring-2 focus-visible:ring-accent/40 [&::-webkit-details-marker]:hidden">
+        <ChevronRight className="size-3 transition-transform duration-150 ease-out group-open:rotate-90" />
+        {title}
+      </summary>
+      <div className="mt-3">{children}</div>
+    </details>
   );
 }
 
 function SettingRow({
   label,
+  description,
   children,
 }: {
   label: string;
+  description?: string;
   children: React.ReactNode;
 }) {
   return (
     <div className="flex min-h-7 items-center justify-between gap-4">
-      <span className="text-[13px] text-text-primary">{label}</span>
+      <div className="min-w-0">
+        <span className="text-[13px] text-text-primary">{label}</span>
+        {description && (
+          <p className="text-[11px] leading-[1.4] text-text-tertiary mt-0.5">{description}</p>
+        )}
+      </div>
       {children}
     </div>
   );
@@ -2432,13 +2189,13 @@ function BundleSettings() {
   };
 
   return (
-    <div className="space-y-4">
+    <>
       {(["Newsletters", "Promotions", "Social", "Updates"] as const).map((cat) => {
         const rule = rules[cat];
         return (
-          <div key={cat} className="py-2 space-y-2">
+          <div key={cat} className="space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-[13px] font-medium text-text-primary">{cat}</span>
+              <span className="text-[13px] text-text-primary">{cat}</span>
               <div className="flex items-center gap-3">
                 <Checkbox
                   label="Bundle"
@@ -2486,7 +2243,7 @@ function BundleSettings() {
           </div>
         );
       })}
-    </div>
+    </>
   );
 }
 
