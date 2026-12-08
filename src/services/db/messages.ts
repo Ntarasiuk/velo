@@ -184,12 +184,20 @@ export async function getMessageLabelStates(
 export async function getMessageIdsForThreads(
   accountId: string,
   threadIds: string[],
+  /** Keep only messages that still carry this label (or whose labels are unknown), e.g. "UNREAD" when marking read. */
+  onlyWithLabel?: string,
 ): Promise<Map<string, string[]>> {
   const out = new Map<string, string[]>();
+  const carrying = new Map<string, string[]>();
   for (const row of await getMessageLabelStates(accountId, threadIds)) {
     const ids = out.get(row.thread_id);
     if (ids) ids.push(row.id);
     else out.set(row.thread_id, [row.id]);
+    if (onlyWithLabel && (decodeLabelIds(row.label_ids)?.includes(onlyWithLabel) ?? true)) {
+      const c = carrying.get(row.thread_id);
+      if (c) c.push(row.id);
+      else carrying.set(row.thread_id, [row.id]);
+    }
   }
   const db = await getDb();
   for (const chunk of chunks([...out.keys()])) {
@@ -198,6 +206,10 @@ export async function getMessageIdsForThreads(
       [accountId, ...chunk],
     );
     for (const r of rows) if ((out.get(r.id)?.length ?? 0) < r.message_count) out.delete(r.id);
+  }
+  if (onlyWithLabel) {
+    // A thread none of whose stored messages carry it is stale locally: change it whole.
+    for (const [threadId, c] of carrying) if (out.has(threadId)) out.set(threadId, c);
   }
   return out;
 }

@@ -613,7 +613,15 @@ export async function executeBulkGmailAction(
     const children = MERGE_FOLLOWS.has(template.type) ? await mergedChildrenOf(accountId, ids) : new Map<string, string[]>();
     const units: BulkUnit[] = ids.map((id) => ({ threadId: id, members: [id, ...(children.get(id) ?? [])] }));
     const groups = change
-      ? groupForBatchModify(units, await getMessageIdsForThreads(accountId, units.flatMap((u) => u.members)))
+      ? groupForBatchModify(
+          units,
+          await getMessageIdsForThreads(
+            accountId,
+            units.flatMap((u) => u.members),
+            // Marking read only needs the messages still unread.
+            template.type === "markRead" && template.read ? "UNREAD" : undefined,
+          ),
+        )
       : chunkUnits(units, 50);
 
     const queue = async (threads: string[]) => {

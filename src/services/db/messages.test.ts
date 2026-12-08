@@ -9,7 +9,7 @@ vi.mock("@/services/db/connection", async (importOriginal) => {
 });
 
 import { getDb } from "@/services/db/connection";
-import { deleteAllMessagesForAccount, updateMessageThreadIds } from "./messages";
+import { deleteAllMessagesForAccount, getMessageIdsForThreads, updateMessageThreadIds } from "./messages";
 import { createMockDb } from "@/test/mocks";
 
 const mockDb = createMockDb();
@@ -18,6 +18,27 @@ describe("messages service", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(getDb).mockResolvedValue(mockDb as unknown as Awaited<ReturnType<typeof getDb>>);
+  });
+
+  describe("getMessageIdsForThreads", () => {
+    it("keeps only messages still carrying the label, or the whole thread when none do", async () => {
+      mockDb.select
+        .mockResolvedValueOnce([
+          { id: "m1", thread_id: "t1", label_ids: '["INBOX"]' },
+          { id: "m2", thread_id: "t1", label_ids: '["INBOX","UNREAD"]' },
+          { id: "m3", thread_id: "t1", label_ids: null },
+          { id: "m4", thread_id: "t2", label_ids: '["INBOX"]' },
+        ])
+        .mockResolvedValueOnce([
+          { id: "t1", message_count: 3 },
+          { id: "t2", message_count: 1 },
+        ]);
+
+      const out = await getMessageIdsForThreads("acc-1", ["t1", "t2"], "UNREAD");
+
+      expect(out.get("t1")).toEqual(["m2", "m3"]);
+      expect(out.get("t2")).toEqual(["m4"]);
+    });
   });
 
   describe("deleteAllMessagesForAccount", () => {
