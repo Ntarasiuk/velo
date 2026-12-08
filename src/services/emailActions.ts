@@ -16,7 +16,7 @@ import { enqueuePendingOperation } from "@/services/db/pendingOperations";
 import { classifyError } from "@/utils/networkErrors";
 import { getDb } from "@/services/db/connection";
 import { navigateToThread, getSelectedThreadId } from "@/router/navigate";
-import { getMessageIdsForThreads } from "@/services/db/messages";
+import { applyLabelChangeToStoredMessages, getMessageIdsForThreads } from "@/services/db/messages";
 import { getGmailClient } from "@/services/gmail/tokenManager";
 import { recordSignal, signalOfAction } from "@/services/signals";
 import {
@@ -237,6 +237,10 @@ async function applyLocalDbUpdate(
     default:
       break;
   }
+  const change = labelChangeOf(action);
+  if (change && "threadId" in action && action.threadId) {
+    await applyLabelChangeToStoredMessages(accountId, [action.threadId], change);
+  }
 }
 
 /** The same local DB changes as applyLocalDbUpdate, for many threads at once. */
@@ -294,7 +298,10 @@ async function applyLocalDbUpdateMany(
         break;
       default:
         for (const id of chunk) await applyLocalDbUpdate(accountId, { ...action, threadId: id } as EmailAction);
+        continue;
     }
+    const change = labelChangeOf(action);
+    if (change) await applyLabelChangeToStoredMessages(accountId, chunk, change);
   }
 }
 
@@ -618,8 +625,8 @@ export async function executeBulkGmailAction(
           await getMessageIdsForThreads(
             accountId,
             units.flatMap((u) => u.members),
-            // Marking read only needs the messages still unread.
-            template.type === "markRead" && template.read ? "UNREAD" : undefined,
+            // Only the messages this would actually change.
+            change,
           ),
         )
       : chunkUnits(units, 50);

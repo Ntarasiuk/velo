@@ -73,10 +73,19 @@ describe("runBulkThreadAction", () => {
 
   it("keeps rows for read-state changes and counts failures", async () => {
     markThreadRead.mockResolvedValueOnce({ success: false });
-    const failed = await runBulkThreadAction(useThreadStore.getState().threads, "markUnread", false);
+    const read = useThreadStore.getState().threads.map((t) => ({ ...t, isRead: true }));
+    const failed = await runBulkThreadAction(read, "markUnread", false);
     expect(failed).toBe(1);
     expect(markThreadRead).toHaveBeenCalledWith("a", "t1", [], false);
     expect(useThreadStore.getState().threads).toHaveLength(3);
+  });
+
+  it("skips threads already in the target state", async () => {
+    const [t1, t2, t3] = useThreadStore.getState().threads;
+    await runBulkThreadAction([{ ...t1!, isRead: true }, t2!, { id: "bare", accountId: "a" } as Thread], "markRead", false);
+    expect(markThreadRead.mock.calls.map((c) => (c as unknown[])[1]).sort()).toEqual(["bare", "t2"]);
+    await runBulkThreadAction([{ ...t3!, isStarred: true }], "star", false);
+    expect(starThread).not.toHaveBeenCalled();
   });
 
   it("deletes forever from the server and the local store", async () => {
@@ -122,7 +131,7 @@ describe("runBulkThreadAction", () => {
     executeBulkGmailAction.mockResolvedValueOnce(["g1"]);
     expect(await runBulkThreadAction([thread("g1", "g")], "addLabel", false, undefined, { labelId: "Label_1" })).toBe(1);
     await runBulkThreadAction([thread("g1", "g")], "notSpam", false);
-    await runBulkThreadAction([thread("g1", "g")], "unstar", false);
+    await runBulkThreadAction([{ ...thread("g1", "g"), isStarred: true }], "unstar", false);
     expect(executeBulkGmailAction.mock.calls.map((c) => c[2])).toEqual([
       { type: "addLabel", labelId: "Label_1" },
       { type: "spam", isSpam: false },

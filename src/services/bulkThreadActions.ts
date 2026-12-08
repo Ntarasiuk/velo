@@ -66,6 +66,21 @@ async function gmailApiAccounts(accountIds: string[]): Promise<Set<string>> {
   return out;
 }
 
+function alreadyDone(t: Thread, action: BulkAction): boolean {
+  switch (action) {
+    case "markRead":
+      return t.isRead === true;
+    case "markUnread":
+      return t.isRead === false;
+    case "star":
+      return t.isStarred === true;
+    case "unstar":
+      return t.isStarred === false;
+    default:
+      return false;
+  }
+}
+
 async function runOne(t: Thread, action: BulkAction, labelId: string): Promise<boolean> {
   switch (action) {
     case "archive":
@@ -112,6 +127,8 @@ export async function runBulkThreadAction(
   onProgress?: (done: number, total: number) => void,
   options: { labelId?: string } = {},
 ): Promise<number> {
+  // Skip threads already in the target state, where the caller knows it (bare {id, accountId} refs pass through).
+  threads = threads.filter((t) => !alreadyDone(t, action));
   // One list update up front instead of one per thread. Each thread's own action
   // then finds its row already changed, and puts it back only if it fails.
   if (removeFromList) useThreadStore.getState().removeThreads(threads.map((t) => t.id));

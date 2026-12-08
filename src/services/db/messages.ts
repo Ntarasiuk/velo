@@ -177,26 +177,39 @@ export async function getMessageLabelStates(
   return out;
 }
 
+/** Labels to add to and remove from messages (the shape of a Gmail modify call). */
+export interface MessageLabelChange {
+  add: string[];
+  remove: string[];
+}
+
+/** Whether a message with these labels (null: unknown) would be changed by this. */
+function needsChange(labels: string[] | null, change: MessageLabelChange): boolean {
+  if (!labels) return true;
+  return change.remove.some((l) => labels.includes(l)) || change.add.some((l) => !labels.includes(l));
+}
+
 /**
  * Message ids per thread, for threads whose messages are all stored. A thread missing some
  * is left out, so callers change it as a whole thread instead of only the messages on hand.
+ * With `change`, only the messages it would actually change are kept (unknown labels count as
+ * changing); a thread where none would is kept whole, since its stored labels are then stale.
  */
 export async function getMessageIdsForThreads(
   accountId: string,
   threadIds: string[],
-  /** Keep only messages that still carry this label (or whose labels are unknown), e.g. "UNREAD" when marking read. */
-  onlyWithLabel?: string,
+  change?: MessageLabelChange,
 ): Promise<Map<string, string[]>> {
   const out = new Map<string, string[]>();
-  const carrying = new Map<string, string[]>();
+  const changing = new Map<string, string[]>();
   for (const row of await getMessageLabelStates(accountId, threadIds)) {
     const ids = out.get(row.thread_id);
     if (ids) ids.push(row.id);
     else out.set(row.thread_id, [row.id]);
-    if (onlyWithLabel && (decodeLabelIds(row.label_ids)?.includes(onlyWithLabel) ?? true)) {
-      const c = carrying.get(row.thread_id);
+    if (change && needsChange(decodeLabelIds(row.label_ids), change)) {
+      const c = changing.get(row.thread_id);
       if (c) c.push(row.id);
-      else carrying.set(row.thread_id, [row.id]);
+      else changing.set(row.thread_id, [row.id]);
     }
   }
   const db = await getDb();
@@ -207,11 +220,41 @@ export async function getMessageIdsForThreads(
     );
     for (const r of rows) if ((out.get(r.id)?.length ?? 0) < r.message_count) out.delete(r.id);
   }
-  if (onlyWithLabel) {
-    // A thread none of whose stored messages carry it is stale locally: change it whole.
-    for (const [threadId, c] of carrying) if (out.has(threadId)) out.set(threadId, c);
-  }
+  for (const [threadId, c] of changing) if (out.has(threadId)) out.set(threadId, c);
   return out;
+}
+
+/**
+ * Apply a label change made here to the stored labels of these threads' messages, so they stay
+ * true until sync echoes it back (bulk changes read them to skip messages already done).
+ * Messages whose labels are unknown stay unknown.
+ */
+export async function applyLabelChangeToStoredMessages(
+  accountId: string,
+  threadIds: string[],
+  change: MessageLabelChange,
+): Promise<void> {
+  if (threadIds.length === 0 || (change.add.length === 0 && change.remove.length === 0)) return;
+  const db = await getDb();
+  for (const chunk of chunks([...new Set(threadIds)])) {
+    const inThreads = `account_id = $1 AND thread_id IN (${placeholders(chunk.length, 2)}) AND label_ids IS NOT NULL`;
+    const n = chunk.length + 2;
+    if (change.remove.length > 0) {
+      const removing = change.remove.map((_, i) => `$${n + i}`).join(", ");
+      await db.execute(
+        `UPDATE messages SET label_ids = (SELECT json_group_array(value) FROM json_each(messages.label_ids) WHERE value NOT IN (${removing}))
+         WHERE ${inThreads} AND EXISTS (SELECT 1 FROM json_each(messages.label_ids) WHERE value IN (${removing}))`,
+        [accountId, ...chunk, ...change.remove],
+      );
+    }
+    for (const label of change.add) {
+      await db.execute(
+        `UPDATE messages SET label_ids = json_insert(label_ids, '$[#]', $${n})
+         WHERE ${inThreads} AND NOT EXISTS (SELECT 1 FROM json_each(messages.label_ids) WHERE value = $${n})`,
+        [accountId, ...chunk, label],
+      );
+    }
+  }
 }
 
 /** Store a message's Gmail labels, with the read and starred flags they imply. */

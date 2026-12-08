@@ -9,7 +9,7 @@ vi.mock("@/services/db/connection", async (importOriginal) => {
 });
 
 import { getDb } from "@/services/db/connection";
-import { deleteAllMessagesForAccount, getMessageIdsForThreads, updateMessageThreadIds } from "./messages";
+import { applyLabelChangeToStoredMessages, deleteAllMessagesForAccount, getMessageIdsForThreads, updateMessageThreadIds } from "./messages";
 import { createMockDb } from "@/test/mocks";
 
 const mockDb = createMockDb();
@@ -21,7 +21,7 @@ describe("messages service", () => {
   });
 
   describe("getMessageIdsForThreads", () => {
-    it("keeps only messages still carrying the label, or the whole thread when none do", async () => {
+    it("keeps only messages the change would alter, or the whole thread when none would", async () => {
       mockDb.select
         .mockResolvedValueOnce([
           { id: "m1", thread_id: "t1", label_ids: '["INBOX"]' },
@@ -34,10 +34,29 @@ describe("messages service", () => {
           { id: "t2", message_count: 1 },
         ]);
 
-      const out = await getMessageIdsForThreads("acc-1", ["t1", "t2"], "UNREAD");
+      const out = await getMessageIdsForThreads("acc-1", ["t1", "t2"], { add: [], remove: ["UNREAD"] });
 
       expect(out.get("t1")).toEqual(["m2", "m3"]);
       expect(out.get("t2")).toEqual(["m4"]);
+    });
+  });
+
+  describe("applyLabelChangeToStoredMessages", () => {
+    it("removes then adds labels on messages whose labels are known", async () => {
+      await applyLabelChangeToStoredMessages("acc-1", ["t1"], { add: ["TRASH"], remove: ["INBOX"] });
+      expect(mockDb.execute).toHaveBeenCalledTimes(2);
+      const [removeSql, removeParams] = vi.mocked(mockDb.execute).mock.calls[0]!;
+      expect(removeSql).toContain("json_group_array");
+      expect(removeSql).toContain("label_ids IS NOT NULL");
+      expect(removeParams).toEqual(["acc-1", "t1", "INBOX"]);
+      const [addSql, addParams] = vi.mocked(mockDb.execute).mock.calls[1]!;
+      expect(addSql).toContain("json_insert");
+      expect(addParams).toEqual(["acc-1", "t1", "TRASH"]);
+    });
+
+    it("does nothing for an empty change", async () => {
+      await applyLabelChangeToStoredMessages("acc-1", ["t1"], { add: [], remove: [] });
+      expect(mockDb.execute).not.toHaveBeenCalled();
     });
   });
 
