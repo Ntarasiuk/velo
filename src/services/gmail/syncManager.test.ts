@@ -56,6 +56,7 @@ import {
   refreshMail,
   refreshMailIfStale,
   setSyncIntervalSeconds,
+  resyncAccount,
 } from "./syncManager";
 import { getAccount } from "../db/accounts";
 import { getGmailClient } from "./tokenManager";
@@ -336,6 +337,34 @@ describe("syncManager", () => {
       unsub();
 
       expect(synced).toEqual(["a1", "a2"]);
+    });
+
+    it("wipes for a resync only after the sync in progress has finished", async () => {
+      const { deleteAllThreadsForAccount } = await import("../db/threads");
+      const { clearAccountHistoryId } = await import("../db/accounts");
+      const order: string[] = [];
+      const releases: (() => void)[] = [];
+      mockDeltaSync.mockImplementation(() => {
+        order.push("delta");
+        return new Promise<void>((r) => releases.push(() => { order.push("delta done"); r(); }));
+      });
+      vi.mocked(deleteAllThreadsForAccount).mockImplementation(async () => { order.push("wipe"); });
+      vi.mocked(clearAccountHistoryId).mockImplementation(async () => { order.push("clear history"); });
+      // After the wipe the account has no history id, so the next sync is a full one.
+      mockGetAccount.mockImplementation(async (id: string) =>
+        makeGmailAccount(id, order.includes("clear history") ? null : "100"),
+      );
+      mockInitialSync.mockImplementation(async () => { order.push("initial"); });
+
+      const running = syncAccount("a1");
+      await wait(0);
+      const resync = resyncAccount("a1");
+      await wait(5);
+      expect(order).toEqual(["delta"]);
+      releases.shift()!();
+      await Promise.all([running, resync]);
+
+      expect(order).toEqual(["delta", "delta done", "wipe", "clear history", "initial"]);
     });
 
     it("syncs an account again when asked while it is syncing", async () => {

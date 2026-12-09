@@ -291,6 +291,11 @@ async function syncAccountInternal(accountId: string): Promise<void> {
 
 interface SyncJob {
   accountId: string;
+  /**
+   * Runs in the queue just before this sync, so no other sync of the account can
+   * interleave (e.g. a delta sync writing back the history id a reset just cleared).
+   */
+  prepare?: () => Promise<void>;
   done: Promise<void>;
   resolve: () => void;
 }
@@ -300,7 +305,20 @@ interface SyncJob {
  * is not queued twice; one that is syncing right now is queued again so
  * changes made during its run are picked up.
  */
-const syncQueue = new AsyncQueuer<SyncJob>((job) => syncAccountInternal(job.accountId), {
+async function runJob(job: SyncJob): Promise<void> {
+  if (job.prepare) {
+    try {
+      await job.prepare();
+    } catch (err) {
+      console.error(`[syncManager] Preparing sync failed for account ${job.accountId}:`, err);
+      statusCallback?.(job.accountId, "error", undefined, err instanceof Error ? err.message : String(err));
+      return;
+    }
+  }
+  await syncAccountInternal(job.accountId);
+}
+
+const syncQueue = new AsyncQueuer<SyncJob>(runJob, {
   concurrency: 1,
   throwOnError: false,
   onSettled: (job) => {
@@ -309,18 +327,24 @@ const syncQueue = new AsyncQueuer<SyncJob>((job) => syncAccountInternal(job.acco
   },
 });
 
-function enqueueSync(accountId: string): Promise<void> {
+function enqueueSync(accountId: string, prepare?: () => Promise<void>): Promise<void> {
   const waiting = syncQueue.peekPendingItems().find((j) => j.accountId === accountId);
-  if (waiting) return waiting.done;
+  if (waiting) {
+    if (prepare) {
+      const before = waiting.prepare;
+      waiting.prepare = before ? async () => { await before(); await prepare(); } : prepare;
+    }
+    return waiting.done;
+  }
   let resolve!: () => void;
   const done = new Promise<void>((r) => (resolve = r));
-  syncQueue.addItem({ accountId, done, resolve });
+  syncQueue.addItem({ accountId, prepare, done, resolve });
   return done;
 }
 
 /** Sync the accounts, queued behind any sync in progress; resolves when all of them are done. */
 async function runSync(accountIds: string[]): Promise<void> {
-  await Promise.all(accountIds.map(enqueueSync));
+  await Promise.all(accountIds.map((id) => enqueueSync(id)));
 }
 
 /**
@@ -378,10 +402,8 @@ export async function triggerSync(accountIds: string[]): Promise<void> {
  * This re-downloads all threads from scratch.
  */
 export async function forceFullSync(accountIds: string[]): Promise<void> {
-  for (const id of accountIds) {
-    await clearAccountHistoryId(id);
-  }
-  await runSync(accountIds);
+  // Cleared inside the queue: a sync already running would otherwise write its history id back.
+  await Promise.all(accountIds.map((id) => enqueueSync(id, () => clearAccountHistoryId(id))));
 }
 
 /**
@@ -390,9 +412,12 @@ export async function forceFullSync(accountIds: string[]): Promise<void> {
  * then runs a fresh initial sync.
  */
 export async function resyncAccount(accountId: string): Promise<void> {
-  await deleteAllThreadsForAccount(accountId);
-  await deleteAllMessagesForAccount(accountId);
-  await clearAccountHistoryId(accountId);
-  await clearAllFolderSyncStates(accountId);
-  await runSync([accountId]);
+  // Wiped inside the queue: a sync already running would otherwise write its history id
+  // back after the wipe, and the account would then only get new mail, never the old.
+  await enqueueSync(accountId, async () => {
+    await deleteAllThreadsForAccount(accountId);
+    await deleteAllMessagesForAccount(accountId);
+    await clearAccountHistoryId(accountId);
+    await clearAllFolderSyncStates(accountId);
+  });
 }
