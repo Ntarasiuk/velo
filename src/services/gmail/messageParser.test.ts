@@ -15,6 +15,13 @@ describe("parseGmailMessage", () => {
     expect(parsed.rawSize).toBe(1024);
   });
 
+
+  it("parses a message Gmail sends without labelIds", () => {
+    const parsed = parseGmailMessage({ ...createMockGmailMessage(), labelIds: undefined });
+    expect(parsed.labelIds).toEqual([]);
+    expect(parsed.isRead).toBe(true);
+    expect(parsed.isStarred).toBe(false);
+  });
   it("should detect unread status from UNREAD label", () => {
     const unread = parseGmailMessage(
       createMockGmailMessage({ labelIds: ["INBOX", "UNREAD"] }),

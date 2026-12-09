@@ -537,7 +537,8 @@ export interface GmailThread {
 export interface GmailMessage {
   id: string;
   threadId: string;
-  labelIds: string[];
+  /** Absent when the message has no labels. */
+  labelIds?: string[];
   snippet: string;
   historyId: string;
   internalDate: string;

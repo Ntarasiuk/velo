@@ -41,6 +41,8 @@ export interface ParsedMessage {
 }
 
 export function parseGmailMessage(msg: GmailMessage): ParsedMessage {
+  // Gmail omits labelIds on messages that have none (some archived mail, chats).
+  const labelIds = msg.labelIds ?? [];
   const headers = msg.payload.headers;
   const from = getHeader(headers, "From");
   const { name: fromName, address: fromAddress } = parseEmailAddress(from);
@@ -62,13 +64,13 @@ export function parseGmailMessage(msg: GmailMessage): ParsedMessage {
     subject: getHeader(headers, "Subject"),
     snippet: decodeEntities(msg.snippet ?? ""),
     date: parseInt(msg.internalDate, 10),
-    isRead: !msg.labelIds.includes("UNREAD"),
-    isStarred: msg.labelIds.includes("STARRED"),
+    isRead: !labelIds.includes("UNREAD"),
+    isStarred: labelIds.includes("STARRED"),
     bodyHtml: bodyHtml ? decodeBase64Url(bodyHtml) : null,
     bodyText: bodyText ? decodeBase64Url(bodyText) : null,
     rawSize: msg.sizeEstimate,
     internalDate: parseInt(msg.internalDate, 10),
-    labelIds: msg.labelIds,
+    labelIds,
     hasAttachments: attachments.length > 0,
     attachments,
     listUnsubscribe: getHeader(headers, "List-Unsubscribe"),
