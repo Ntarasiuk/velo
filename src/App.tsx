@@ -3,6 +3,7 @@ import { PromptHost } from "./components/ui/PromptHost";
 import { ThreadPeekDialog } from "./components/hey/ThreadPeekDialog";
 import { useEffect, useState, useCallback, useRef } from "react";
 import { Outlet } from "@tanstack/react-router";
+import { AlertCircle, Check, Loader2 } from "lucide-react";
 import { Sidebar } from "./components/layout/Sidebar";
 import { AddAccount } from "./components/accounts/AddAccount";
 import { Composer } from "./components/composer/Composer";
@@ -420,16 +421,19 @@ export default function App() {
       if (status === "syncing") {
         if (progress) {
           if (progress.phase === "messages") {
+            // At 100% it is still retrying or saving: say so instead of sitting on "N/N".
             setSyncStatus(
-              `Syncing: ${progress.current}/${progress.total} messages`,
+              progress.total > 0 && progress.current < progress.total
+                ? `Downloading mail… ${Math.floor((progress.current / progress.total) * 100)}%`
+                : "Finishing up…",
             );
           } else if (progress.phase === "labels") {
-            setSyncStatus("Syncing labels...");
+            setSyncStatus("Checking labels…");
           } else if (progress.phase === "threads") {
-            setSyncStatus(`Building threads... (${progress.current}/${progress.total})`);
+            setSyncStatus(`Finding conversations… ${progress.current.toLocaleString()}`);
           }
         } else {
-          setSyncStatus("Syncing...");
+          setSyncStatus("Checking for new mail…");
         }
       } else if (status === "done") {
         setSyncStatus("Sync complete");
@@ -596,15 +600,7 @@ export default function App() {
       </div>
 
       {/* Sync status bar */}
-      {syncStatus && (
-        <div
-          className={`fixed bottom-0 left-0 right-0 glass-panel text-white text-xs px-4 py-1.5 text-center z-40 animate-[slideUp_200ms_ease-out,fadeIn_200ms_ease-out] ${
-            syncStatus.startsWith("Sync failed") ? "bg-danger/90" : "bg-accent/90"
-          }`}
-        >
-          {syncStatus}
-        </div>
-      )}
+      {syncStatus && <SyncStatusPill status={syncStatus} />}
 
       {showAddAccount && (
         <AddAccount
@@ -643,6 +639,30 @@ export default function App() {
         threadIds={moveToFolderState.threadIds}
         onClose={() => setMoveToFolderState({ open: false, threadIds: [] })}
       />
+    </div>
+  );
+}
+
+/** Sync progress: a small pill at the bottom, clear of the list and the sidebar. */
+function SyncStatusPill({ status }: { status: string }) {
+  const failed = status.startsWith("Sync failed");
+  const done = status === "Sync complete";
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className={`pointer-events-none fixed bottom-3 left-1/2 z-40 flex max-w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 items-center gap-2 rounded-full border px-3 py-1.5 text-xs tabular-nums shadow-lg animate-[fadeIn_200ms_ease-out] ${
+        failed ? "border-danger/30 bg-bg-primary text-danger" : "border-border-primary bg-bg-primary text-text-secondary"
+      }`}
+    >
+      {failed ? (
+        <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
+      ) : done ? (
+        <Check className="size-3.5 shrink-0 text-success" aria-hidden="true" />
+      ) : (
+        <Loader2 className="size-3.5 shrink-0 animate-spin" aria-hidden="true" />
+      )}
+      <span className="truncate">{status}</span>
     </div>
   );
 }

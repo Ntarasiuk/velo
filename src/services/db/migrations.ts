@@ -957,6 +957,21 @@ const MIGRATIONS = [
       UPDATE link_clicks SET clicked_at = clicked_at * 1000 WHERE clicked_at < 100000000000;
     `,
   },
+  {
+    version: 33,
+    description: "Index unread messages, so unread counts don't read every message",
+    sql: `
+      CREATE INDEX IF NOT EXISTS idx_messages_unread ON messages(account_id, thread_id) WHERE is_read = 0;
+    `,
+  },
+  {
+    version: 34,
+    description: "Strip invisible preheader padding from stored previews (see utils/snippet)",
+    sql: `
+      UPDATE threads SET snippet = trim(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(snippet, char(173), ''), char(847), ''), char(8203), ''), char(8204), ''), char(8205), ''), char(8206), ''), char(8207), ''), char(8288), ''), char(10240), ''), char(12644), ''), char(65279), ''), char(160), ' '), '  ', ' '), '  ', ' '), '  ', ' '), '  ', ' '), '  ', ' '), '  ', ' ')) WHERE instr(snippet, char(173)) > 0 OR instr(snippet, char(847)) > 0 OR instr(snippet, char(8203)) > 0 OR instr(snippet, char(8204)) > 0 OR instr(snippet, char(8205)) > 0 OR instr(snippet, char(8206)) > 0 OR instr(snippet, char(8207)) > 0 OR instr(snippet, char(8288)) > 0 OR instr(snippet, char(10240)) > 0 OR instr(snippet, char(12644)) > 0 OR instr(snippet, char(65279)) > 0;
+      UPDATE messages SET snippet = trim(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(snippet, char(173), ''), char(847), ''), char(8203), ''), char(8204), ''), char(8205), ''), char(8206), ''), char(8207), ''), char(8288), ''), char(10240), ''), char(12644), ''), char(65279), ''), char(160), ' '), '  ', ' '), '  ', ' '), '  ', ' '), '  ', ' '), '  ', ' '), '  ', ' ')) WHERE instr(snippet, char(173)) > 0 OR instr(snippet, char(847)) > 0 OR instr(snippet, char(8203)) > 0 OR instr(snippet, char(8204)) > 0 OR instr(snippet, char(8205)) > 0 OR instr(snippet, char(8206)) > 0 OR instr(snippet, char(8207)) > 0 OR instr(snippet, char(8288)) > 0 OR instr(snippet, char(10240)) > 0 OR instr(snippet, char(12644)) > 0 OR instr(snippet, char(65279)) > 0;
+    `,
+  },
 ];
 
 /**

@@ -41,7 +41,7 @@
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
   --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", Helvetica, Arial, sans-serif;
   --ease-apple: cubic-bezier(0.25, 0.1, 0.25, 1);
-  --ease-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1); /* ease-out-quint: settles without overshoot */
 }
 
 @custom-variant dark (&:where(.dark, .dark *));
@@ -560,11 +560,20 @@ body {
 
 /* Accessibility: respect reduced motion preference */
 @media (prefers-reduced-motion: reduce) {
+  /* No movement, but state changes still read: colour and opacity keep their
+     transitions, transforms jump. Spinners stay, they are the loading state. */
   *,
   *::before,
   *::after {
+    transition-property: color, background-color, border-color, opacity, box-shadow !important;
+  }
+  *:not(.animate-spin):not(.animate-pulse),
+  *::before,
+  *::after {
     animation: none !important;
-    transition-duration: 0.01ms !important;
+  }
+  html {
+    scroll-behavior: auto !important;
   }
 
   .animated-bg {

@@ -28,9 +28,11 @@ const SYSTEM_LABEL_IDS = new Set([
 ]);
 
 const CATEGORY_PREFIX = "CATEGORY_";
+/** Gmail's superstar labels (BLUE_STAR, RED_CIRCLE, ...): star styles, not folders. */
+const SUPERSTAR = /^(BLUE|GREEN|ORANGE|PURPLE|RED|YELLOW)_(CIRCLE|STAR)$|^(BLUE|GREEN|ORANGE|PURPLE|RED|YELLOW)_(BANG|GUILLEMET|INFO|QUESTION|CHECK)$/;
 
 export function isSystemLabel(id: string): boolean {
-  return SYSTEM_LABEL_IDS.has(id) || id.startsWith(CATEGORY_PREFIX);
+  return SYSTEM_LABEL_IDS.has(id) || id.startsWith(CATEGORY_PREFIX) || SUPERSTAR.test(id);
 }
 
 interface LabelState {

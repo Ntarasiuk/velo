@@ -65,9 +65,13 @@ export async function getMessagesForThread(
 ): Promise<DbMessage[]> {
   const db = await getDb();
   return db.select<DbMessage[]>(
-    // Threads merged into this one read as part of it.
-    `SELECT * FROM messages WHERE account_id = $1 AND (thread_id = $2 OR thread_id IN (
-       SELECT thread_id FROM thread_extras WHERE account_id = $1 AND merged_into = $2))
+    // Threads merged into this one read as part of it. Two index lookups: an OR here made
+    // SQLite walk every message of the account by date.
+    `SELECT * FROM messages WHERE account_id = $1 AND thread_id = $2
+     UNION ALL
+     SELECT m.* FROM thread_extras x CROSS JOIN messages m
+       ON m.account_id = x.account_id AND m.thread_id = x.thread_id
+       WHERE x.account_id = $1 AND x.merged_into = $2
      ORDER BY date ASC`,
     [accountId, threadId],
   );

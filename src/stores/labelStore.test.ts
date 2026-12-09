@@ -185,6 +185,14 @@ describe("isSystemLabel", () => {
     expect(isSystemLabel("CHAT")).toBe(true);
   });
 
+  it("hides Gmail's superstar labels", () => {
+    expect(isSystemLabel("BLUE_STAR")).toBe(true);
+    expect(isSystemLabel("RED_CIRCLE")).toBe(true);
+    expect(isSystemLabel("YELLOW_BANG")).toBe(true);
+    expect(isSystemLabel("BLUE_STARS")).toBe(false);
+    expect(isSystemLabel("Label_42")).toBe(false);
+  });
+
   it("should identify category labels as system labels", () => {
     expect(isSystemLabel("CATEGORY_SOCIAL")).toBe(true);
     expect(isSystemLabel("CATEGORY_UPDATES")).toBe(true);

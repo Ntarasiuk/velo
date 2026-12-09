@@ -1,3 +1,4 @@
+import { cleanSnippet } from "@/utils/snippet";
 import type { ImapConfig, ImapMessage, DeltaCheckRequest, DeltaCheckResult } from "./tauriCommands";
 import {
   imapListFolders,
@@ -148,7 +149,7 @@ export function imapMessageToParsedMessage(
     msg.is_draft,
   );
 
-  const snippet = msg.snippet ?? (msg.body_text ? msg.body_text.slice(0, 200) : "");
+  const snippet = cleanSnippet(msg.snippet ?? (msg.body_text ? msg.body_text.slice(0, 200) : ""));
 
   const attachments: ParsedAttachment[] = msg.attachments.map((att) => ({
     filename: att.filename,
