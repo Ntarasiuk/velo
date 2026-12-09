@@ -235,7 +235,7 @@ describe("deltaSync", () => {
 });
 
 describe("initialSync", () => {
-  it("lists 500 ids a page, fetches threads 50 per batch and stores the history id from before listing", async () => {
+  it("lists 500 ids a page, fetches threads 20 per batch and stores the history id from before listing", async () => {
     const ids = Array.from({ length: 120 }, (_, i) => ({ id: `t${i}` }));
     const { client, calls } = fakeClient({
       pages: [{ threads: ids.slice(0, 100), nextPageToken: "p2" }, { threads: ids.slice(100) }],
@@ -251,8 +251,8 @@ describe("initialSync", () => {
     errors.mockRestore();
 
     expect(client.listThreads).toHaveBeenCalledWith(expect.objectContaining({ maxResults: 500, fields: "threads/id,nextPageToken" }));
-    // 100 + 20 ids → batches of 50, 50, 20 (pages are not merged).
-    expect(client.batch.mock.calls.map((c) => (c[0] as unknown[]).length)).toEqual([50, 50, 20]);
+    // 100 + 20 ids → batches of 20 (pages are not merged).
+    expect(client.batch.mock.calls.map((c) => (c[0] as unknown[]).length)).toEqual([20, 20, 20, 20, 20, 20]);
     expect(calls).toHaveLength(120);
     const [{ n }] = await db.select<{ n: number }[]>("SELECT COUNT(*) AS n FROM threads");
     expect(n).toBe(119);

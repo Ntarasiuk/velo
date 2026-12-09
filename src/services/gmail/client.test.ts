@@ -1,5 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { GmailClient } from "./client";
+import { concurrentCallLimit, resetConcurrencyWindows } from "./concurrency";
 import { createMockFetchResponse } from "@/test/mocks";
 
 // Mock dependencies so the constructor works
@@ -187,6 +188,7 @@ describe("GmailClient.batch", () => {
 
   beforeEach(() => {
     acquireCallSlots.mockClear();
+    resetConcurrencyWindows();
     GmailClient.retryBaseMs = 0;
     client = new GmailClient("acc-1", "client-id", {
       accessToken: "test-token",
@@ -199,15 +201,15 @@ describe("GmailClient.batch", () => {
     vi.unstubAllGlobals();
   });
 
-  it("sends at most 50 calls per request, counts each against the account budget, and keeps call order", async () => {
+  it("sends requests no larger than the concurrency window, counts each call against the account budget, and keeps call order", async () => {
     const fetchMock = batchServer((call) => [200, { call }]);
     vi.stubGlobal("fetch", fetchMock);
     const calls = Array.from({ length: 120 }, (_, i) => ({ method: "GET" as const, path: `/threads/t${i}?format=full` }));
     const parts = await client.batch<{ call: string }>(calls);
 
-    expect(fetchMock).toHaveBeenCalledTimes(3);
-    expect(fetchMock.mock.calls.map((c) => innerCalls(String((c[1] as RequestInit).body)).length)).toEqual([50, 50, 20]);
-    expect(acquireCallSlots.mock.calls.map((c) => c[1])).toEqual([50, 50, 20]);
+    expect(fetchMock).toHaveBeenCalledTimes(6);
+    expect(fetchMock.mock.calls.map((c) => innerCalls(String((c[1] as RequestInit).body)).length)).toEqual([20, 20, 20, 20, 20, 20]);
+    expect(acquireCallSlots.mock.calls.map((c) => c[1])).toEqual([20, 20, 20, 20, 20, 20]);
     expect(parts.map((p) => p.body?.call)).toEqual(calls.map((c) => `GET ${c.path}`));
     const headers = (fetchMock.mock.calls[0]![1] as RequestInit).headers as Record<string, string>;
     expect(headers.Authorization).toBe("Bearer test-token");
@@ -247,6 +249,39 @@ describe("GmailClient.batch", () => {
     expect(fetchMock).toHaveBeenCalledTimes(4);
     expect(((fetchMock.mock.calls[1]![1] as RequestInit).headers as Record<string, string>).Authorization).toBe("Bearer fresh");
     expect(String((fetchMock.mock.calls[3]![1] as RequestInit).body)).toContain('{"removeLabelIds":["INBOX"]}');
+  });
+
+  it("halves the window when Gmail says too many calls are in flight, then widens it again", async () => {
+    let first = true;
+    const fetchMock = batchServer(() => {
+      if (first) {
+        first = false;
+        return [429, { error: { code: 429, message: "Too many concurrent requests for user" } }];
+      }
+      return [200, {}];
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    await client.batch(Array.from({ length: 30 }, (_, i) => ({ method: "GET" as const, path: `/threads/t${i}` })));
+    // 20 (one 429: window 10), 10 (11), then the retry of the one that failed (12).
+    expect(fetchMock.mock.calls.map((c) => innerCalls(String((c[1] as RequestInit).body)).length)).toEqual([20, 10, 1]);
+    expect(concurrentCallLimit("acc-1")).toBe(12);
+  });
+
+  it("keeps two batches on one account within the window together", async () => {
+    let inFlight = 0;
+    let peak = 0;
+    const server = batchServer(() => [200, {}]);
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+      const n = innerCalls(String(init.body)).length;
+      inFlight += n;
+      peak = Math.max(peak, inFlight);
+      await new Promise((r) => setTimeout(r, 5));
+      inFlight -= n;
+      return server(url, init);
+    }));
+    const calls = Array.from({ length: 50 }, (_, i) => ({ method: "GET" as const, path: `/threads/t${i}` }));
+    await Promise.all([client.batch(calls), client.batch(calls)]);
+    expect(peak).toBeLessThanOrEqual(20);
   });
 
   it("gives up after a non-retryable whole-batch error", async () => {

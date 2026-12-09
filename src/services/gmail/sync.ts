@@ -1,3 +1,4 @@
+import { MAX_CONCURRENT_CALLS } from "./concurrency";
 import type { GmailClient, GmailThread } from "./client";
 import { parseGmailMessage, type ParsedMessage } from "./messageParser";
 import { deleteLabel, getLabelsForAccount, upsertLabel } from "../db/labels";
@@ -174,8 +175,8 @@ export async function syncLabels(
 
 /** Thread ids per threads.list page during initial sync (the API's maximum). */
 const LIST_PAGE_SIZE = 500;
-/** Threads per HTTP batch request (Google recommends at most 50 calls per batch). */
-const THREAD_BATCH_SIZE = 50;
+/** Threads per HTTP batch request: the most calls an account may have in flight (see ./concurrency). */
+const THREAD_BATCH_SIZE = MAX_CONCURRENT_CALLS;
 /** HTTP batch requests in flight at once during initial sync. */
 const INITIAL_SYNC_BATCHES_IN_FLIGHT = 2;
 /** Rounds of retrying threads whose download failed, and the wait before the first (it grows). */

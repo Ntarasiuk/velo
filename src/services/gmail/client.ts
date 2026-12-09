@@ -3,6 +3,7 @@ import { getDb } from "../db/connection";
 import { encryptValue } from "@/utils/crypto";
 import { getCurrentUnixTimestamp } from "@/utils/timestamp";
 import { acquireCallSlots } from "../gmailPacing";
+import { acquireConcurrentCalls, concurrentCallLimit, reportCallsOk, reportConcurrencyLimited } from "./concurrency";
 import {
   BATCH_ENDPOINT,
   BATCH_MAX_CALLS,
@@ -234,40 +235,52 @@ export class GmailClient {
    */
   async batch<T = unknown>(calls: BatchCall[]): Promise<BatchPart<T>[]> {
     const results: BatchPart<T>[] = new Array(calls.length);
-    for (let start = 0; start < calls.length; start += BATCH_MAX_CALLS) {
-      let pending: number[] = [];
-      for (let i = start; i < Math.min(start + BATCH_MAX_CALLS, calls.length); i++) pending.push(i);
+    {
+      let pending = calls.map((_, i) => i);
 
       for (let attempt = 1; pending.length > 0; attempt++) {
-        await acquireCallSlots(this.accountId, pending.length);
-        let outcome: Awaited<ReturnType<GmailClient["sendBatch"]>>;
-        try {
-          outcome = await this.sendBatch(pending.map((i) => calls[i]!));
-        } catch (err) {
-          // Network failure: nothing came back for any call.
-          const message = err instanceof Error ? err.message : String(err);
-          outcome = { status: 0, parts: [], text: message, retryAfter: null };
-        }
         const last = attempt >= BATCH_MAX_ATTEMPTS;
-        let retryAfter = outcome.retryAfter;
+        let retryAfter: string | null = null;
         const next: number[] = [];
-        if (outcome.parts.length === 0) {
-          // The whole request failed; every call shares its status.
-          const part: BatchPart<T> = { status: outcome.status, headers: {}, body: undefined, text: outcome.text };
-          const retry = !last && isRetryableStatus(outcome.status, outcome.text);
-          for (const i of pending) {
-            results[i] = part;
-            if (retry) next.push(i);
+        // Sent in groups no larger than the account's concurrency window (see ./concurrency).
+        for (let at = 0; at < pending.length; ) {
+          const group = pending.slice(at, at + Math.min(BATCH_MAX_CALLS, concurrentCallLimit(this.accountId)));
+          at += group.length;
+          const release = await acquireConcurrentCalls(this.accountId, group.length);
+          let outcome: Awaited<ReturnType<GmailClient["sendBatch"]>>;
+          try {
+            await acquireCallSlots(this.accountId, group.length);
+            outcome = await this.sendBatch(group.map((i) => calls[i]!));
+          } catch (err) {
+            // Network failure: nothing came back for any call.
+            const message = err instanceof Error ? err.message : String(err);
+            outcome = { status: 0, parts: [], text: message, retryAfter: null };
+          } finally {
+            release();
           }
-        } else {
-          pending.forEach((i, j) => {
-            const part = outcome.parts[j] as BatchPart<T>;
-            results[i] = part;
-            if (!last && isRetryableStatus(part.status, part.text)) {
-              next.push(i);
-              retryAfter = retryAfter ?? part.headers["retry-after"] ?? null;
+          retryAfter = retryAfter ?? outcome.retryAfter;
+          let limited = outcome.status === 429;
+          if (outcome.parts.length === 0) {
+            // The whole request failed; every call shares its status.
+            const part: BatchPart<T> = { status: outcome.status, headers: {}, body: undefined, text: outcome.text };
+            const retry = !last && isRetryableStatus(outcome.status, outcome.text);
+            for (const i of group) {
+              results[i] = part;
+              if (retry) next.push(i);
             }
-          });
+          } else {
+            group.forEach((i, j) => {
+              const part = outcome.parts[j] as BatchPart<T>;
+              results[i] = part;
+              if (part.status === 429) limited = true;
+              if (!last && isRetryableStatus(part.status, part.text)) {
+                next.push(i);
+                retryAfter = retryAfter ?? part.headers["retry-after"] ?? null;
+              }
+            });
+          }
+          if (limited) reportConcurrencyLimited(this.accountId);
+          else reportCallsOk(this.accountId);
         }
         pending = next;
         if (pending.length > 0) {

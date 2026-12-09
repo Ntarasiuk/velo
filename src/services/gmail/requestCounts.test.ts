@@ -183,7 +183,7 @@ describe("Gmail request counts", () => {
     await initialSync(client, "acc", 365);
     const [{ n }] = await db.select<{ n: number }[]>("SELECT COUNT(*) AS n FROM threads");
     expect(n).toBe(TOTAL);
-    expect(meter.http).toBe(1 + 1 + 32 + 320);
+    expect(meter.http).toBe(1 + 1 + 32 + 800);
     report("Initial sync, 16,000 threads", { http: 1 + 160 + TOTAL, units: 1 + 160 * 10 + TOTAL * 120 }, meter);
   });
 });
