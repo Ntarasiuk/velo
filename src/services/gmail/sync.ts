@@ -1,7 +1,7 @@
 import type { GmailClient, GmailThread } from "./client";
 import { parseGmailMessage, type ParsedMessage } from "./messageParser";
 import { deleteLabel, getLabelsForAccount, upsertLabel } from "../db/labels";
-import { upsertThread, setThreadLabels, pruneThreadsNotIn } from "../db/threads";
+import { upsertThread, setThreadLabels, pruneThreadsNotIn, getExistingThreadIds } from "../db/threads";
 import { applyHistoryDelta, collectHistory, removeLabelFromStoredMessages, storeParsedMessage } from "./history";
 import { createConcurrencyLimit } from "@/utils/pacer";
 import { getLabelsHistoryId, updateGmailSyncState } from "../db/accounts";
@@ -178,6 +178,13 @@ const LIST_PAGE_SIZE = 500;
 const THREAD_BATCH_SIZE = 50;
 /** HTTP batch requests in flight at once during initial sync. */
 const INITIAL_SYNC_BATCHES_IN_FLIGHT = 2;
+/** Rounds of retrying threads whose download failed, and the wait before the first (it grows). */
+const INITIAL_SYNC_RETRY_ROUNDS = 3;
+let INITIAL_SYNC_RETRY_WAIT_MS = 20_000;
+/** For tests. */
+export function setInitialSyncRetryWaitMs(ms: number): void {
+  INITIAL_SYNC_RETRY_WAIT_MS = ms;
+}
 
 /**
  * Perform an initial full sync: fetch all threads from the last N days.
@@ -211,7 +218,7 @@ export async function initialSync(
   const { historyId } = await client.getProfile();
   let listed = 0;
   let stored = 0;
-  let failed = 0;
+  const failedIds = new Set<string>();
   const listedIds = new Set<string>();
   let listingDone = false;
   const inFlight = createConcurrencyLimit(INITIAL_SYNC_BATCHES_IN_FLIGHT);
@@ -224,6 +231,8 @@ export async function initialSync(
       parts.map((part, i) => async () => {
         const id = ids[i]!;
         try {
+          // Deleted since it was listed: nothing to store.
+          if (part.status === 404) return;
           if (part.status !== 200 || !part.body) {
             throw new Error(`Gmail API error: ${part.status} ${part.text}`);
           }
@@ -231,9 +240,10 @@ export async function initialSync(
           if (!thread.messages || thread.messages.length === 0) return;
           const parsedMessages = thread.messages.map(parseGmailMessage);
           await processAndStoreThread(thread, accountId, parsedMessages, client, autoArchiveCategories);
+          failedIds.delete(id);
         } catch (err) {
           console.error(`Failed to sync thread ${id}:`, err);
-          failed++;
+          failedIds.add(id);
         } finally {
           onProgress?.({
             phase: "messages",
@@ -258,9 +268,13 @@ export async function initialSync(
       fields: "threads/id,nextPageToken",
     });
 
-    const ids = (response.threads ?? []).map((t) => t.id);
-    listed += ids.length;
-    for (const id of ids) listedIds.add(id);
+    const pageIds = (response.threads ?? []).map((t) => t.id);
+    listed += pageIds.length;
+    for (const id of pageIds) listedIds.add(id);
+    // Resuming a full sync that stopped part way: threads it already stored are not fetched again.
+    const have = prune ? new Set<string>() : await getExistingThreadIds(accountId, pageIds);
+    const ids = pageIds.filter((id) => !have.has(id));
+    stored += pageIds.length - ids.length;
     for (let i = 0; i < ids.length; i += THREAD_BATCH_SIZE) {
       const chunk = ids.slice(i, i + THREAD_BATCH_SIZE);
       batches.push(inFlight(() => fetchThreads(chunk)));
@@ -279,11 +293,26 @@ export async function initialSync(
 
   await Promise.all(batches);
 
+  // Retry what failed (usually rate limiting), smaller and slower each round.
+  for (let round = 0; round < INITIAL_SYNC_RETRY_ROUNDS && failedIds.size > 0; round++) {
+    await new Promise((r) => setTimeout(r, INITIAL_SYNC_RETRY_WAIT_MS * (round + 1)));
+    const retry = [...failedIds];
+    stored -= retry.length;
+    for (let i = 0; i < retry.length; i += 10) await fetchThreads(retry.slice(i, i + 10));
+  }
+  const failed = failedIds.size;
+
   // The listing covers the sync window and excludes Trash and Spam: remove threads in that window it
   // didn't return. Skipped if a fetch failed, so a partial run never deletes.
   if (prune && failed === 0) {
     const removed = await pruneThreadsNotIn(accountId, listedIds, afterDate.getTime());
     if (removed > 0) console.info(`[initialSync] removed ${removed} thread(s) deleted in Gmail`);
+  }
+
+  // Not marked synced while threads are missing: delta sync would never fetch them. The next
+  // sync runs this again, skipping the threads stored so far.
+  if (failed > 0) {
+    throw new Error(`Full sync incomplete: ${failed} of ${listed} conversations could not be downloaded yet; it will continue on the next sync.`);
   }
 
   // Store the latest history ID for delta sync

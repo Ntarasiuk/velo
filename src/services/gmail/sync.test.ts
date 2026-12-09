@@ -36,7 +36,9 @@ vi.mock("../notifications/notificationManager", () => ({
 }));
 
 import { runMigrations } from "../db/migrations";
-import { deltaSync, initialSync } from "./sync";
+import { deltaSync, initialSync, setInitialSyncRetryWaitMs } from "./sync";
+
+setInitialSyncRetryWaitMs(0);
 
 const A = "account-1";
 
@@ -274,13 +276,46 @@ describe("initialSync", () => {
     expect(rows.map((r) => r.id)).toEqual(["kept", "old", "trashed"]);
   });
 
-  it("removes nothing when a thread failed to fetch", async () => {
+  it("removes nothing and is not marked synced when a thread keeps failing", async () => {
     await seedThread("gone", ["INBOX"], `UPDATE threads SET last_message_at = ${Date.now()} WHERE id = $1`);
+    await db.execute("UPDATE accounts SET history_id = NULL");
     const { client } = fakeClient({ pages: [{ threads: [{ id: "t1" }] }], answer: () => status(500) });
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
-    await initialSync(client, A, 30, undefined, true);
+    await expect(initialSync(client, A, 30, undefined, true)).rejects.toThrow(/incomplete/);
     errors.mockRestore();
     const rows = await db.select<{ id: string }[]>("SELECT id FROM threads");
     expect(rows.map((r) => r.id)).toEqual(["gone"]);
+    const [acct] = await db.select<{ history_id: string | null }[]>("SELECT history_id FROM accounts");
+    expect(acct!.history_id).toBeNull();
+  });
+
+  it("retries threads that failed, then marks the account synced", async () => {
+    const tries = new Map<string, number>();
+    const whole = wholeThread(["INBOX"]);
+    const { client } = fakeClient({
+      pages: [{ threads: [{ id: "t1" }, { id: "t2" }] }],
+      answer: (call) => {
+        const id = /^\/threads\/([^?]+)/.exec(call.path)![1]!;
+        tries.set(id, (tries.get(id) ?? 0) + 1);
+        return id === "t2" && tries.get(id) === 1 ? status(429, "rate limited") : whole(call);
+      },
+    });
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    await initialSync(client, A, 30);
+    errors.mockRestore();
+    const rows = await db.select<{ id: string }[]>("SELECT id FROM threads ORDER BY id");
+    expect(rows.map((r) => r.id)).toEqual(["t1", "t2"]);
+    const [acct] = await db.select<{ history_id: string }[]>("SELECT history_id FROM accounts");
+    expect(acct!.history_id).toBe("100");
+  });
+
+  it("resumes a stopped full sync without fetching threads it already stored", async () => {
+    await seedThread("t1", ["INBOX"]);
+    await db.execute("UPDATE accounts SET history_id = NULL");
+    const { client, calls } = fakeClient({ pages: [{ threads: [{ id: "t1" }, { id: "t2" }] }], answer: wholeThread(["INBOX"]) });
+    await initialSync(client, A, 30);
+    expect(calls.map((c) => c.path)).toEqual(["/threads/t2?format=full"]);
+    const rows = await db.select<{ id: string }[]>("SELECT id FROM threads ORDER BY id");
+    expect(rows.map((r) => r.id)).toEqual(["t1", "t2"]);
   });
 });
