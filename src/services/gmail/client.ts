@@ -3,6 +3,7 @@ import { getDb } from "../db/connection";
 import { encryptValue } from "@/utils/crypto";
 import { getCurrentUnixTimestamp } from "@/utils/timestamp";
 import { acquireCallSlots } from "../gmailPacing";
+import { fetchWithTimeout } from "@/utils/fetchWithTimeout";
 import { acquireConcurrentCalls, concurrentCallLimit, reportCallsOk, reportConcurrencyLimited } from "./concurrency";
 import {
   BATCH_ENDPOINT,
@@ -125,7 +126,7 @@ export class GmailClient {
   ): Promise<Response> {
     let lastResponse: Response | undefined;
     for (let attempt = 0; attempt < MAX_RETRY_ATTEMPTS; attempt++) {
-      const response = await fetch(url, options);
+      const response = await fetchWithTimeout(url, options);
       if (response.status !== 429 && !(await isRateLimited403(response))) return response;
 
       lastResponse = response;
@@ -202,7 +203,7 @@ export class GmailClient {
     const boundary = newBoundary();
     const body = buildBatchBody(calls, boundary);
     const send = async (token: string) =>
-      fetch(BATCH_ENDPOINT, {
+      fetchWithTimeout(BATCH_ENDPOINT, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${token}`,
@@ -411,7 +412,7 @@ export class GmailClient {
   async deleteLabel(labelId: string): Promise<void> {
     const token = await this.getValidToken();
     const url = `${GMAIL_API_BASE}/users/me/labels/${labelId}`;
-    const response = await fetch(url, {
+    const response = await fetchWithTimeout(url, {
       method: "DELETE",
       headers: { Authorization: `Bearer ${token}` },
     });
@@ -427,7 +428,7 @@ export class GmailClient {
   async deleteThread(threadId: string): Promise<void> {
     const token = await this.getValidToken();
     const url = `${GMAIL_API_BASE}/users/me/threads/${threadId}`;
-    const response = await fetch(url, {
+    const response = await fetchWithTimeout(url, {
       method: "DELETE",
       headers: { Authorization: `Bearer ${token}` },
     });

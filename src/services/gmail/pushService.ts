@@ -13,6 +13,10 @@ import { getSetting, setSetting, getSecureSetting, setSecureSetting } from "../d
 import { getAllAccounts } from "../db/accounts";
 import { getGmailClient } from "./tokenManager";
 import { mintOwnServiceAccountToken, type ServiceAccountKey } from "../google/serviceAccount";
+import { fetchWithTimeout } from "@/utils/fetchWithTimeout";
+
+/** Pub/Sub may hold a pull open while it waits for messages; past this, assume the connection died. */
+const PULL_TIMEOUT_MS = 120_000;
 
 export interface PushConfig {
   /** projects/{project}/topics/{topic} */
@@ -157,12 +161,12 @@ async function pullLoop(config: PushConfig, key: ServiceAccountKey, abort: Abort
     try {
       const auth = { Authorization: `Bearer ${await accessToken(key)}`, "Content-Type": "application/json" };
       pushStats.pulls++;
-      const res = await fetch(`${PUBSUB}/${config.subscription}:pull`, {
+      const res = await fetchWithTimeout(`${PUBSUB}/${config.subscription}:pull`, {
         method: "POST",
         headers: auth,
         body: JSON.stringify({ maxMessages: 50 }),
         signal: abort.signal,
-      });
+      }, PULL_TIMEOUT_MS);
       if (!res.ok) throw new Error(`pull ${res.status}: ${(await res.text()).slice(0, 200)}`);
       const body = (await res.json()) as PullResponse;
       const received = body.receivedMessages ?? [];
@@ -174,7 +178,7 @@ async function pullLoop(config: PushConfig, key: ServiceAccountKey, abort: Abort
           if (accountId) changed.add(accountId);
         }
         pushStats.acks++;
-        await fetch(`${PUBSUB}/${config.subscription}:acknowledge`, {
+        await fetchWithTimeout(`${PUBSUB}/${config.subscription}:acknowledge`, {
           method: "POST",
           headers: auth,
           body: JSON.stringify({ ackIds: received.map((m) => m.ackId) }),
