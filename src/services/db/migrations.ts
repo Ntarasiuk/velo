@@ -972,6 +972,11 @@ const MIGRATIONS = [
       UPDATE messages SET snippet = trim(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(snippet, char(173), ''), char(847), ''), char(8203), ''), char(8204), ''), char(8205), ''), char(8206), ''), char(8207), ''), char(8288), ''), char(10240), ''), char(12644), ''), char(65279), ''), char(160), ' '), '  ', ' '), '  ', ' '), '  ', ' '), '  ', ' '), '  ', ' '), '  ', ' ')) WHERE instr(snippet, char(173)) > 0 OR instr(snippet, char(847)) > 0 OR instr(snippet, char(8203)) > 0 OR instr(snippet, char(8204)) > 0 OR instr(snippet, char(8205)) > 0 OR instr(snippet, char(8206)) > 0 OR instr(snippet, char(8207)) > 0 OR instr(snippet, char(8288)) > 0 OR instr(snippet, char(10240)) > 0 OR instr(snippet, char(12644)) > 0 OR instr(snippet, char(65279)) > 0;
     `,
   },
+  {
+    version: 35,
+    description: "Index senders case-insensitively, for the Screener and sender lookups",
+    sql: `CREATE INDEX IF NOT EXISTS idx_messages_from_lower ON messages(LOWER(from_address));`,
+  },
 ];
 
 /**

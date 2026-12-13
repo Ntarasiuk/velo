@@ -72,6 +72,9 @@ async function hasWrittenTo(email: string): Promise<boolean> {
   return rows[0]?.n === 1;
 }
 
+/** messages.rowid up to which senders have been screened, so each sync only reads new mail. */
+const SCREENED_THROUGH = "screener_screened_through_rowid";
+
 /**
  * Give every sender seen since the last sync a rule: let in if the user has
  * written to them or the mail carries the speakeasy code, otherwise pending.
@@ -80,22 +83,29 @@ export async function screenNewSenders(): Promise<void> {
   if (!(await isScreenerEnabled())) return;
   const db = await getDb();
   const code = (await getSpeakeasyCode()).toLowerCase();
-  const fresh = await db.select<{ email: string; has_code: number }[]>(
-    `SELECT LOWER(m.from_address) AS email,
-       MAX($1 <> '' AND INSTR(LOWER(COALESCE(m.subject, '')), $1) > 0) AS has_code
-     FROM messages m
-     WHERE m.from_address IS NOT NULL AND m.from_address <> ''
-       AND LOWER(m.from_address) NOT IN (SELECT email FROM sender_rules)
-       AND LOWER(m.from_address) NOT IN ${OWN_ADDRESSES}
-     GROUP BY LOWER(m.from_address)`,
-    [code],
-  );
-  for (const sender of fresh) {
-    const letIn = sender.has_code === 1 || (await hasWrittenTo(sender.email));
-    await db.execute("INSERT OR IGNORE INTO sender_rules (email, decision) VALUES ($1, $2)", [
-      sender.email,
-      letIn ? "in" : "pending",
-    ]);
+  const after = Number((await getSetting(SCREENED_THROUGH)) ?? 0) || 0;
+  const [top] = await db.select<{ max: number | null }[]>("SELECT MAX(rowid) AS max FROM messages");
+  const through = top?.max ?? 0;
+  if (through > after) {
+    const fresh = await db.select<{ email: string; has_code: number }[]>(
+      `SELECT LOWER(m.from_address) AS email,
+         MAX($1 <> '' AND INSTR(LOWER(COALESCE(m.subject, '')), $1) > 0) AS has_code
+       FROM messages m
+       WHERE m.rowid > $2 AND m.rowid <= $3
+         AND m.from_address IS NOT NULL AND m.from_address <> ''
+         AND LOWER(m.from_address) NOT IN (SELECT email FROM sender_rules)
+         AND LOWER(m.from_address) NOT IN ${OWN_ADDRESSES}
+       GROUP BY LOWER(m.from_address)`,
+      [code, after, through],
+    );
+    for (const sender of fresh) {
+      const letIn = sender.has_code === 1 || (await hasWrittenTo(sender.email));
+      await db.execute("INSERT OR IGNORE INTO sender_rules (email, decision) VALUES ($1, $2)", [
+        sender.email,
+        letIn ? "in" : "pending",
+      ]);
+    }
+    await setSetting(SCREENED_THROUGH, String(through));
   }
   // A code that arrives after the first mail still gets a waiting sender in.
   if (code) {
